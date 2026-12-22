@@ -524,3 +524,31 @@ pass desktop .../test/live/start.live.js
 - **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 177,549 of 5,242,880 bytes.
 - **Speed.** In Node, a line of 5,000 characters with 833 findings takes 10 ms, with the comparison of the overlaps.
 - **Not covered by the design.** A word inside an address in plain text, such as "interface" in "src/interface.js", is a word for the engine and gets a replacement.
+
+## The first checks written as code (ttl-zjn.9, 2026-12-22)
+
+A note in the desktop app shows one finding for each of the five problems. The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+Before the change, the engine with all rules on gave no finding for "The cat was chased.", "We saw the the cat.", "A cat (black sat." and "Cats, dogs, birds, fish, cows, pigs.". It had no function for the whole note.
+
+```
+$ npm run test:live
+NOT TESTED web: Thorium runs without debugger port 9222
+the first code rules: any.empty-section Later | en.passive was chased | any.repeated-word the | any.unmatched-pair ( | any.comma-count We
+stored settings as before: 0 entries
+pass desktop .../test/live/panel.live.js
+pass desktop .../test/live/scratch.live.js
+pass desktop .../test/live/start.live.js
+```
+
+| Question | Result |
+| --- | --- |
+| Where does Thymer store the lines of a section? | Under the heading. A script made eight lines in a row: headings of size 1, 2 and 1, then five texts. At once, all had the note as their parent. After 200 ms, the second heading was under the first, and the five texts were under the third |
+| In which order does `getLineItems(false)` give them? | One depth after the other, so the third heading came before the second. The screen kept the order of the note |
+
+- **The order of the lines.** `read` in `plugin.js` puts them back into the order of the note. Without this, the empty section was only right in notes without nested headings, and the panel listed findings in the wrong order.
+- **Many commas.** The plugin has this rule off, for the reason in the decision list, and the live test turns it on in its own copy.
+- **Speed.** In Node, each code rule takes at most 13 ms for a line of 5,000 characters of repeated marks or words.
+- **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 231,010 of 5,242,880 bytes. Most of the growth is the licence texts in `NOTICE.md`.
+- **Only in Node:** a section that holds only an embedded note, because no script can create such a line. Also only there: no answer for the whole note, and the second case of the table for empty sections (`## A`, `# B`, text).
+- **No finding:** an empty section whose heading holds only a link, because the finding needs a word to mark.

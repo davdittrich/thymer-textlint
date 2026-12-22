@@ -4,7 +4,7 @@ import { renderPanel } from '../src/view.js';
 import { all, fakeDocument, text } from './fakes.js';
 
 const finding = (message) => ({ message });
-const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], ...detail } });
+const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
 const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
   renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], groups: [], ...model }, actions);
@@ -71,6 +71,11 @@ test('names the lines that are not checked and the rules that failed', () => {
   press(root, 'Go to unchecked line 1');
   press(root, 'Go to unchecked line 2');
   assert.deepEqual(jumps, [null, 'l7']);
+});
+
+test('says that the rules for the whole note are off', () => {
+  assert.equal(text(draw({ state: state('done', { noteRulesOff: true }) })), `My note | English: 0 findings | ${BUTTONS}`
+    + ' | The rules for the whole note got no answer. They stay off until "Check this note".');
 });
 
 test('each button calls its action', () => {

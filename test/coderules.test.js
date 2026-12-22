@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
+import { passive } from '../src/coderules/en.js';
+import { FIRST } from '../src/limits.js';
+
+/** The marked texts, each with its place in the line. */
+const marks = (rule, language) => (text) => rule(text, FIRST, language).map((f) => [f.offset, text.slice(f.offset, f.offset + f.length)]);
+
+test('unmatched pair: the cases of no-unmatched-pair', () => {
+  const pair = marks(unmatchedPair, null);
+  for (const text of ['{"{ABC}"}', 'test {"{ABC<seg/>}"} ok.', 'これは(秘密)です。', 'John said "Hello World!".', '<seg/> is ok.', '1) item 1',
+    'Paul a dit : « Je viendrai demain » .', 'Elle a écrit: « L’article est intitulé ‹ La technologie aujourd’hui › » .']) assert.deepEqual(pair(text), [], text);
+  assert.deepEqual(pair('これは（秘密)です。'), [[3, '（']]);
+  assert.deepEqual(pair('John said "Hello World!\'.'), [[10, '"']]);
+  assert.deepEqual(pair('クロージャー(関数閉包）と呼びます。'), [[6, '(']]);
+  assert.deepEqual(pair('Paul a dit : « Je viendrai demain.'), [[13, '«']]);
+  assert.deepEqual(pair('Elle a écrit: « L’article est intitulé ‹ La technologie aujourd’hui » .'), [[39, '‹']]);
+});
+
+test('unmatched pair: a pair can hold several sentences, a mark can stand in its own kind, and German marks point inwards', () => {
+  const pair = marks(unmatchedPair, 'de');
+  assert.deepEqual(pair('He said: "Go. Now." (It was late. We went.)'), []);
+  assert.deepEqual(pair('We (all (two) of us.'), [[3, '(']]);
+  assert.deepEqual(pair('Er sagte: »Geh ›jetzt‹.« Dann ging er. »Gut«'), []);
+  assert.deepEqual(pair('Mehr dazu » hier'), []);
+});
+
+test('repeated word: the cases of write-good, and the exceptions of proselint', () => {
+  const twice = marks(repeatedWord, 'en');
+  for (const text of ['the the', 'The the']) assert.deepEqual(twice(text), [[4, 'the']], text);
+  assert.deepEqual(twice('Many readers do not see that the the brain skips it.'), [[33, 'the']]);
+  for (const text of ['// //', 'He had had enough.', 'I know that that works.', 'It is 5 5.', 'We go. Go home.', 'the, the', '<seg/> <seg/>', 'the theme', '- -']) assert.deepEqual(twice(text), [], text);
+  assert.deepEqual(twice('The die die is in in the box.'), [[8, 'die'], [18, 'in']]);
+});
+
+test('repeated word: German words that can stand twice, also in a note without a language', () => {
+  for (const language of ['de', null]) {
+    const twice = marks(repeatedWord, language);
+    for (const text of ['Die Frau, die die Tür schließt.', 'Ob sie sie sieht?', 'Das ist teils teils.', 'Moin Moin!', 'Wenn Fliegen fliegen, essen wir das Essen essen.', 'Reim: A B B A']) assert.deepEqual(twice(text), text.startsWith('Wenn') ? [[13, 'fliegen']] : [], text);
+    assert.deepEqual(twice('Wir gehen gehen heute.'), [[10, 'gehen']]);
+  }
+});
+
+test('comma count: the cases of max-comma, and the first word stands for the sentence', () => {
+  const count = marks(commaCount, 'en');
+  for (const text of ['<seg/>', 'This is text.', '0, 1, 2, 3', '0, 1, 2, 3, 4', 'This <seg/> is ok']) assert.deepEqual(count(text), [], text);
+  assert.deepEqual(count('t0, t1, t2, t3, t4, t5'), [[0, 't0']]);
+  assert.deepEqual(commaCount('First line, is ok. Second, this, is, not, ok, sentence.', FIRST, 'en'), [{ offset: 19, length: 6, whole: true }]);
+  assert.deepEqual(count('<seg/> one, 1, 2, 3, 4, 5'), [[7, 'one']]);
+});
+
+test('comma count: German allows 6 commas, and a note without a language the higher number', () => {
+  const commas = (n) => `Wort${', a'.repeat(n)}.`;
+  for (const [language, most] of [['en', 4], ['de', 6], [null, 6]]) {
+    const count = marks(commaCount, language);
+    assert.deepEqual([count(commas(most)).length, count(commas(most + 1)).length], [0, 1], `${language}`);
+  }
+  assert.equal(commaCount(commas(5), { commasEn: 9, commasDe: 6 }, null).length, 0);
+  assert.equal(commaCount(commas(8), { commasEn: 9, commasDe: 6 }, null).length, 0);
+});
+
+/** The lines of a note, from texts such as "## Title". A text without "#" is a line of the type "text", and null stands for an image. */
+const note = (...texts) => texts.map((t, i) => {
+  const [, marks, text] = /^(#*) ?(.*)$/.exec(t ?? '');
+  return { id: `l${i}`, type: marks ? 'heading' : t === null ? 'image' : 'text', level: marks.length, depth: 0, text: t === null ? null : text, bold: [] };
+});
+const empty = (...texts) => emptySection(note(...texts)).map((f) => f.id);
+
+test('empty section: the cases of no-empty-section', () => {
+  assert.deepEqual(empty('text'), []);
+  assert.deepEqual(empty('text', '', '# Header', '', 'text'), []);
+  assert.deepEqual(empty('# Header1', '', '## Header 2', '', 'text.'), []);
+  assert.deepEqual(empty('# Header A', 'text.', '# Header B', 'text.'), []);
+  assert.deepEqual(emptySection(note('# Header1')), [{ id: 'l0', offset: 0, length: 7, whole: true }]);
+  assert.deepEqual(empty('# Header1', 'text.', '', '## Header2'), ['l3']);
+});
+
+test('empty section: the two cases where the design differs from the source', () => {
+  assert.deepEqual(empty('# A', '## B', '# C', 'text'), ['l1']);
+  assert.deepEqual(empty('## A', '# B', 'text'), ['l0']);
+});
+
+test('empty section: a line that is not checked and a link are content, and a blank line is none', () => {
+  assert.deepEqual(empty('# A', null), []);
+  assert.deepEqual(empty('# A', '<seg/>', '# B', ' '), ['l2']);
+  assert.deepEqual(empty('# <seg/>', '#'), []);
+  assert.deepEqual(emptySection(note('# <seg/> Plan')), [{ id: 'l0', offset: 7, length: 4, whole: true }]);
+});
+
+test('passive voice: the cases of passive-voice and write-good', () => {
+  const voice = marks(passive, 'en');
+  assert.deepEqual(voice('He was judged.'), [[3, 'was judged']]);
+  assert.deepEqual(voice('She was given an apple.'), [[4, 'was given']]);
+  assert.deepEqual(voice('This sentence is indeed active.'), []);
+  assert.deepEqual(voice('It has been said that few developers write well.'), [[7, 'been said']]);
+  assert.deepEqual(voice('A transfer visa may be required at check-in between any connecting flight.'), [[20, 'be required']]);
+});
+
+test('passive voice: one adverb may stand between, the participles of rousseau count, and a link does not', () => {
+  const voice = marks(passive, 'en');
+  assert.deepEqual(voice('It WAS  quickly Taken, and it was being judged.'), [[3, 'WAS  quickly Taken'], [34, 'being judged']]);
+  for (const word of ['beaten', 'shaved', 'undergone', 'withdrawn']) assert.equal(voice(`It was ${word}.`).length, 1, word);
+  for (const text of ['It was <seg/> taken.', 'It was. Taken by surprise, he left.', 'It was not a well-kept secret.', 'It was red-headed.', 'We have taken it.']) assert.deepEqual(voice(text), [], text);
+});

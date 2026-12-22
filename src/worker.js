@@ -26,6 +26,9 @@ onmessage = ({ data }) => {
     config = data;
     return;
   }
-  const matches = engineFor(data.language).lines(data.lines.map((/** @type {{ text: string }} */ l) => l.text));
-  postMessage({ n: data.n, matches: Object.fromEntries(data.lines.map((/** @type {{ id: string }} */ l, /** @type {number} */ i) => [l.id, matches[i]])), failed: [...failed] });
+  const engine = engineFor(data.language);
+  /** @type {[string, import('./engine.js').Match[]][]} */
+  const matches = data.note ? engine.note(data.note).map((l) => [l.id, l.matches])
+    : engine.lines(data.lines.map((/** @type {{ text: string }} */ l) => l.text)).map((found, i) => [data.lines[i].id, found]);
+  postMessage({ n: data.n, matches: Object.fromEntries(matches), failed: [...failed] });
 };

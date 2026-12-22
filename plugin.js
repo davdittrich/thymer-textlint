@@ -158,21 +158,34 @@ export class Plugin extends AppPlugin {
 
   /**
    * Copy of `read` in LT's plugin.js. Gives null if checking is off or no panel shows the note.
-   * @param {string} noteId @returns {Promise<import('thymer-languagetool/src/text.js').NoteInput | null>}
+   * @param {string} noteId @returns {Promise<import('./src/checker.js').NoteInput | null>}
    */
   async read(noteId) {
     if (!this.store?.get('general').checking || !this.shown().has(noteId)) return null;
     const record = this.data.getRecord(noteId);
     if (!record) throw new Error('Thymer did not give the note.');
-    const items = await record.getLineItems(false);
+    // getLineItems also returns the lines of embedded notes. They belong to other notes.
+    const items = (await record.getLineItems(false)).filter((i) => i.record.guid === noteId);
+    // It gives all lines of one depth before the next, and the lines of a section stand under its heading.
+    const ids = new Set(items.map((i) => i.guid));
+    /** The lines under each line, and under null those of the note itself. @type {Map<string | null, typeof items>} */
+    const under = new Map();
+    for (const item of items) {
+      const parent = item.parent_guid !== null && ids.has(item.parent_guid) ? item.parent_guid : null;
+      const lines = under.get(parent);
+      if (lines) lines.push(item);
+      else under.set(parent, [item]);
+    }
+    /** @param {string | null} parent @param {number} depth @returns {import('./src/checker.js').NoteInput['lines']} */
+    const linesUnder = (parent, depth) => (under.get(parent) ?? []).flatMap((i) => [{
+      id: i.guid, parentId: i.parent_guid, type: i.type, blockStyle: i.type === 'block' ? i.getBlockStyle() : null, segments: i.segments,
+      level: i.type === 'heading' ? i.getHeadingSize() : 0, depth,
+    }, ...linesUnder(i.guid, depth + 1)]);
     return {
       recordId: noteId,
       title: record.getName(),
       titleEditable: false,
-      // getLineItems also returns the lines of embedded notes. They belong to other notes.
-      lines: items.filter((i) => i.record.guid === noteId).map((i) => ({
-        id: i.guid, parentId: i.parent_guid, type: i.type, blockStyle: i.type === 'block' ? i.getBlockStyle() : null, segments: i.segments,
-      })),
+      lines: linesUnder(null, 0),
     };
   }
 

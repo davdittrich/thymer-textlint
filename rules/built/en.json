@@ -1,4 +1,5 @@
 [
+{"id":"en.passive","group":"passive","code":"passive","scope":"line","message":"This may be passive voice. Consider an active verb.","from":["write-good:passive:passive"],"on":true},
 {"id":"en.are-a-number","group":"weak","pattern":["are","a","number"],"from":["write-good:weasel:are a number"],"on":false},
 {"id":"en.clearly","group":"weak","pattern":["clearly"],"from":["write-good:weasel:clearly","write-good:adverb:clearly"],"on":false},
 {"id":"en.completely","group":"weak","pattern":["completely"],"from":["write-good:weasel:completely","write-good:adverb:completely"],"on":false},

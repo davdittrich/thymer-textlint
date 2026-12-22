@@ -8,7 +8,7 @@ import { fetchSources, readCached } from './fetch.js';
 import { read as lists } from './readers/lists.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'retext-simplify';
+export const LAST = 'languagetool-notice';
 const READERS = { lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -17,7 +17,9 @@ const READERS = { lists };
  *   notices: { licence: string, copyright: string, file: string, archive?: string, note?: string }[] }} Source */
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string> }} Decisions */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[] }} BuiltRule */
+/** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[] }} WordRule */
+/** @typedef {WordRule | (ManualRule & { on: boolean })} BuiltRule */
 
 /** The value of the most specific key: the entry, its list, or its source. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
 function lookup(table, entry) {
@@ -50,19 +52,32 @@ function noticeOf({ name, version, files, notices }, text) {
 }
 
 /**
- * @param {{ sources: Source[], decisions: Decisions, last: string, text: (file: SourceFile, path: string) => string,
+ * manual: the rules written by hand. They stand before those of the sources.
+ * @param {{ sources: Source[], decisions: Decisions, manual: Record<'any' | 'en' | 'de', ManualRule[]>, last: string, text: (file: SourceFile, path: string) => string,
  *   readers: Record<string, (files: Record<string, string>, source: Source) => import('./readers/lists.js').Read> }} input
  */
-export function compile({ sources, decisions, last, text, readers }) {
+export function compile({ sources, decisions, manual, last, text, readers }) {
   const end = sources.findIndex((s) => s.name === last) + 1;
   if (!end) throw new Error(`no source "${last}" in sources.json`);
   /** @type {Record<'any' | 'en' | 'de', BuiltRule[]>} */
   const rules = { any: [], en: [], de: [] };
   /** @type {Record<string, { rules?: string[], reason?: string, n?: number }>} */
   const coverage = {};
-  /** @type {Map<string, BuiltRule>} */
+  /** @type {Map<string, WordRule>} */
   const byPattern = new Map();
   const ids = new Set();
+  /** The ID of the rule written by hand that reports an entry. @type {Map<string, string>} */
+  const covered = new Map();
+
+  for (const language of /** @type {const} */ (['any', 'en', 'de'])) {
+    for (const rule of manual[language]) {
+      if (!rule.message) throw new Error(`${rule.id} in rules/manual/ has no message`);
+      if (!decisions.groups[rule.group]) throw new Error(`${rule.id} in rules/manual/ has a group without a title in decisions.json`);
+      ids.add(rule.id);
+      rules[language].push({ ...rule, on: decisions.defaultOn.includes(rule.group) });
+      for (const entry of rule.from) covered.set(entry, rule.id);
+    }
+  }
 
   for (const source of sources.slice(0, end)) {
     if (!source.reader) continue; // an entry for the notice alone
@@ -71,6 +86,7 @@ export function compile({ sources, decisions, last, text, readers }) {
     const found = readers[source.reader](files, source);
     for (const { id } of found.entries) coverage[id] = { ...coverage[id], n: (coverage[id]?.n ?? 0) + 1 };
     for (const { from: [entry], pattern: phrase, not: exceptions, fix } of found.rules) {
+      if (covered.has(entry)) continue; // the rule written by hand reports the same problem
       if (fix && !lookup(decisions.replaces, entry)) throw new Error(`"replaces" in decisions.json does not say that ${entry} has a replacement`);
       const pattern = positions(phrase, language);
       const not = exceptions?.map((e) => positions(e, language));
@@ -92,6 +108,8 @@ export function compile({ sources, decisions, last, text, readers }) {
     }
   }
   for (const [entry, item] of Object.entries(coverage)) {
+    const byHand = covered.get(entry);
+    if (byHand) item.rules = [byHand];
     if (!item.rules) item.reason = lookup(decisions.cannotApply, entry);
     if (item.n === 1) delete item.n;
   }
@@ -111,7 +129,8 @@ if (import.meta.main) {
   const json = (/** @type {string} */ name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
   await fetchSources();
   const { rules, coverage, notice, skipped } = compile({
-    sources: json('sources.json'), decisions: json('decisions.json'), last: LAST, readers: READERS,
+    sources: json('sources.json'), decisions: json('decisions.json'),
+    manual: { any: json('manual/any.json'), en: json('manual/en.json'), de: json('manual/de.json') }, last: LAST, readers: READERS,
     text: (file, path) => readCached(file.url, path),
   });
   mkdirSync(new URL('built/', import.meta.url), { recursive: true });

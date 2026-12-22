@@ -32,7 +32,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   let commands = [];
   let ids = 0;
 
-  const line = (record, [guid, value, more]) => only({ guid, parent_guid: null, type: 'text', segments: Object.freeze([Object.freeze({ type: 'text', text: value })]), record: { guid: record }, getBlockStyle: () => null, ...more }, seen, 'line');
+  const line = (record, [guid, value, more]) => only({ guid, parent_guid: null, type: 'text', segments: Object.freeze([Object.freeze({ type: 'text', text: value })]), record: { guid: record }, getBlockStyle: () => null, getHeadingSize: () => 1, ...more }, seen, 'line');
   const panel = (record) => ({
     id: `p${++ids}`, record, type: null, element: doc.createElement('div'),
     getId() { return this.id; },
@@ -442,4 +442,36 @@ test('"Go to line" shows the line in the panel of the note, and the first line f
   jump(0);
   await settle();
   assert.deepEqual(thymer.toasts, ['Cannot show the line.', 'Open the note first.']);
+});
+
+test('the first code rules report in the panel, and an embedded note is the content of its section', async () => {
+  const heading = (size) => ({ type: 'heading', getHeadingSize: () => size });
+  const thymer = start({ n1: { title: 'My note', lines: [
+    ['h1', 'Plan', heading(1)], ['h2', 'Later', heading(2)], ['h3', 'Result', heading(1)],
+    ['l1', 'The cat was chased by the the dog (and we saw it.'], ['l2', 'We saw a cat, a dog, a fish, a bird, a cow, and a pig.'],
+    ['h4', 'Embedded', heading(1)], ['x', '', { type: 'transclusion' }], ['y', 'They saw the the end.', { parent_guid: 'x' }, 'n2'],
+  ] } }, { rules: ({ any, ...more }) => ({ ...more, any: any.replaceAll('"on":false', '"on":true') }) });
+  await thymer.plugin.open();
+  await thymer.check();
+  const [, count, ...rest] = thymer.shows().split(' | ');
+  assert.equal(count, 'English: 5 findings');
+  assert.deepEqual(rest.slice(5).filter((t) => t !== 'Go to line').sort(), [
+    'Empty sections (1)', 'Length and readability (1)', 'Passive voice (1)', 'Repeated words (1)', 'This mark has no partner.', 'This may be passive voice. Consider an active verb.',
+    'This section is empty.', 'This sentence has many commas. Consider two sentences.', 'This word stands twice in a row.', 'Unmatched brackets and quotes (1)',
+  ]);
+  assert.equal(thymer.plugin.findings.get('n1').find((f) => f.ruleId === 'any.empty-section').lineId, 'h2');
+  assert.deepEqual(thymer.seen, []);
+});
+
+test('the lines for the whole note have their heading size and the number of their parents', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: [['h', 'Plan', { type: 'heading', getHeadingSize: () => 3, parent_guid: 'n1' }], ['a', 'x', { parent_guid: 'h' }], ['b', 'x', { type: 'ulist', parent_guid: 'a' }]] } });
+  assert.deepEqual([...(await thymer.plugin.read('n1')).lines].map((l) => [l.level, l.depth]), [[3, 0], [0, 1], [0, 2]]);
+});
+
+test('puts the lines in the order of the note, although Thymer gives all lines of one depth first', async () => {
+  const heading = (size, parent) => ({ type: 'heading', getHeadingSize: () => size, parent_guid: parent });
+  const thymer = start({ n1: { title: 'My note', lines: [
+    ['a', 'Plan', heading(1, 'n1')], ['c', 'Result', heading(1, 'n1')], ['b', 'Later', heading(2, 'a')], ['d', 'We utilize it.', { parent_guid: 'c' }], ['e', 'Under later.', { parent_guid: 'b' }],
+  ] } });
+  assert.deepEqual([...(await thymer.plugin.read('n1')).lines].map((l) => [l.id, l.depth]), [['a', 0], ['b', 1], ['e', 2], ['c', 0], ['d', 1]]);
 });

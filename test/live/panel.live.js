@@ -8,14 +8,15 @@ const PLAIN = 'We do this to win.';
 const GERMAN = 'Das ist sehr gut, und wir tun es in order to win.';
 // Thymer drops a write when the page closes right after it.
 const SETTLE_MS = 10000;
-// The SDK cannot run a command, so the test reaches the instance. The German rules are off at first, so the test turns them on.
+// The SDK cannot run a command, so the test reaches the instance. The German rules and the count of commas are off at first, so the test turns them on.
 const EXPOSE = `
 plugins = { Plugin: class Plugin extends plugins.Plugin {
   onLoad() { super.onLoad(); window.proseTest = this; }
   onUnload() { super.onUnload(); delete window.proseTest; }
   configure() {
     const { configure } = this.client;
-    this.client.configure = ({ rules, ...more }) => configure({ ...more, rules: { ...rules, de: rules.de.replaceAll('"on":false', '"on":true') } });
+    const on = (rules) => rules.replaceAll('"on":false', '"on":true');
+    this.client.configure = ({ rules, ...more }) => configure({ ...more, rules: { ...rules, any: on(rules.any), de: on(rules.de) } });
     super.configure();
     this.client.configure = configure;
   }
@@ -36,6 +37,15 @@ const addLine = (session, note, text) => session.evaluate(async (id, value) => {
   const line = await (await window.proseRecord(id)).createLineItem(null, null, 'text', [{ type: 'text', text: value }], null);
   if (!line) throw new Error('Thymer did not create the line');
 }, note, text);
+/** Adds lines in this order. Each one is a text, or a heading with its size. */
+const addLines = (session, note, lines) => session.evaluate(async (id, values) => {
+  const record = await window.proseRecord(id);
+  let last = null;
+  for (const [text, size] of values) {
+    last = await record.createLineItem(null, last, size ? 'heading' : 'text', [{ type: 'text', text }], null);
+    if (!last || (size && !await last.setHeadingSize(size))) throw new Error('Thymer did not create the line');
+  }
+}, note, lines);
 const setLine = (session, note, text) => session.evaluate(async (id, value) => {
   const [line] = await (await window.proseRecord(id)).getLineItems(false);
   if (!await line.setSegments([{ type: 'text', text: value }])) throw new Error('Thymer did not change the line');
@@ -89,6 +99,12 @@ const FOUND = ['English: 1 finding', 'Wordy phrases (1)', 'Use "to" instead of "
 const NOTHING = ['English: 0 findings'];
 const FOUND_GERMAN = ['German: 1 finding', 'Weak and vague words (1)', 'Weak and vague words: consider another word for "sehr".'];
 
+/** One line for each of the first five code rules. The section "Later" is empty, and "Plan" is not, because it holds "Later". */
+const PROBLEMS = [['Plan', 1], ['Later', 2], ['Result', 1], ['The cat was chased.'], ['We saw the the cat.'], ['The cat sat (on the mat.'], ['We saw a cat, a dog, a fish, a bird, a cow, and a pig.']];
+const FOUND_PROBLEMS = ['English: 5 findings', 'Empty sections (1)', 'This section is empty.', 'Passive voice (1)', 'This may be passive voice. Consider an active verb.',
+  'Repeated words (1)', 'This word stands twice in a row.', 'Unmatched brackets and quotes (1)', 'This mark has no partner.',
+  'Length and readability (1)', 'This sentence has many commas. Consider two sentences.'];
+
 const choose = (session, value) => session.evaluate((language) => {
   const select = document.querySelector('.prose-host').shadowRoot.querySelector('select');
   select.value = language;
@@ -122,16 +138,18 @@ const putBack = (session, entries) => session.evaluate((old) => {
 /**
  * A note with a wordy phrase shows its finding in the panel, and stays checked while it changes and after a second start.
  * The control: the same note without the phrase shows none.
+ * A note with one problem for each of the first five code rules shows five findings.
  * A German and an English note get only the rules of their language, and the language that the user chose stays after a reload.
  */
 export default async function (session) {
   await findRecord(session);
   const stored = await settings(session);
-  const [note, other, german] = [await session.createNote(), await session.createNote(), await session.createNote()];
-  const [title, otherTitle, germanTitle] = [await titleOf(session, note), await titleOf(session, other), await titleOf(session, german)];
+  const [note, other, german, problems] = [await session.createNote(), await session.createNote(), await session.createNote(), await session.createNote()];
+  const [title, otherTitle, germanTitle, problemsTitle] = [await titleOf(session, note), await titleOf(session, other), await titleOf(session, german), await titleOf(session, problems)];
   await addLine(session, note, PHRASE);
   await addLine(session, other, 'A plain line.');
   await addLine(session, german, GERMAN);
+  await addLines(session, problems, PROBLEMS);
   try {
     await show(session, note);
     const { code, css, conf, size } = await build();
@@ -202,6 +220,16 @@ export default async function (session) {
     await show(session, note);
     await shows(session, title, NOTHING);
     console.log(`control: ${NOTHING.join(' | ')}`);
+
+    await show(session, problems);
+    await shows(session, problemsTitle, FOUND_PROBLEMS);
+    // Thymer gives the lines under a heading later than all headings, so the order of the texts is left out here.
+    const texts = (await readLines(session, problems)).map((segments) => segments.map((s) => s.text).join(''));
+    assert.deepEqual(texts.sort(), PROBLEMS.map(([text]) => text).sort(), 'the plugin changed the note');
+    const marked = await session.evaluate((id) => window.proseTest.findings.get(id).map((f) => [f.ruleId, f.matchedText]), problems);
+    assert.equal(marked.find(([rule]) => rule === 'any.empty-section')?.[1], 'Later');
+    console.log(`the first code rules: ${marked.map((m) => m.join(' ')).join(' | ')}`);
+    await show(session, note);
 
     await setLine(session, note, `${PHRASE} Sehr gut.`);
     await shows(session, title, FOUND);

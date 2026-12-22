@@ -63,7 +63,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, group
   const doc = root.ownerDocument;
   const messages = notices.map((notice) => el(doc, 'p', notice));
   if (!state) return root.replaceChildren(...messages, el(doc, 'p', 'Open a note to check it.'));
-  const { skipped, failedRules } = state.detail;
+  const { skipped, failedRules, noteRulesOff } = state.detail;
   const off = state.kind === 'off';
   // Inside a shadow root, document.activeElement is only the host.
   const active = /** @type {ShadowRoot} */ (root.getRootNode()).activeElement;
@@ -92,6 +92,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, group
     ...tools,
     ...(lines.length ? [el(doc, 'p', 'Not checked, because the line has more than 5,000 characters or got no answer:'), ...lines] : []),
     ...(failedRules.length ? [el(doc, 'p', `These rules failed. They stay off until "Check this note": ${failedRules.join(', ')}`)] : []),
+    ...(noteRulesOff ? [el(doc, 'p', 'The rules for the whole note got no answer. They stay off until "Check this note".')] : []),
     ...sections,
   );
   if (owner) [...tools, ...lines, ...jumps].find((b) => owners.get(b) === owner)?.focus({ preventScroll: true });

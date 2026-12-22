@@ -165,3 +165,41 @@ test('in a chain of three overlaps, the first and the last stay, in the order of
   assert.deepEqual(kept(chain, 'aa bb cc dd ee ff gg'), ['a', 'c']);
   assert.deepEqual(kept([['late', 'cc', 'x'], ['early', 'aa']], 'aa bb cc'), ['early', 'late']);
 });
+
+const CODE = [
+  { id: 'any.pair', group: 'pairs', code: 'unmatchedPair', scope: 'line', message: 'No partner.' },
+  { id: 'any.commas', group: 'length', code: 'commaCount', scope: 'line', message: 'Many commas.' },
+  { id: 'any.empty', group: 'sections', code: 'emptySection', scope: 'note', message: 'Empty.' },
+];
+const codeEngine = (more = [], onFail) => createEngine({ rules: [...more, ...CODE], groups: { ...groups, pairs: 'Pairs', length: 'Length', sections: 'Sections' }, language: 'en', onFail });
+
+test('a code rule gives a match with its own message, and a mark for a whole sentence says so', () => {
+  assert.deepEqual(codeEngine().lines(['Go (now.', 'a, b, c, d, e, f']), [
+    [{ offset: 3, length: 1, message: 'No partner.', replacements: [], rule: { id: 'any.pair', category: { id: 'pairs', name: 'Pairs' } } }],
+    [{ offset: 0, length: 1, message: 'Many commas.', shortMessage: 'whole', replacements: [], rule: { id: 'any.commas', category: { id: 'length', name: 'Length' } } }],
+  ]);
+});
+
+test('a finding of a code rule is never removed as an overlap, and removes none', () => {
+  const words = [{ id: 'en.fix', group: 'wordy', pattern: ['(', 'utilize'], fix: ['(use'] }, { id: 'en.late', group: 'wordy', pattern: ['late'] }];
+  assert.deepEqual(codeEngine(words).lines(['late (utilize, a, b, c, d, e late'])[0].map((m) => m.rule.id), ['en.late', 'any.commas', 'en.fix', 'any.pair', 'en.late']);
+});
+
+test('the rules for the whole note run only in note(), and the others only in lines()', () => {
+  const line = (id, type, text) => ({ id, type, level: type === 'heading' ? 1 : 0, depth: 0, text, bold: [] });
+  const engine = codeEngine();
+  assert.deepEqual(engine.note([line('a', 'heading', 'Plan (now'), line('b', 'heading', 'End'), line('c', 'text', 'x')]), [{ id: 'a', matches: [
+    { offset: 0, length: 4, message: 'Empty.', shortMessage: 'whole', replacements: [], rule: { id: 'any.empty', category: { id: 'sections', name: 'Sections' } } },
+  ] }]);
+  assert.deepEqual(engine.note([]), []);
+  assert.deepEqual(engine.lines(['Plan']), [[]]);
+});
+
+test('a code rule that throws is reported once, and the others still run', () => {
+  const failed = [];
+  const broken = ['line', 'note'].map((scope) => ({ id: `any.${scope}`, group: 'pairs', code: 'unknown', scope, message: 'm' }));
+  const engine = codeEngine(broken, (id) => failed.push(id));
+  assert.equal(engine.lines(['Go (now.', 'And (then.']).flat().length, 2);
+  for (let i = 0; i < 2; i++) assert.equal(engine.note([{ id: 'a', type: 'heading', level: 1, depth: 0, text: 'Plan', bold: [] }]).length, 1);
+  assert.deepEqual(failed, ['any.line', 'any.note']);
+});

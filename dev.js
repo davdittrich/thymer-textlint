@@ -66,7 +66,7 @@ async function dev() {
   };
   // An editor changes a file in several steps.
   const changed = () => { clearTimeout(timer); timer = setTimeout(load, 100); };
-  for (const folder of ['src', 'rules/built']) watch(new URL(folder, import.meta.url), changed);
+  for (const folder of ['src', 'src/coderules', 'rules/built']) watch(new URL(folder, import.meta.url), changed);
   watch(new URL('.', import.meta.url), (_, name) => { if (name && /^plugin\.(?:js|css|json)$/.test(name)) changed(); });
   load();
 }

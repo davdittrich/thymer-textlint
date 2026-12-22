@@ -1,13 +1,21 @@
 // @ts-check
 // Lines in, matches out. The matches have the form of a LanguageTool answer, so LT's code can read them.
 import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
+import * as any from './coderules/any.js';
+import * as en from './coderules/en.js';
+import { FIRST } from './limits.js';
 import { sentences } from './words.js';
 
 /** @typedef {string | { at: 'start' }} Test a word in any case, or the start of the sentence */
 /** @typedef {string | { word: Test[] }} Position */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: string[] }} Rule fix: the replacements, and an empty one deletes the match */
-/** @typedef {{ offset: number, length: number, message: string, replacements: { value: string }[],
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: string[] }} WordRule fix: the replacements, and an empty one deletes the match */
+/** @typedef {{ id: string, group: string, code: string, scope: 'line' | 'note', message: string }} CodeRule code: the name of a function in src/coderules/ */
+/** @typedef {WordRule | CodeRule} Rule */
+/** @typedef {{ offset: number, length: number, message: string, shortMessage?: string, replacements: { value: string }[],
  *   rule: { id: string, category: { id: string, name: string } } }} Match */
+
+/** @type {Record<string, (...args: any[]) => (import('./coderules/any.js').Found & { id?: string })[]>} */
+const CODE = { ...any, ...en };
 
 const START = '\n';
 /** The keys that fit a position. No word of a note holds a line break, so START fits only the sentence start. @param {Position} p */
@@ -93,7 +101,14 @@ export function createEngine({ rules, groups, language, onFail = () => {} }) {
       return [];
     }
   };
-  /** @param {Rule} rule @param {number} order */
+  const codeRules = /** @type {CodeRule[]} */ (rules.filter((rule) => 'code' in rule));
+  /** What the code rules of a scope find. No finding is removed, because each rule reports another problem. @param {CodeRule['scope']} scope @param {unknown[]} args */
+  const runCode = (scope, ...args) => codeRules.filter((rule) => rule.scope === scope).flatMap((rule) => attempt(rule, () => CODE[rule.code](...args, FIRST, language).map((found) => ({ id: found.id, match: {
+    offset: found.offset, length: found.length, message: rule.message, ...(found.whole && { shortMessage: 'whole' }), replacements: [],
+    rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
+  } }))));
+
+  /** @param {WordRule} rule @param {number} order */
   const add = (rule, order) => {
     const pattern = rule.pattern.map(keys);
     const costs = pattern.map((p) => (p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0)));
@@ -102,10 +117,10 @@ export function createEngine({ rules, groups, language, onFail = () => {} }) {
     for (const word of pattern[at]) index.set(word, [...(index.get(word) ?? []), compiled]);
     return [];
   };
-  rules.forEach((rule, order) => attempt(rule, () => add(rule, order)));
+  rules.forEach((rule, order) => 'code' in rule || attempt(rule, () => add(rule, order)));
 
   /** @param {string} line @returns {Match[]} */
-  const check = (line) => resolve(sentences(line, language).flatMap(({ start, words }) => {
+  const wordMatches = (line) => resolve(sentences(line, language).flatMap(({ start, words }) => {
     const text = [START, ...words.map((w) => w.key.toLowerCase())];
     return text.flatMap((word, i) => (index.get(word) ?? []).flatMap(({ rule, order, at, pattern, not }) => attempt(rule, () => {
       const first = i - at;
@@ -133,5 +148,12 @@ export function createEngine({ rules, groups, language, onFail = () => {} }) {
     })));
   }));
 
-  return { lines: (/** @type {string[]} */ texts) => texts.map(check) };
+  return {
+    lines: (/** @type {string[]} */ texts) => texts.map((line) => [...wordMatches(line), ...runCode('line', line).map((f) => f.match)].sort((a, b) => a.offset - b.offset)),
+    /** The findings of the rules that need the whole note. @param {import('./coderules/any.js').NoteLine[]} lines @returns {{ id: string, matches: Match[] }[]} */
+    note(lines) {
+      const found = runCode('note', lines);
+      return lines.map(({ id }) => ({ id, matches: found.filter((f) => f.id === id).map((f) => f.match) })).filter((l) => l.matches.length);
+    },
+  };
 }

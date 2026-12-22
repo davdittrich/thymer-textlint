@@ -56,6 +56,10 @@ export const patterns = {
   }
 });
 
+test('a source that is one check has one entry and no rule', () => {
+  for (const name of ['max-comma', 'no-empty-section', 'no-unmatched-pair']) assert.deepEqual(read({}, { name }), { entries: [{ id: `${name}:list:${name}` }], rules: [] });
+});
+
 test('reads the source as data: a list that is no plain list of texts stops the build', () => {
   globalThis.ran = false;
   assert.throws(() => read({ ...FILES, 'package/e-prime.js': "var toBe = ['a', (globalThis.ran = true, 'b')];" }, { name: 'write-good' }), /toBe/);

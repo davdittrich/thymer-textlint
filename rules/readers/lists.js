@@ -86,6 +86,10 @@ const SOURCES = {
       return { list: 'list', entry, pattern: entry, ...(fix && { fix }) };
     });
   },
+  // Each of these sources is one check, and src/coderules/any.js has its code.
+  'max-comma': () => [{ list: 'list', entry: 'max-comma' }],
+  'no-empty-section': () => [{ list: 'list', entry: 'no-empty-section' }],
+  'no-unmatched-pair': () => [{ list: 'list', entry: 'no-unmatched-pair' }],
   'weasel-words-german': (files) => weasels(files['package/weasel.js'], 'list', 'zu'),
 };
 

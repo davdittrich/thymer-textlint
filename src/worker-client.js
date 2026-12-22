@@ -4,7 +4,7 @@
 /** One request takes a few milliseconds. The limit includes the start of the worker and the reading of the rules. */
 const LIMIT_MS = 5000;
 
-/** @typedef {{ language: import('./words.js').Language, lines: { id: string, text: string }[] }} Request */
+/** @typedef {{ language: import('./words.js').Language } & ({ lines: { id: string, text: string }[] } | { note: import('./coderules/any.js').NoteLine[] })} Request some lines, or the whole note */
 /** @typedef {{ n: number, matches: Record<string, import('./engine.js').Match[]>, failed: string[] }} Answer failed: the rules that threw an error */
 /** @typedef {{ rules: Record<string, string>, groups: Record<string, string> }} Config */
 /** @typedef {{ setTimeout(fn: () => void, ms: number): any, clearTimeout(id: any): void }} Clock */

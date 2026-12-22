@@ -3,7 +3,12 @@
     "wordy": "Wordy phrases",
     "weak": "Weak and vague words",
     "cliche": "Clichés and jargon",
-    "usage": "Word choice"
+    "usage": "Word choice",
+    "passive": "Passive voice",
+    "repeat": "Repeated words",
+    "pairs": "Unmatched brackets and quotes",
+    "sections": "Empty sections",
+    "length": "Length and readability"
   },
   "groupOf": {
     "write-good:weasel": "weak",
@@ -16,14 +21,11 @@
     "weasel-words-german": "weak",
     "retext-simplify": "wordy"
   },
-  "defaultOn": [],
+  "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {
     "retext-simplify": true
   },
-  "cannotApply": {
-    "write-good:passive": "Not built yet",
-    "write-good:illusion": "Not built yet"
-  },
+  "cannotApply": {},
   "names": {
     "write-good:adverb:many": "en.many-adverb"
   }

@@ -17,8 +17,8 @@ const source = (name, more) => ({
   notices: [{ licence: 'MIT', file: 'LICENSE', copyright: `Copyright (c) ${name}` }], ...more,
 });
 /** Compiles entries `[list, entry, rule?]` of the source "one". */
-const run = (entries, { sources = [source('one')], decisions, last = 'one' } = {}) => compile({
-  sources, last, decisions: { ...DECISIONS, ...decisions },
+const run = (entries, { sources = [source('one')], decisions, last = 'one', manual } = {}) => compile({
+  sources, last, manual: { any: [], en: [], de: [], ...manual }, decisions: { ...DECISIONS, ...decisions },
   text: (file, path) => `${path} of ${file.url}`,
   readers: { lists: (files, { name }) => {
     if (files.list) assert.deepEqual(files, { list: `list of https://example.test/${name}.tgz` });
@@ -82,6 +82,22 @@ test('an entry without a rule shows its reason', () => {
   assert.deepEqual(run([['check', 'passive', null]]).coverage, { 'one:check:passive': { reason: 'Not built yet' } });
 });
 
+test('a rule written by hand stands first and covers its entries, and a pattern of such an entry is no rule of its own', () => {
+  const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: ['one:check:passive', 'one:words:was done'] };
+  const { rules, coverage } = run([['words', 'very'], ['words', 'was done'], ['check', 'passive', null]], { manual: { any: [rule], en: [{ ...rule, id: 'en.other', group: 'weak', from: [], lt: true }] } });
+  assert.deepEqual(rules.any, [{ ...rule, on: true }]);
+  assert.deepEqual(rules.en.map((r) => [r.id, r.on, r.lt]), [['en.other', false, true], ['en.very', false, undefined]]);
+  assert.deepEqual(coverage, { 'one:words:very': { rules: ['en.very'] }, 'one:words:was done': { rules: ['any.check'] }, 'one:check:passive': { rules: ['any.check'] } });
+});
+
+test('a code rule without a message, with an unknown group or with the ID of another rule stops the build', () => {
+  const rule = { id: 'en.very', group: 'weak', code: 'check', scope: 'line', message: 'm', from: [] };
+  const by = (more) => () => run([['words', 'very']], { manual: { en: [{ ...rule, ...more }] } });
+  assert.throws(by({ id: 'en.a', message: undefined }), /en\.a.*message/);
+  assert.throws(by({ id: 'en.a', group: 'none' }), /en\.a.*group/);
+  assert.throws(by({}), /en\.very/);
+});
+
 test('a list without a group stops the build', () => {
   assert.throws(() => run([['words', 'very']], { decisions: { groupOf: { 'one:long': 'wordy' } } }), /one:words:very/);
 });
@@ -110,13 +126,19 @@ test('a notice names its archive, and a source without a licence file gets no te
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'retext-simplify');
+  assert.equal(LAST, 'languagetool-notice');
   const coverage = Object.entries(json('built/coverage.json'));
-  for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327]]) {
+  for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
-  assert.deepEqual(coverage.filter(([, e]) => !e.rules).map(([, e]) => e.reason), ['Not built yet', 'Not built yet']);
+  assert.deepEqual(coverage.filter(([, e]) => !e.rules), []);
+  assert.deepEqual(['write-good:passive:passive', 'write-good:illusion:illusion', 'max-comma:list:max-comma'].map((id) => coverage.find(([key]) => key === id)[1].rules), [['en.passive'], ['any.repeated-word'], ['any.comma-count']]);
+  // Advice is on only in the groups of "defaultOn". Many commas are in the group "length", which is not among them.
+  assert.deepEqual([...json('built/any.json'), ...json('built/en.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
+    ['any.unmatched-pair', 'line', 'pairs', true, true], ['any.repeated-word', 'line', 'repeat', true, true], ['any.comma-count', 'line', 'length', false, false],
+    ['any.empty-section', 'note', 'sections', true, false], ['en.passive', 'line', 'passive', true, false],
+  ]);
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
   assert.deepEqual(rule('en.in-order-to'), {
@@ -125,7 +147,7 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
   assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
   // The rest are advice: only a replacement turns a rule of these lists on.
-  assert.deepEqual(en.filter((r) => r.on !== Boolean(r.fix)), []);
+  assert.deepEqual(en.filter((r) => !r.code && r.on !== Boolean(r.fix)), []);
   assert.deepEqual(en.filter((r) => !r.fix && r.from.some((id) => id.startsWith('retext-simplify:'))).map((r) => r.from.at(-1)), ['retext-simplify:list:and/or']);
   const de = json('built/de.json');
   assert.equal(de.length, 28);
