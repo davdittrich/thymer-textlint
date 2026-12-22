@@ -5,11 +5,14 @@
 const LIMIT_MS = 5000;
 
 /** @typedef {{ language: import('./words.js').Language, lines: { id: string, text: string }[] }} Request */
-/** @typedef {{ n: number, matches: Record<string, import('./engine.js').Match[]> }} Answer */
+/** @typedef {{ n: number, matches: Record<string, import('./engine.js').Match[]>, failed: string[] }} Answer failed: the rules that threw an error */
+/** @typedef {{ rules: Record<string, string>, groups: Record<string, string> }} Config */
 /** @typedef {{ setTimeout(fn: () => void, ms: number): any, clearTimeout(id: any): void }} Clock */
 
-/** @param {{ start: () => Worker, config: { rules: Record<string, string>, groups: Record<string, string> }, clock: Clock }} options */
-export function createWorkerClient({ start, config, clock }) {
+/** @param {{ start: () => Worker, clock: Clock }} options */
+export function createWorkerClient({ start, clock }) {
+  /** @type {Config} */
+  let config;
   /** @type {Worker | null} */
   let worker = null;
   /** @type {{ n: number, timer: any, resolve: (answer: Answer | null) => void } | null} */
@@ -36,9 +39,10 @@ export function createWorkerClient({ start, config, clock }) {
     job = { n: ++count, timer: clock.setTimeout(end, LIMIT_MS), resolve };
     try {
       if (!worker) {
-        worker = start();
+        const own = worker = start();
         worker.onmessage = ({ data }) => { if (data.n === job?.n) settle(data); };
-        worker.onerror = end;
+        // An error of an ended worker can still arrive. It must not end the next one.
+        worker.onerror = () => { if (worker === own) end(); };
         worker.postMessage(config);
       }
       worker.postMessage({ ...request, n: count });
@@ -48,6 +52,11 @@ export function createWorkerClient({ start, config, clock }) {
   });
 
   return {
+    /** Ends the worker, and the open request gets null. The next request starts a worker with `next`. @param {Config} next */
+    configure(next) {
+      config = next;
+      end();
+    },
     /** Starts a worker if none runs. One request runs at a time. @param {Request} request */
     check(request) {
       const answer = last.then(() => send(request));

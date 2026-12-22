@@ -5,7 +5,7 @@ import { loadPlugin, removePlugin } from './plugin.js';
 
 const PHRASE = 'We do this in order to win.';
 const PLAIN = 'We do this to win.';
-// The plugin has no command yet, so the test reaches its instance.
+// The SDK cannot run a command, so the test reaches the instance.
 const EXPOSE = `
 plugins = { Plugin: class Plugin extends plugins.Plugin {
   onLoad() { super.onLoad(); window.proseTest = this; }
@@ -61,20 +61,28 @@ async function until(read, what) {
   throw new Error(`waited 15 seconds: ${what}`);
 }
 
-/** The texts in the panel, once it shows the result for the note with this title. */
-async function panel(session, title) {
+/** Waits until the panel shows these texts below the title. */
+async function shows(session, title, expected) {
   let texts;
   await until(async () => {
     texts = await session.evaluate(() => {
       const root = document.querySelector('.prose-host')?.shadowRoot.querySelector('.prose-panel');
-      return [...root?.querySelectorAll('h2, p, h3, li') ?? []].map((e) => e.textContent);
+      return [...root?.querySelectorAll('h2, p, h3') ?? []].map((e) => e.textContent);
     });
-    return texts[0] === title && !texts[1].endsWith('checking');
-  }, 'the panel shows the result');
-  return texts.slice(1);
+    return JSON.stringify(texts) === JSON.stringify([title, ...expected]);
+  }, `the panel shows: ${expected.join(' | ')}`).catch((error) => {
+    // Another title can be the one of a note of the owner, so it is not printed.
+    throw new Error(`${error.message}. It shows: ${texts[0] === title ? texts.slice(1).join(' | ') : 'another note'}`);
+  });
 }
 
-/** A note with a wordy phrase shows its finding in the panel. The control: the same note without the phrase shows none. */
+const FOUND = ['English: 1 finding', 'Wordy phrases (1)', 'Wordy phrases: consider another word for "in order to".'];
+const NOTHING = ['English: 0 findings'];
+
+/**
+ * A note with a wordy phrase shows its finding in the panel, and stays checked while it changes and after a second start.
+ * The control: the same note without the phrase shows none.
+ */
 export default async function (session) {
   await findRecord(session);
   const [note, other] = [await session.createNote(), await session.createNote()];
@@ -90,22 +98,76 @@ export default async function (session) {
     await until(() => session.evaluate(() => Boolean(window.proseTest)), 'the plugin starts');
     await session.evaluate(() => window.proseTest.open());
 
-    const found = await panel(session, title);
-    assert.deepEqual(found, ['English: 1 finding', 'Wordy phrases (1)', 'Wordy phrases: consider another word for "in order to".']);
+    await shows(session, title, FOUND);
     assert.deepEqual(await readLines(session, note), [[{ type: 'text', text: PHRASE }]], 'the plugin changed the note');
     await session.setLt(true);
-    console.log(`panel without LT: ${found.join(' | ')} (${size} bytes)`);
+    console.log(`panel without LT: ${FOUND.join(' | ')} (${size} bytes)`);
+
+    await setLine(session, note, PLAIN);
+    await shows(session, title, NOTHING);
+    await setLine(session, note, PHRASE);
+    await shows(session, title, FOUND);
+    console.log('edits of the open note: finding gone, finding back');
+
+    const jump = await session.evaluate(async () => {
+      const plugin = window.proseTest;
+      const toasts = [];
+      plugin.toast = (message) => toasts.push(message);
+      const { jump } = plugin;
+      let done;
+      plugin.jump = (...args) => { done = jump.apply(plugin, args); return done; };
+      [...document.querySelector('.prose-host').shadowRoot.querySelectorAll('button')].find((b) => b.textContent === 'Go to line').click();
+      await done;
+      delete plugin.jump;
+      delete plugin.toast;
+      return { ran: Boolean(done), toasts };
+    });
+    assert.deepEqual(jump, { ran: true, toasts: [] });
+    await shows(session, title, FOUND);
+    console.log('"Go to line": Thymer found the line');
+
+    // Two calls at once open no second panel.
+    const panels = () => session.evaluate(() => window.proseHelper.ui.getPanels().length);
+    const before = await panels();
+    await session.evaluate(() => Promise.all([window.proseTest.open(), window.proseTest.open()]));
+    assert.equal(await panels(), before);
+
+    await session.evaluate(() => {
+      window.proseTest.old = true;
+      window.proseRoot = document.querySelector('.prose-host').shadowRoot;
+    });
+    await loadPlugin(session, { code: `${code}${EXPOSE}\n`, css, conf: JSON.parse(conf) });
+    await until(() => session.evaluate(() => Boolean(window.proseTest && !window.proseTest.old)), 'the plugin starts again');
+    const again = await session.evaluate(async () => {
+      const open = window.proseTest.panelOpen();
+      await window.proseTest.open();
+      return { open, commands: window.proseTest.commands.length };
+    });
+    await shows(session, title, FOUND);
+    const root = await session.evaluate(() => {
+      const hosts = [...document.querySelectorAll('.prose-host')];
+      const same = hosts[0].shadowRoot === window.proseRoot;
+      delete window.proseRoot;
+      return { hosts: hosts.length, same, styles: hosts[0].shadowRoot.querySelectorAll('style').length };
+    });
+    console.log(`second start: ${JSON.stringify({ ...again, ...root })}`);
+    assert.deepEqual({ ...again, ...root }, { open: true, commands: 3, hosts: 1, same: true, styles: 1 });
 
     await setLine(session, note, PLAIN);
     await show(session, other);
-    assert.deepEqual(await panel(session, otherTitle), ['English: 0 findings']);
+    await shows(session, otherTitle, NOTHING);
     await show(session, note);
-    const control = await panel(session, title);
-    assert.deepEqual(control, ['English: 0 findings']);
-    console.log(`control: ${control.join(' | ')}`);
+    await shows(session, title, NOTHING);
+    console.log(`control: ${NOTHING.join(' | ')}`);
   } finally {
-    // The plugin ends before the panels show other notes again.
-    await session.evaluate(() => { if (window.proseTest?.panelOpen()) window.proseHelper.ui.closePanel(window.proseTest.panel); });
+    // The plugin ends before the panels show other notes again. Thymer would keep an open panel of it, also after a restart.
+    const ours = () => session.evaluate(() => {
+      const { ui } = window.proseHelper;
+      const panels = ui.getPanels().filter((p) => p.getNavigation()?.subId?.endsWith('-prose-panel'));
+      for (const p of panels) ui.closePanel(p);
+      return panels.length;
+    });
+    await until(async () => await ours() === 0, 'the panel of the plugin closes');
     await removePlugin(session);
     await until(() => session.evaluate(() => !window.proseTest), 'the plugin ends');
     await showBefore(session);

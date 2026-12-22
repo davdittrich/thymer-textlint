@@ -6,7 +6,8 @@ import { fakeClock, fakeWorker, settle } from './fakes.js';
 function setup({ start } = {}) {
   const workers = [];
   const clock = fakeClock();
-  const client = createWorkerClient({ start: start ?? (() => { workers.push(fakeWorker()); return workers.at(-1); }), config: { rules: 'r' }, clock });
+  const client = createWorkerClient({ start: start ?? (() => { workers.push(fakeWorker()); return workers.at(-1); }), clock });
+  client.configure({ rules: 'r' });
   return { client, clock, workers };
 }
 const REQUEST = { language: 'en', lines: [{ id: 'l1', text: 'a' }] };
@@ -58,6 +59,38 @@ test('gives null when the worker crashes, hangs or does not start', async () => 
   assert.equal(hang.workers[0].ended, true);
 
   assert.equal(await setup({ start: () => { throw new Error('no worker'); } }).client.check(REQUEST), null);
+});
+
+test('a worker that crashes at the start starts once per request, and never without one', async () => {
+  let starts = 0;
+  const { client, clock } = setup({ start: () => {
+    starts++;
+    const worker = fakeWorker();
+    queueMicrotask(() => worker.onerror());
+    return worker;
+  } });
+  for (const expected of [1, 2]) {
+    assert.equal(await client.check(REQUEST), null);
+    clock.tick(60000);
+    await settle();
+    assert.equal(starts, expected);
+  }
+});
+
+test('configure() ends the worker and the open request, and the next request starts a worker with the new configuration', async () => {
+  const { client, workers } = setup();
+  const open = client.check(REQUEST);
+  await settle();
+  client.configure({ rules: 's' });
+  assert.equal(await open, null);
+  assert.deepEqual([workers.length, workers[0].ended], [1, true]);
+  const next = client.check(REQUEST);
+  await settle();
+  assert.deepEqual(workers[1].sent, [{ rules: 's' }, { ...REQUEST, n: 2 }]);
+  // An error that the ended worker still had in its queue is no answer of the new one.
+  workers[0].onerror();
+  workers[1].onmessage({ data: { n: 2, matches: {} } });
+  assert.deepEqual(await next, { n: 2, matches: {} });
 });
 
 test('stop() ends the worker and each request, and starts no new worker', async () => {

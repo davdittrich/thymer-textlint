@@ -19,6 +19,12 @@ export function fakeClock() {
   };
 }
 
+/** The storage of a browser. */
+export function fakeStorage(entries = []) {
+  const items = new Map(entries);
+  return { items, getItem: (key) => items.get(key) ?? null, setItem(key, value) { items.set(key, value); } };
+}
+
 /** A worker whose answers the test sends. */
 export const fakeWorker = () => ({
   sent: [], ended: false, onmessage: null, onerror: null,
@@ -28,10 +34,17 @@ export const fakeWorker = () => ({
 
 /** A minimal document. An element has only the members below, so code that builds HTML from text throws. */
 export function fakeDocument() {
+  let focused = null;
   return {
     createElement(tag) {
       const el = {
         tagName: tag.toUpperCase(), ownerDocument: this, children: [], textContent: '', className: '', shadowRoot: null,
+        listeners: {},
+        addEventListener(name, fn) { el.listeners[name] = fn; },
+        click() { el.listeners.click(); },
+        focus() { focused = el; },
+        // As in a browser, only the shadow root knows what has the focus. The document has no activeElement here.
+        getRootNode: () => ({ activeElement: all(el).includes(focused) ? focused : null }),
         append(...nodes) { el.children.push(...nodes); },
         replaceChildren(...nodes) { el.children = nodes; },
         attachShadow() {

@@ -17,3 +17,19 @@ li {
   padding: 6px 0;
   border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
 }
+li p {
+  margin: 0;
+}
+button {
+  margin: 4px 4px 0 0;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}

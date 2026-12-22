@@ -47,3 +47,15 @@ test('rules that need the same word all run', () => {
   const rules = [['order'], ['in', 'order', 'to'], ['order', 'to']].map((pattern, i) => ({ id: `en.${i}`, group: 'wordy', pattern }));
   assert.deepEqual(createEngine({ rules, groups, language: 'en' }).lines(['in order to'])[0].map((m) => m.rule.id).sort(), ['en.0', 'en.1', 'en.2']);
 });
+
+test('a rule that throws is reported once and not used again, and the other rules still run', () => {
+  const failed = [];
+  const works = { id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'] };
+  const engine = createEngine({ rules: [
+    { id: 'en.unreadable', group: 'wordy', pattern: null },
+    { id: 'en.throws', get group() { throw new Error('broken'); }, pattern: ['order'] },
+    works,
+  ], groups, language: 'en', onFail: (id) => failed.push(id) });
+  assert.deepEqual(engine.lines(['In order to win.', 'In order to go.']).map((l) => l.map((m) => m.rule.id)), [['en.in-order-to'], ['en.in-order-to']]);
+  assert.deepEqual(failed, ['en.unreadable', 'en.throws']);
+});

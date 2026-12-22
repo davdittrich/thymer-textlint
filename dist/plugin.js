@@ -356,46 +356,144 @@ var plugins = (() => {
     return out;
   }
   __name(mapMatches, "mapMatches");
+  function segmentsEqual(a, b) {
+    return a.length === b.length && a.every((s, i) => s.type === b[i].type && JSON.stringify(s.text) === JSON.stringify(b[i].text));
+  }
+  __name(segmentsEqual, "segmentsEqual");
 
   // src/checker.js
   var OPENED_MS = 300;
+  var EDITED_MS = 1e3;
+  var FIRST_LINES = 20;
+  var LINES = 200;
+  var MAX_LENGTH = 5e3;
+  var MAX_HUNG = 3;
+  var equal = /* @__PURE__ */ __name((a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]), "equal");
   function createChecker({ read, check, clock, onFindings, onState }) {
     const notes = /* @__PURE__ */ new Map();
+    const hung = /* @__PURE__ */ new Set();
+    const skip = /* @__PURE__ */ __name((l) => l.chunk.plainText.length > MAX_LENGTH || hung.has(l.chunk.plainText), "skip");
+    let failedRules = [];
     const language = "en";
-    async function run(noteId) {
-      const timer = notes.get(noteId);
-      const closed = /* @__PURE__ */ __name(() => notes.get(noteId) !== timer, "closed");
-      onState(noteId, { kind: "checking", language });
+    function update(note, input) {
+      const before = note.lines;
+      note.lines = new Map(parts(input).map((part) => {
+        const old = before.get(part.id);
+        if (old && segmentsEqual(old.segments, part.segments)) return [part.id, old];
+        return [part.id, { ...part, chunk: buildChunks([part], Infinity).chunks[0], checked: false, findings: old?.findings ?? [] }];
+      }));
+    }
+    __name(update, "update");
+    async function run(noteId, note) {
+      const mine = note.run = {};
+      const old = /* @__PURE__ */ __name(() => note.run !== mine, "old");
+      const show = /* @__PURE__ */ __name(() => onFindings(noteId, [...note.lines.values()].flatMap((l) => skip(l) ? [] : l.findings)), "show");
+      const state = /* @__PURE__ */ __name((kind, error = "") => onState(noteId, {
+        kind,
+        language,
+        detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, ...error && { error } }
+      }), "state");
+      const send = /* @__PURE__ */ __name(async (lines) => {
+        const answer = await check({ language, lines: lines.map((l) => ({ id: l.id, text: l.chunk.plainText })) });
+        if (old() || !answer) return false;
+        failedRules = answer.failed;
+        for (const line of lines) {
+          line.findings = mapMatches(line.chunk, answer.matches[line.id], noteId, false).map((f) => line.findings.find((o) => equal(o, f)) ?? f);
+          line.checked = true;
+        }
+        return true;
+      }, "send");
+      const search = /* @__PURE__ */ __name(async (batch) => {
+        const works = await send([]);
+        if (old()) return;
+        if (!works) throw new Error('The checker did not answer. The next edit or "Check this note" tries again.');
+        for (const line of batch) {
+          if (skip(line)) continue;
+          const answered = await send([line]);
+          if (old()) return;
+          if (!answered) {
+            hung.add(line.chunk.plainText);
+            if (++count === MAX_HUNG) throw new Error("The check stopped after three lines without an answer. The next edit checks the other lines.");
+          }
+          show();
+        }
+      }, "search");
+      clock.clearTimeout(note.timer);
+      note.timer = null;
+      let count = 0;
       try {
-        const note = await read(noteId);
-        if (closed()) return;
-        if (!note) throw new Error("Thymer did not give the note.");
-        const chunks = parts(note).map((part) => ({ id: part.id, chunk: buildChunks([part], Infinity).chunks[0] }));
-        const answer = await check({ language, lines: chunks.map(({ id, chunk }) => ({ id, text: chunk.plainText })) });
-        if (closed()) return;
-        if (!answer) throw new Error("The checker did not answer.");
-        onFindings(noteId, chunks.flatMap(({ id, chunk }) => mapMatches(chunk, answer.matches[id], noteId, note.titleEditable)));
-        onState(noteId, { kind: "done", language });
+        note.changed = true;
+        let size = FIRST_LINES;
+        let todo = [];
+        while (note.changed || todo.length) {
+          if (note.changed) {
+            note.changed = false;
+            const input = await read(noteId).catch((error) => {
+              note.changed = true;
+              throw error;
+            });
+            if (old()) return;
+            if (!input) {
+              note.lines.clear();
+              show();
+              return state("off");
+            }
+            update(note, input);
+            todo = [...note.lines.values()].filter((l) => !l.checked && !skip(l));
+            if (todo.length) state("checking");
+            else show();
+          }
+          const batch = todo.splice(0, size).filter((l) => !skip(l));
+          if (!batch.length) continue;
+          size = LINES;
+          const answered = await send(batch);
+          if (old()) return;
+          if (answered) show();
+          else await search(batch);
+          if (old()) return;
+        }
+        state("done");
       } catch (error) {
-        if (!closed()) onState(noteId, { kind: "error", language, detail: { error: (
+        if (!old()) state(
+          "error",
           /** @type {Error} */
           error.message
-        ) } });
+        );
+      } finally {
+        if (!old()) {
+          note.run = null;
+          if (note.changed) touch(noteId);
+        }
       }
     }
     __name(run, "run");
+    function touch(noteId) {
+      const known = notes.get(noteId);
+      const note = known ?? { timer: null, lines: /* @__PURE__ */ new Map(), run: null, changed: false };
+      notes.set(noteId, note);
+      if (note.run) note.changed = true;
+      else note.timer ??= clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
+    }
+    __name(touch, "touch");
     const drop = /* @__PURE__ */ __name((noteId) => {
-      clock.clearTimeout(notes.get(noteId));
+      const note = notes.get(noteId);
+      if (!note) return;
+      clock.clearTimeout(note.timer);
+      note.run = null;
       notes.delete(noteId);
     }, "drop");
     return {
-      /** The note was opened. @param {string} noteId */
-      touch(noteId) {
-        drop(noteId);
-        notes.set(noteId, clock.setTimeout(() => run(noteId), OPENED_MS));
-      },
+      touch,
       /** The note was closed. */
       drop,
+      /** Checks all lines of the open notes at once, also the skipped ones. */
+      refresh() {
+        hung.clear();
+        for (const [noteId, note] of notes) {
+          for (const line of note.lines.values()) line.checked = false;
+          run(noteId, note);
+        }
+      },
       stop() {
         for (const noteId of notes.keys()) drop(noteId);
       }
@@ -405,7 +503,8 @@ var plugins = (() => {
 
   // src/worker-client.js
   var LIMIT_MS = 5e3;
-  function createWorkerClient({ start, config, clock }) {
+  function createWorkerClient({ start, clock }) {
+    let config;
     let worker = null;
     let job = null;
     let count = 0;
@@ -426,11 +525,13 @@ var plugins = (() => {
       job = { n: ++count, timer: clock.setTimeout(end, LIMIT_MS), resolve };
       try {
         if (!worker) {
-          worker = start();
+          const own = worker = start();
           worker.onmessage = ({ data }) => {
             if (data.n === job?.n) settle(data);
           };
-          worker.onerror = end;
+          worker.onerror = () => {
+            if (worker === own) end();
+          };
           worker.postMessage(config);
         }
         worker.postMessage({ ...request, n: count });
@@ -439,6 +540,11 @@ var plugins = (() => {
       }
     }), "send");
     return {
+      /** Ends the worker, and the open request gets null. The next request starts a worker with `next`. @param {Config} next */
+      configure(next) {
+        config = next;
+        end();
+      },
       /** Starts a worker if none runs. One request runs at a time. @param {Request} request */
       check(request) {
         const answer = last.then(() => send(request));
@@ -453,8 +559,46 @@ var plugins = (() => {
   }
   __name(createWorkerClient, "createWorkerClient");
 
+  // src/store.js
+  var FIRST = { general: { checking: true } };
+  var VALID = { general: /* @__PURE__ */ __name((value) => typeof value?.checking === "boolean", "general") };
+  function createStore(storage, workspaceId) {
+    const unsaved = {};
+    const key = /* @__PURE__ */ __name((name) => `thymer-prose:${workspaceId}:${name}`, "key");
+    const get = /* @__PURE__ */ __name((name) => {
+      const kept = unsaved[name];
+      if (kept) return kept;
+      try {
+        const value = JSON.parse(storage.getItem(key(name)) ?? "null");
+        if (VALID[name](value)) return value;
+      } catch {
+      }
+      return FIRST[name];
+    }, "get");
+    return {
+      get,
+      /**
+       * Reads the entry again before the change, so a second tab loses nothing. Returns false if the browser does not save it.
+       * @template {keyof Entries} K @param {K} name @param {(old: Entries[K]) => Entries[K]} change
+       */
+      set(name, change) {
+        const value = change(get(name));
+        try {
+          storage.setItem(key(name), JSON.stringify(value));
+          delete unsaved[name];
+          return true;
+        } catch {
+          unsaved[name] = value;
+          return false;
+        }
+      }
+    };
+  }
+  __name(createStore, "createStore");
+
   // src/view.js
   var LANGUAGES = { en: "English", de: "German" };
+  var owners = /* @__PURE__ */ new WeakMap();
   function el(doc, tag, text = "", children = []) {
     const node = doc.createElement(tag);
     node.textContent = text;
@@ -462,23 +606,53 @@ var plugins = (() => {
     return node;
   }
   __name(el, "el");
+  function button(doc, label, owner, onClick) {
+    const node = el(doc, "button", label);
+    node.addEventListener("click", onClick);
+    owners.set(node, owner);
+    return node;
+  }
+  __name(button, "button");
   function status({ kind, language, detail }, groups) {
-    if (kind === "error") return detail?.error;
+    if (kind === "error") return detail.error;
+    if (kind === "off") return "Off";
     const count = groups.reduce((n, g) => n + g.findings.length, 0);
     return `${language && LANGUAGES[language]}: ${kind === "checking" ? "checking" : `${count} finding${count === 1 ? "" : "s"}`}`;
   }
   __name(status, "status");
-  function renderPanel(root, { title, state, groups }) {
+  function renderPanel(root, { title, state, groups }, actions) {
     const doc = root.ownerDocument;
     if (!state) return root.replaceChildren(el(doc, "p", "Open a note to check it."));
+    const { skipped, failedRules } = state.detail;
+    const off = state.kind === "off";
+    const active = (
+      /** @type {ShadowRoot} */
+      root.getRootNode().activeElement
+    );
+    const owner = active && owners.get(active);
+    const tools = [
+      button(doc, "Check this note", "check", () => actions.onCheckNow()),
+      button(doc, `Turn checking ${off ? "on" : "off"}`, "checking", () => actions.onGeneral({ checking: off }))
+    ];
+    const lines = skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id })));
+    const jumps = [];
+    const sections = groups.map((g) => el(doc, "section", "", [
+      el(doc, "h3", `${g.title} (${g.findings.length})`),
+      el(doc, "ul", "", g.findings.map((f) => {
+        const jump = button(doc, "Go to line", f, () => actions.onJump(f));
+        jumps.push(jump);
+        return el(doc, "li", "", [el(doc, "p", f.message), jump]);
+      }))
+    ]));
     root.replaceChildren(
       el(doc, "h2", title),
       el(doc, "p", status(state, groups)),
-      ...groups.map((g) => el(doc, "section", "", [
-        el(doc, "h3", `${g.title} (${g.findings.length})`),
-        el(doc, "ul", "", g.findings.map((f) => el(doc, "li", f.message)))
-      ]))
+      ...tools,
+      ...lines.length ? [el(doc, "p", "Not checked, because the line has more than 5,000 characters or got no answer:"), ...lines] : [],
+      ...failedRules.length ? [el(doc, "p", `These rules failed. They stay off until "Check this note": ${failedRules.join(", ")}`)] : [],
+      ...sections
     );
+    if (owner) [...tools, ...lines, ...jumps].find((b) => owners.get(b) === owner)?.focus({ preventScroll: true });
   }
   __name(renderPanel, "renderPanel");
 
@@ -500,18 +674,27 @@ var plugins = (() => {
     panel = null;
     /** @type {string[]} */
     handlers = [];
+    /** @type {PluginCommandPaletteCommand[]} */
+    commands = [];
+    /** Whether an `open` is creating our panel now. */
+    opening = false;
+    /** Set by `onUnload`: a late answer then has no effect. */
+    unloaded = false;
     onLoad() {
-      this.workerUrl = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  // node_modules/thymer-languagetool/src/text.js\n  var BOUNDARY = { markup: "\\n\\n", interpretAs: "\\n\\n" };\n  var EMPTY_SIZE = JSON.stringify({ annotation: [] }).length;\n  var BOUNDARY_SIZE = JSON.stringify(BOUNDARY).length + 1;\n  var SEGMENT_MARK = "<seg/>";\n\n  // src/words.js\n  var TOKEN = new RegExp(`${SEGMENT_MARK}|[\\\\p{L}\\\\p{N}\\\\p{M}_]+(?:[-‑][\\\\p{L}\\\\p{N}\\\\p{M}_]+)*|[^\\\\s]`, "gu");\n  var SENTENCE_END = /[.!?…]+["“”»\')\\]]*\\s+(?=[\\p{Lu}"„“«([\\d])/gu;\n  var EN = "e\\\\.g|i\\\\.e|vs|cf|Dr|Mr|Mrs|Ms|Prof|St|No|Fig|approx";\n  var DE = "z\\\\.\\\\s?B|d\\\\.\\\\s?h|u\\\\.\\\\s?a|z|d|u|o|i|bzw|ca|ggf|evtl|inkl|vgl|Dr|Prof|Nr|Str|Hr|Fr|St|Abs|Art|Mio|Mrd|\\\\d{1,2}";\n  var abbreviation = (list) => new RegExp(`(?:^|[\\\\s(])(?:${list}|\\\\p{Lu})\\\\.$`, "u");\n  var NO_END = { en: abbreviation(EN), de: abbreviation(DE), both: abbreviation(`${EN}|${DE}`) };\n  function splitContractions(words) {\n    const out = [];\n    for (let i = 0; i < words.length; i++) {\n      const [a, mark, c] = words.slice(i, i + 3);\n      const joined = c && mark.key === "\'" && !mark.space && !c.space && /\\p{L}$/u.test(a.text);\n      const not = joined && /^t$/i.test(c.text) && /.n$/i.test(a.text);\n      if (!not && !(joined && /^(?:s|m|re|ll|ve|d)$/i.test(c.text))) {\n        out.push(a);\n        continue;\n      }\n      const cut = a.text.length - (not ? 1 : 0);\n      const [head, tail] = [a.text.slice(0, cut), a.text.slice(cut)];\n      out.push(\n        { ...a, text: head, key: head, end: a.start + cut },\n        { text: tail + mark.text + c.text, key: tail + mark.key + c.key, start: a.start + cut, end: c.end, space: false }\n      );\n      i += 2;\n    }\n    return out;\n  }\n  function sentences(text, language) {\n    const noEnd = NO_END[language ?? "both"];\n    const starts = [0];\n    for (const { 0: found, index } of text.matchAll(SENTENCE_END)) {\n      if (!noEnd.test(text.slice(Math.max(\n        /** @type {number} */\n        starts.at(-1),\n        index - 8\n      ), index + 1))) starts.push(index + found.length);\n    }\n    return starts.map((start, i) => {\n      const words = [];\n      for (const { 0: word, index } of text.slice(start, starts[i + 1]).matchAll(TOKEN)) {\n        const at = start + index;\n        words.push({ text: word, key: word === "’" ? "\'" : word, start: at, end: at + word.length, space: at > start && /\\s/.test(text[at - 1]) });\n      }\n      return { start, words: language === "en" ? splitContractions(words) : words };\n    });\n  }\n\n  // src/engine.js\n  var START = "\\n";\n  var keys = (p) => new Set((typeof p === "string" ? [p] : p.word).map((t) => typeof t === "string" ? t.toLowerCase() : START));\n  var fits = (pattern, text, i) => pattern.every((p, k) => p.has(text[i + k]));\n  function createEngine({ rules, groups, language }) {\n    const index = /* @__PURE__ */ new Map();\n    for (const rule of rules) {\n      const pattern = rule.pattern.map(keys);\n      const costs = pattern.map((p) => p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0));\n      const at = costs.indexOf(Math.min(...costs));\n      const compiled = { rule, at, pattern, not: (rule.not ?? []).map((n) => n.map(keys)) };\n      for (const word of pattern[at]) index.set(word, [...index.get(word) ?? [], compiled]);\n    }\n    const check = (line) => sentences(line, language).flatMap(({ words }) => {\n      const text = [START, ...words.map((w) => w.key.toLowerCase())];\n      return text.flatMap((word, i) => (index.get(word) ?? []).flatMap(({ rule, at, pattern, not }) => {\n        const first = i - at;\n        if (!fits(pattern, text, first)) return [];\n        const last = first + pattern.length - 1;\n        const excepted = not.some((n) => {\n          for (let k = first - n.length + 1; k <= last; k++) if (fits(n, text, k)) return true;\n          return false;\n        });\n        if (excepted) return [];\n        const offset = words[Math.max(first, 1) - 1].start;\n        const { end } = words[last - 1];\n        const name = groups[rule.group];\n        return [{\n          offset,\n          length: end - offset,\n          message: `${name}: consider another word for "${line.slice(offset, end)}".`,\n          replacements: [],\n          rule: { id: rule.id, category: { id: rule.group, name } }\n        }];\n      }));\n    });\n    return { lines: (texts) => texts.map(check) };\n  }\n\n  // src/worker.js\n  var config;\n  var engines = /* @__PURE__ */ new Map();\n  function engineFor(language) {\n    let engine = engines.get(language);\n    if (!engine) {\n      const rules = [...language ? JSON.parse(config.rules[language]) : [], ...JSON.parse(config.rules.any)];\n      engine = createEngine({ rules: rules.filter((rule) => rule.on), groups: config.groups, language });\n      engines.set(language, engine);\n    }\n    return engine;\n  }\n  onmessage = ({ data }) => {\n    if (data.rules) {\n      config = data;\n      return;\n    }\n    const matches = engineFor(data.language).lines(data.lines.map((l) => l.text));\n    postMessage({ n: data.n, matches: Object.fromEntries(data.lines.map((l, i) => [l.id, matches[i]])) });\n  };\n})();\n'], { type: "text/javascript" }));
+      this.store = createStore(localStorage, this.getWorkspaceGuid());
+      this.workerUrl = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  // node_modules/thymer-languagetool/src/text.js\n  var BOUNDARY = { markup: "\\n\\n", interpretAs: "\\n\\n" };\n  var EMPTY_SIZE = JSON.stringify({ annotation: [] }).length;\n  var BOUNDARY_SIZE = JSON.stringify(BOUNDARY).length + 1;\n  var SEGMENT_MARK = "<seg/>";\n\n  // src/words.js\n  var TOKEN = new RegExp(`${SEGMENT_MARK}|[\\\\p{L}\\\\p{N}\\\\p{M}_]+(?:[-‑][\\\\p{L}\\\\p{N}\\\\p{M}_]+)*|[^\\\\s]`, "gu");\n  var SENTENCE_END = /[.!?…]+["“”»\')\\]]*\\s+(?=[\\p{Lu}"„“«([\\d])/gu;\n  var EN = "e\\\\.g|i\\\\.e|vs|cf|Dr|Mr|Mrs|Ms|Prof|St|No|Fig|approx";\n  var DE = "z\\\\.\\\\s?B|d\\\\.\\\\s?h|u\\\\.\\\\s?a|z|d|u|o|i|bzw|ca|ggf|evtl|inkl|vgl|Dr|Prof|Nr|Str|Hr|Fr|St|Abs|Art|Mio|Mrd|\\\\d{1,2}";\n  var abbreviation = (list) => new RegExp(`(?:^|[\\\\s(])(?:${list}|\\\\p{Lu})\\\\.$`, "u");\n  var NO_END = { en: abbreviation(EN), de: abbreviation(DE), both: abbreviation(`${EN}|${DE}`) };\n  function splitContractions(words) {\n    const out = [];\n    for (let i = 0; i < words.length; i++) {\n      const [a, mark, c] = words.slice(i, i + 3);\n      const joined = c && mark.key === "\'" && !mark.space && !c.space && /\\p{L}$/u.test(a.text);\n      const not = joined && /^t$/i.test(c.text) && /.n$/i.test(a.text);\n      if (!not && !(joined && /^(?:s|m|re|ll|ve|d)$/i.test(c.text))) {\n        out.push(a);\n        continue;\n      }\n      const cut = a.text.length - (not ? 1 : 0);\n      const [head, tail] = [a.text.slice(0, cut), a.text.slice(cut)];\n      out.push(\n        { ...a, text: head, key: head, end: a.start + cut },\n        { text: tail + mark.text + c.text, key: tail + mark.key + c.key, start: a.start + cut, end: c.end, space: false }\n      );\n      i += 2;\n    }\n    return out;\n  }\n  function sentences(text, language) {\n    const noEnd = NO_END[language ?? "both"];\n    const starts = [0];\n    for (const { 0: found, index } of text.matchAll(SENTENCE_END)) {\n      if (!noEnd.test(text.slice(Math.max(\n        /** @type {number} */\n        starts.at(-1),\n        index - 8\n      ), index + 1))) starts.push(index + found.length);\n    }\n    return starts.map((start, i) => {\n      const words = [];\n      for (const { 0: word, index } of text.slice(start, starts[i + 1]).matchAll(TOKEN)) {\n        const at = start + index;\n        words.push({ text: word, key: word === "’" ? "\'" : word, start: at, end: at + word.length, space: at > start && /\\s/.test(text[at - 1]) });\n      }\n      return { start, words: language === "en" ? splitContractions(words) : words };\n    });\n  }\n\n  // src/engine.js\n  var START = "\\n";\n  var keys = (p) => new Set((typeof p === "string" ? [p] : p.word).map((t) => typeof t === "string" ? t.toLowerCase() : START));\n  var fits = (pattern, text, i) => pattern.every((p, k) => p.has(text[i + k]));\n  function createEngine({ rules, groups, language, onFail = () => {\n  } }) {\n    const index = /* @__PURE__ */ new Map();\n    const failed2 = /* @__PURE__ */ new Set();\n    const attempt = (rule, fn) => {\n      if (failed2.has(rule)) return [];\n      try {\n        return fn();\n      } catch {\n        failed2.add(rule);\n        onFail(rule.id);\n        return [];\n      }\n    };\n    const add = (rule) => {\n      const pattern = rule.pattern.map(keys);\n      const costs = pattern.map((p) => p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0));\n      const at = costs.indexOf(Math.min(...costs));\n      const compiled = { rule, at, pattern, not: (rule.not ?? []).map((n) => n.map(keys)) };\n      for (const word of pattern[at]) index.set(word, [...index.get(word) ?? [], compiled]);\n      return [];\n    };\n    for (const rule of rules) attempt(rule, () => add(rule));\n    const check = (line) => sentences(line, language).flatMap(({ words }) => {\n      const text = [START, ...words.map((w) => w.key.toLowerCase())];\n      return text.flatMap((word, i) => (index.get(word) ?? []).flatMap(({ rule, at, pattern, not }) => attempt(rule, () => {\n        const first = i - at;\n        if (!fits(pattern, text, first)) return [];\n        const last = first + pattern.length - 1;\n        const excepted = not.some((n) => {\n          for (let k = first - n.length + 1; k <= last; k++) if (fits(n, text, k)) return true;\n          return false;\n        });\n        if (excepted) return [];\n        const offset = words[Math.max(first, 1) - 1].start;\n        const { end } = words[last - 1];\n        const name = groups[rule.group];\n        return [{\n          offset,\n          length: end - offset,\n          message: `${name}: consider another word for "${line.slice(offset, end)}".`,\n          replacements: [],\n          rule: { id: rule.id, category: { id: rule.group, name } }\n        }];\n      })));\n    });\n    return { lines: (texts) => texts.map(check) };\n  }\n\n  // src/worker.js\n  var config;\n  var engines = /* @__PURE__ */ new Map();\n  var failed = /* @__PURE__ */ new Set();\n  function engineFor(language) {\n    let engine = engines.get(language);\n    if (!engine) {\n      const rules = [...language ? JSON.parse(config.rules[language]) : [], ...JSON.parse(config.rules.any)];\n      engine = createEngine({ rules: rules.filter((rule) => rule.on), groups: config.groups, language, onFail: (id) => failed.add(id) });\n      engines.set(language, engine);\n    }\n    return engine;\n  }\n  onmessage = ({ data }) => {\n    if (data.rules) {\n      config = data;\n      return;\n    }\n    const matches = engineFor(data.language).lines(data.lines.map((l) => l.text));\n    postMessage({ n: data.n, matches: Object.fromEntries(data.lines.map((l, i) => [l.id, matches[i]])), failed: [...failed] });\n  };\n})();\n'], { type: "text/javascript" }));
       this.client = createWorkerClient({ start: /* @__PURE__ */ __name(() => new Worker(
         /** @type {string} */
         this.workerUrl
-      ), "start"), config: { rules: define_PROSE_RULES_default, groups: define_PROSE_GROUPS_default }, clock: globalThis });
+      ), "start"), clock: globalThis });
+      this.configure();
       this.checker = createChecker({
         read: /* @__PURE__ */ __name((id) => this.read(id), "read"),
         check: this.client.check,
         clock: globalThis,
         onFindings: /* @__PURE__ */ __name((id, findings) => {
           this.findings.set(id, findings);
+          this.render();
         }, "onFindings"),
         onState: /* @__PURE__ */ __name((id, state) => {
           this.states.set(id, state);
@@ -523,6 +706,17 @@ var plugins = (() => {
         this.panel = panel;
         this.render();
       });
+      this.panel ??= this.ui.getPanels().find((p) => this.showsUs(p)) ?? null;
+      this.commands = /** @type {const} */
+      [
+        ["Prose: Check this note", () => this.checkNow()],
+        ["Prose: Open panel", () => this.open()],
+        ["Prose: Turn checking on or off", () => this.general({ checking: !this.store?.get("general").checking })]
+      ].map(([label, onSelected]) => this.ui.addCommandPaletteCommand({ label, icon: "check", onSelected }));
+      const edited = /* @__PURE__ */ __name(({ recordGuid: id }) => {
+        if (id === null) this.touchShown();
+        else if (this.shownIds.has(id)) this.checker?.touch(id);
+      }, "edited");
       this.handlers = [
         this.events.on("panel.focused", (ev) => this.focus(ev.panel)),
         this.events.on("panel.navigated", (ev) => {
@@ -532,37 +726,75 @@ var plugins = (() => {
         this.events.on("panel.closed", () => this.sync()),
         this.events.on("reload", () => {
           this.sync();
-          for (const id of this.shownIds) this.checker?.touch(id);
-        })
+          this.checker?.refresh();
+        }),
+        .../** @type {const} */
+        ["lineitem.created", "lineitem.updated", "lineitem.undeleted"].map((name) => this.events.on(name, edited)),
+        this.events.on("lineitem.deleted", edited),
+        this.events.on("record.updated", (ev) => {
+          if (!ev.trashed || !ev.recordGuid) return edited(ev);
+          this.drop(ev.recordGuid);
+          this.render();
+        }),
+        // The event names only the new place.
+        this.events.on("lineitem.moved", () => this.touchShown()),
+        this.events.on("record.moved", () => this.touchShown())
       ];
       this.focus(this.ui.getActivePanel());
       this.sync();
     }
     onUnload() {
+      this.unloaded = true;
       for (const id of this.handlers) this.events.off(id);
+      for (const command of this.commands) command.remove();
       this.checker?.stop();
       this.client?.stop();
+      this.panel?.getElement()?.querySelector(":scope > .prose-host")?.shadowRoot?.replaceChildren();
       URL.revokeObjectURL(
         /** @type {string} */
         this.workerUrl
       );
     }
+    /** Gives the worker its settings. This ends it, and the next request starts a new one. */
+    configure() {
+      this.client?.configure({ rules: define_PROSE_RULES_default, groups: define_PROSE_GROUPS_default });
+    }
+    /** Checks all lines of all open notes, because one worker serves them all. */
+    checkNow() {
+      this.configure();
+      this.checker?.refresh();
+    }
+    /** Saves a general setting. @param {{ checking: boolean }} change */
+    general(change) {
+      const saved = this.store?.set("general", (old) => ({ ...old, ...change }));
+      const state = `Checking is ${change.checking ? "on" : "off"}`;
+      this.toast(saved ? `${state} in this browser.` : `${state} until the reload. This browser did not save the setting.`);
+      this.checkNow();
+    }
+    /** @param {string} message */
+    toast(message) {
+      if (!this.unloaded) this.ui.addToaster({ title: "Prose", message, dismissible: true, autoDestroyTime: 5e3 });
+    }
     /** The notes that panels show now. */
     shown() {
       return new Set(this.ui.getPanels().flatMap((p) => p.getActiveRecord()?.guid ?? []));
     }
+    touchShown() {
+      for (const id of this.shownIds) this.checker?.touch(id);
+    }
+    /** Stops the check of the note and forgets its findings. @param {string} id */
+    drop(id) {
+      this.checker?.drop(id);
+      this.findings.delete(id);
+      this.states.delete(id);
+    }
     /** Forgets the notes that no panel shows any more, and checks the newly shown ones. */
     sync() {
       const now = this.shown();
-      for (const id of this.shownIds) {
-        if (now.has(id)) continue;
-        this.checker?.drop(id);
-        this.findings.delete(id);
-        this.states.delete(id);
-      }
+      for (const id of this.shownIds) if (!now.has(id)) this.drop(id);
       for (const id of now) if (!this.shownIds.has(id)) this.checker?.touch(id);
       this.shownIds = now;
-      if (this.activeId && !now.has(this.activeId)) this.activeId = null;
+      if (!this.activeId || !now.has(this.activeId)) this.activeId = [...now][0] ?? null;
       this.render();
     }
     /** @param {PluginPanel | null} panel */
@@ -573,12 +805,13 @@ var plugins = (() => {
       this.render();
     }
     /**
-     * Copy of `read` in LT's plugin.js.
+     * Copy of `read` in LT's plugin.js. Gives null if checking is off or no panel shows the note.
      * @param {string} noteId @returns {Promise<import('thymer-languagetool/src/text.js').NoteInput | null>}
      */
     async read(noteId) {
-      const record = this.shown().has(noteId) ? this.data.getRecord(noteId) : null;
-      if (!record) return null;
+      if (!this.store?.get("general").checking || !this.shown().has(noteId)) return null;
+      const record = this.data.getRecord(noteId);
+      if (!record) throw new Error("Thymer did not give the note.");
       const items = await record.getLineItems(false);
       return {
         recordId: noteId,
@@ -594,16 +827,44 @@ var plugins = (() => {
         }))
       };
     }
+    /** Whether the panel shows our type. A test copy of this plugin has the same type, but another ID. @param {PluginPanel} panel */
+    showsUs(panel) {
+      return Boolean(panel.getNavigation()?.subId?.endsWith(`-${this.getGuid()}-${PANEL}`));
+    }
     /** Whether the element of our panel still shows it: a note can open in the same place. Copy of `panelOpen` in LT's plugin.js. */
     panelOpen() {
       const id = this.panel?.getId();
-      return Boolean(id) && this.ui.getPanels().some((p) => p.getId() === id && p.getNavigation()?.subId?.endsWith(`-${PANEL}`));
+      return Boolean(id) && this.ui.getPanels().some((p) => p.getId() === id && this.showsUs(p));
     }
-    /** shortcut: two calls at once open two panels, and a failed call says nothing. ttl-zjn.6 adds the command that calls it. */
+    /** Copy of `open` in LT's plugin.js. */
     async open() {
-      if (this.panelOpen()) return;
-      const panel = await this.ui.createPanel({ afterPanel: this.ui.getActivePanel() ?? void 0 });
-      panel?.navigateToCustomType(PANEL);
+      if (this.opening || this.panelOpen()) return;
+      this.opening = true;
+      try {
+        const panel = await this.ui.createPanel({ afterPanel: this.ui.getActivePanel() ?? void 0 });
+        if (this.unloaded) return void (panel && this.ui.closePanel(panel));
+        panel?.navigateToCustomType(PANEL);
+        if (panel?.getElement()) return;
+        if (panel) this.ui.closePanel(panel);
+        this.toast("Cannot open the panel.");
+      } catch {
+        this.toast("Cannot open the panel.");
+      } finally {
+        this.opening = false;
+      }
+    }
+    /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note. @param {string} noteId @param {string | null} lineId */
+    async jump(noteId, lineId) {
+      const panel = this.ui.getPanels().find((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
+      if (!panel) return this.toast("Open the note first.");
+      try {
+        const itemGuid = lineId ?? (await this.data.getRecord(noteId)?.getLineItems(false))?.find((l) => l.record.guid === noteId)?.guid;
+        if (this.unloaded) return;
+        const found = await panel.navigateTo({ type: "edit_panel", rootId: noteId, subId: null, workspaceGuid: this.getWorkspaceGuid(), itemGuid, highlight: true });
+        if (found === false) this.toast("Cannot show the line.");
+      } catch {
+        this.toast("Cannot show the line.");
+      }
     }
     /** The element that view.js draws in. A shadow root on Thymer's own element would hide a note that opens there. @param {HTMLElement} element */
     root(element) {
@@ -620,7 +881,7 @@ var plugins = (() => {
       const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
       if (!shadow.children.length) {
         const [style, root] = [doc.createElement("style"), doc.createElement("div")];
-        style.textContent = "/* The styles of the panel. They stand in its shadow root, which the styles of the page do not reach. */\n.prose-panel {\n  padding: 8px;\n  overflow-wrap: anywhere;\n}\nh2,\nh3 {\n  margin: 12px 0 4px;\n  font-size: 1em;\n}\nul {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n}\nli {\n  padding: 6px 0;\n  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);\n}\n";
+        style.textContent = "/* The styles of the panel. They stand in its shadow root, which the styles of the page do not reach. */\n.prose-panel {\n  padding: 8px;\n  overflow-wrap: anywhere;\n}\nh2,\nh3 {\n  margin: 12px 0 4px;\n  font-size: 1em;\n}\nul {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n}\nli {\n  padding: 6px 0;\n  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);\n}\nli p {\n  margin: 0;\n}\nbutton {\n  margin: 4px 4px 0 0;\n  padding: 2px 8px;\n  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-radius: 4px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\nbutton:hover {\n  background: color-mix(in srgb, currentColor 10%, transparent);\n}\n";
         root.className = "prose-panel";
         shadow.append(style, root);
       }
@@ -630,6 +891,7 @@ var plugins = (() => {
       );
     }
     render() {
+      if (this.unloaded) return;
       const element = this.panelOpen() ? this.panel?.getElement() : null;
       if (!element) return;
       const id = this.activeId ?? "";
@@ -643,6 +905,12 @@ var plugins = (() => {
         title: this.data.getRecord(id)?.getName() ?? "",
         state: this.states.get(id),
         groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length)
+      }, {
+        onJump: /* @__PURE__ */ __name(({ lineId }) => {
+          this.jump(id, lineId);
+        }, "onJump"),
+        onCheckNow: /* @__PURE__ */ __name(() => this.checkNow(), "onCheckNow"),
+        onGeneral: /* @__PURE__ */ __name((change) => this.general(change), "onGeneral")
       });
     }
   };

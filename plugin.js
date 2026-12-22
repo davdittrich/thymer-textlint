@@ -2,6 +2,7 @@
 // The only module that calls Thymer. It never writes to a note.
 import { createChecker } from './src/checker.js';
 import { createWorkerClient } from './src/worker-client.js';
+import { createStore } from './src/store.js';
 import { renderPanel } from './src/view.js';
 
 const PANEL = 'prose-panel';
@@ -15,15 +16,20 @@ export class Plugin extends AppPlugin {
   /** The note that had the focus last. @type {string | null} */ activeId = null;
   /** @type {PluginPanel | null} */ panel = null;
   /** @type {string[]} */ handlers = [];
+  /** @type {PluginCommandPaletteCommand[]} */ commands = [];
+  /** Whether an `open` is creating our panel now. */ opening = false;
+  /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
 
   onLoad() {
+    this.store = createStore(localStorage, this.getWorkspaceGuid());
     this.workerUrl = URL.createObjectURL(new Blob([PROSE_WORKER], { type: 'text/javascript' }));
-    this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), config: { rules: PROSE_RULES, groups: PROSE_GROUPS }, clock: globalThis });
+    this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis });
+    this.configure();
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
       clock: globalThis,
-      onFindings: (id, findings) => { this.findings.set(id, findings); },
+      onFindings: (id, findings) => { this.findings.set(id, findings); this.render(); },
       onState: (id, state) => { this.states.set(id, state); this.render(); },
     });
     this.ui.registerCustomPanelType(PANEL, (panel) => {
@@ -31,21 +37,71 @@ export class Plugin extends AppPlugin {
       this.panel = panel;
       this.render();
     });
+    // Thymer keeps our panel open while the plugin starts again, and does not call the function above for it.
+    this.panel ??= this.ui.getPanels().find((p) => this.showsUs(p)) ?? null;
+    this.commands = /** @type {const} */ ([
+      ['Prose: Check this note', () => this.checkNow()],
+      ['Prose: Open panel', () => this.open()],
+      ['Prose: Turn checking on or off', () => this.general({ checking: !this.store?.get('general').checking })],
+    ]).map(([label, onSelected]) => this.ui.addCommandPaletteCommand({ label, icon: 'check', onSelected }));
+    // Edits from another device count too, because the text stays on this device.
+    const edited = (/** @type {{ recordGuid: string | null }} */ { recordGuid: id }) => {
+      if (id === null) this.touchShown();
+      else if (this.shownIds.has(id)) this.checker?.touch(id);
+    };
     this.handlers = [
       this.events.on('panel.focused', (ev) => this.focus(ev.panel)),
       this.events.on('panel.navigated', (ev) => { this.sync(); if (ev.panel.isActive()) this.focus(ev.panel); }),
       this.events.on('panel.closed', () => this.sync()),
-      this.events.on('reload', () => { this.sync(); for (const id of this.shownIds) this.checker?.touch(id); }),
+      this.events.on('reload', () => { this.sync(); this.checker?.refresh(); }),
+      ...(/** @type {const} */ (['lineitem.created', 'lineitem.updated', 'lineitem.undeleted'])).map((name) => this.events.on(name, edited)),
+      this.events.on('lineitem.deleted', edited),
+      this.events.on('record.updated', (ev) => {
+        if (!ev.trashed || !ev.recordGuid) return edited(ev);
+        this.drop(ev.recordGuid);
+        this.render();
+      }),
+      // The event names only the new place.
+      this.events.on('lineitem.moved', () => this.touchShown()),
+      this.events.on('record.moved', () => this.touchShown()),
     ];
     this.focus(this.ui.getActivePanel());
     this.sync();
   }
 
   onUnload() {
+    this.unloaded = true;
     for (const id of this.handlers) this.events.off(id);
+    for (const command of this.commands) command.remove();
     this.checker?.stop();
     this.client?.stop();
+    // An element keeps its shadow root for ever, so the next start takes it again. Only its content goes.
+    this.panel?.getElement()?.querySelector(':scope > .prose-host')?.shadowRoot?.replaceChildren();
     URL.revokeObjectURL(/** @type {string} */ (this.workerUrl));
+  }
+
+  /** Gives the worker its settings. This ends it, and the next request starts a new one. */
+  configure() {
+    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS });
+  }
+
+  /** Checks all lines of all open notes, because one worker serves them all. */
+  checkNow() {
+    this.configure();
+    this.checker?.refresh();
+  }
+
+  /** Saves a general setting. @param {{ checking: boolean }} change */
+  general(change) {
+    const saved = this.store?.set('general', (old) => ({ ...old, ...change }));
+    const state = `Checking is ${change.checking ? 'on' : 'off'}`;
+    this.toast(saved ? `${state} in this browser.` : `${state} until the reload. This browser did not save the setting.`);
+    this.checkNow();
+  }
+
+  /** @param {string} message */
+  toast(message) {
+    if (!this.unloaded) this.ui.addToaster({ title: 'Prose', message, dismissible: true, autoDestroyTime: 5000 });
   }
 
   /** The notes that panels show now. */
@@ -53,18 +109,25 @@ export class Plugin extends AppPlugin {
     return new Set(this.ui.getPanels().flatMap((p) => p.getActiveRecord()?.guid ?? []));
   }
 
+  touchShown() {
+    for (const id of this.shownIds) this.checker?.touch(id);
+  }
+
+  /** Stops the check of the note and forgets its findings. @param {string} id */
+  drop(id) {
+    this.checker?.drop(id);
+    this.findings.delete(id);
+    this.states.delete(id);
+  }
+
   /** Forgets the notes that no panel shows any more, and checks the newly shown ones. */
   sync() {
     const now = this.shown();
-    for (const id of this.shownIds) {
-      if (now.has(id)) continue;
-      this.checker?.drop(id);
-      this.findings.delete(id);
-      this.states.delete(id);
-    }
+    for (const id of this.shownIds) if (!now.has(id)) this.drop(id);
     for (const id of now) if (!this.shownIds.has(id)) this.checker?.touch(id);
     this.shownIds = now;
-    if (this.activeId && !now.has(this.activeId)) this.activeId = null;
+    // Our own panel can have the focus. Then the first note that a panel shows counts.
+    if (!this.activeId || !now.has(this.activeId)) this.activeId = [...now][0] ?? null;
     this.render();
   }
 
@@ -77,12 +140,13 @@ export class Plugin extends AppPlugin {
   }
 
   /**
-   * Copy of `read` in LT's plugin.js.
+   * Copy of `read` in LT's plugin.js. Gives null if checking is off or no panel shows the note.
    * @param {string} noteId @returns {Promise<import('thymer-languagetool/src/text.js').NoteInput | null>}
    */
   async read(noteId) {
-    const record = this.shown().has(noteId) ? this.data.getRecord(noteId) : null;
-    if (!record) return null;
+    if (!this.store?.get('general').checking || !this.shown().has(noteId)) return null;
+    const record = this.data.getRecord(noteId);
+    if (!record) throw new Error('Thymer did not give the note.');
     const items = await record.getLineItems(false);
     return {
       recordId: noteId,
@@ -95,17 +159,49 @@ export class Plugin extends AppPlugin {
     };
   }
 
+  /** Whether the panel shows our type. A test copy of this plugin has the same type, but another ID. @param {PluginPanel} panel */
+  showsUs(panel) {
+    return Boolean(panel.getNavigation()?.subId?.endsWith(`-${this.getGuid()}-${PANEL}`));
+  }
+
   /** Whether the element of our panel still shows it: a note can open in the same place. Copy of `panelOpen` in LT's plugin.js. */
   panelOpen() {
     const id = this.panel?.getId();
-    return Boolean(id) && this.ui.getPanels().some((p) => p.getId() === id && p.getNavigation()?.subId?.endsWith(`-${PANEL}`));
+    return Boolean(id) && this.ui.getPanels().some((p) => p.getId() === id && this.showsUs(p));
   }
 
-  /** shortcut: two calls at once open two panels, and a failed call says nothing. ttl-zjn.6 adds the command that calls it. */
+  /** Copy of `open` in LT's plugin.js. */
   async open() {
-    if (this.panelOpen()) return;
-    const panel = await this.ui.createPanel({ afterPanel: this.ui.getActivePanel() ?? undefined });
-    panel?.navigateToCustomType(PANEL);
+    if (this.opening || this.panelOpen()) return;
+    this.opening = true;
+    try {
+      const panel = await this.ui.createPanel({ afterPanel: this.ui.getActivePanel() ?? undefined });
+      // A panel created across an unload is closed again.
+      if (this.unloaded) return void (panel && this.ui.closePanel(panel));
+      panel?.navigateToCustomType(PANEL);
+      if (panel?.getElement()) return;
+      if (panel) this.ui.closePanel(panel);
+      this.toast('Cannot open the panel.');
+    } catch {
+      this.toast('Cannot open the panel.');
+    } finally {
+      this.opening = false;
+    }
+  }
+
+  /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note. @param {string} noteId @param {string | null} lineId */
+  async jump(noteId, lineId) {
+    const panel = this.ui.getPanels().find((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
+    if (!panel) return this.toast('Open the note first.');
+    try {
+      // For the title, the first line of the note: navigateTo scrolls only to a line, and the title stands above it.
+      const itemGuid = lineId ?? (await this.data.getRecord(noteId)?.getLineItems(false))?.find((l) => l.record.guid === noteId)?.guid;
+      if (this.unloaded) return;
+      const found = await panel.navigateTo({ type: 'edit_panel', rootId: noteId, subId: null, workspaceGuid: this.getWorkspaceGuid(), itemGuid, highlight: true });
+      if (found === false) this.toast('Cannot show the line.');
+    } catch {
+      this.toast('Cannot show the line.');
+    }
   }
 
   /** The element that view.js draws in. A shadow root on Thymer's own element would hide a note that opens there. @param {HTMLElement} element */
@@ -128,6 +224,7 @@ export class Plugin extends AppPlugin {
   }
 
   render() {
+    if (this.unloaded) return;
     const element = this.panelOpen() ? this.panel?.getElement() : null;
     if (!element) return;
     const id = this.activeId ?? '';
@@ -142,6 +239,10 @@ export class Plugin extends AppPlugin {
       title: this.data.getRecord(id)?.getName() ?? '',
       state: this.states.get(id),
       groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
+    }, {
+      onJump: ({ lineId }) => { this.jump(id, lineId); },
+      onCheckNow: () => this.checkNow(),
+      onGeneral: (change) => this.general(change),
     });
   }
 }

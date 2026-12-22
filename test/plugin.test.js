@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { build } from '../dev.js';
-import { all, fakeClock, fakeDocument, settle, text } from './fakes.js';
+import { all, fakeClock, fakeDocument, fakeStorage, settle, text } from './fakes.js';
 
 const { code } = await build();
 
@@ -20,7 +20,7 @@ const only = (target, seen, name = 'SDK') => new Proxy(target, {
 });
 
 /** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. */
-function start(notes, { shown = [Object.keys(notes)[0]] } = {}) {
+function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage() } = {}) {
   const clock = fakeClock();
   const doc = fakeDocument();
   const seen = [];
@@ -28,6 +28,8 @@ function start(notes, { shown = [Object.keys(notes)[0]] } = {}) {
   const types = new Map();
   const urls = new Map();
   const workers = [];
+  const [toasts, jumps] = [[], []];
+  let commands = [];
   let ids = 0;
 
   const line = (record, [guid, value, more]) => only({ guid, parent_guid: null, type: 'text', segments: Object.freeze([Object.freeze({ type: 'text', text: value })]), record: { guid: record }, getBlockStyle: () => null, ...more }, seen, 'line');
@@ -36,10 +38,11 @@ function start(notes, { shown = [Object.keys(notes)[0]] } = {}) {
     getId() { return this.id; },
     getActiveRecord() { return this.record && { guid: this.record }; },
     getElement() { return this.element; },
-    getNavigation() { return { subId: this.type && `ws-plugin-${this.type}` }; },
+    getNavigation() { return { subId: this.type && `ws1-${this.owner ?? 'plugin1'}-${this.type}` }; },
     isActive() { return sdk.panels[0] === this; },
     setTitle() {},
     navigateToCustomType(type) { this.type = type; types.get(type)(this); },
+    navigateTo(place) { jumps.push([this.id, place]); },
   });
   const sdk = {
     panels: shown.map(panel),
@@ -48,8 +51,16 @@ function start(notes, { shown = [Object.keys(notes)[0]] } = {}) {
     }, seen, 'data'),
     ui: only({
       getPanels: () => sdk.panels, getActivePanel: () => sdk.panels[0] ?? null,
+      // As in Thymer, a panel that is already open does not call the function of a new start.
       registerCustomPanelType: (type, fn) => types.set(type, fn),
-      createPanel: async () => { sdk.panels.push(panel(null)); return sdk.panels.at(-1); },
+      addCommandPaletteCommand: (command) => { commands.push(command); return { remove: () => { commands = commands.filter((c) => c !== command); } }; },
+      addToaster: ({ message }) => { toasts.push(message); },
+      createPanel: async () => {
+        if (sdk.openPanel) return sdk.openPanel();
+        sdk.panels.push(panel(null));
+        return sdk.panels.at(-1);
+      },
+      closePanel: (closed) => { sdk.panels = sdk.panels.filter((p) => p !== closed); },
     }, seen, 'ui'),
     events: only({ on: (name, fn) => { const id = `${name}#${++ids}`; handlers.set(id, fn); return id; }, off: (id) => handlers.delete(id) }, seen, 'events'),
   };
@@ -69,24 +80,37 @@ function start(notes, { shown = [Object.keys(notes)[0]] } = {}) {
     terminate() { this.ended = true; }
   }
   const globals = vm.createContext({
-    ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker, navigator: only({}, seen, 'navigator'),
-    AppPlugin: class { data = sdk.data; ui = sdk.ui; events = sdk.events; },
+    ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker, localStorage: storage, navigator: only({}, seen, 'navigator'),
+    AppPlugin: class { data = sdk.data; ui = sdk.ui; events = sdk.events; getWorkspaceGuid() { return 'ws1'; } getGuid() { return 'plugin1'; } },
     Blob: class { constructor(parts) { this.text = parts.join(''); } },
     URL: { createObjectURL: (blob) => { urls.set(`blob:${++ids}`, blob.text); return `blob:${ids}`; }, revokeObjectURL: (url) => urls.delete(url) },
   });
-  const plugin = vm.runInContext(`${code}\nnew plugins.Plugin()`, globals);
-  plugin.onLoad();
-  return {
-    plugin, sdk, seen, handlers, urls, workers, clock,
+  const load = () => {
+    const plugin = vm.runInContext(`${code}\nnew plugins.Plugin()`, globals);
+    plugin.onLoad();
+    return plugin;
+  };
+  const thymer = {
+    plugin: load(), sdk, seen, handlers, urls, workers, clock, storage, toasts, jumps,
+    commands: () => commands.map((c) => c.label),
+    /** Runs a command of the plugin. */
+    async command(label) { commands.find((c) => c.label === label).onSelected(); for (let i = 0; i < 10; i++) await settle(); },
+    /** Presses a button of the panel. */
+    press: (label) => all(sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.tagName === 'BUTTON' && e.textContent === label).click(),
+    restart() { thymer.plugin.onUnload(); thymer.plugin = load(); },
     fire: (name, ev = {}) => { for (const [id, fn] of handlers) if (id.startsWith(`${name}#`)) fn(ev); },
     /** Runs the waiting check to its end. */
-    async check() { clock.tick(300); for (let i = 0; i < 10; i++) await settle(); },
+    async check(ms = 300) { clock.tick(ms); for (let i = 0; i < 10; i++) await settle(); },
     /** The text of the panel. */
     shows: () => text(sdk.panels.find((p) => p.type).element.children[0].shadowRoot),
   };
+  return thymer;
 }
 const NOTE = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'A plain line.']] } };
-const FINDING = 'My note | English: 1 finding | Wordy phrases (1) | Wordy phrases: consider another word for "in order to".';
+const BUTTONS = 'Check this note | Turn checking off';
+const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | Wordy phrases: consider another word for "in order to". | Go to line`;
+/** An edit on this device or on another one. */
+const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal } });
 
 test('an open note with a wordy phrase shows its finding in the panel, without a network and without LT', async () => {
   const thymer = start(NOTE);
@@ -101,7 +125,7 @@ test('the same note without the phrase shows no finding', async () => {
   const thymer = start({ n1: { title: 'My note', lines: [['l1', 'We do this to win.'], ['l2', 'A plain line.']] } });
   await thymer.plugin.open();
   await thymer.check();
-  assert.equal(thymer.shows(), 'My note | English: 0 findings');
+  assert.equal(thymer.shows(), `My note | English: 0 findings | ${BUTTONS}`);
 });
 
 test('opening, checking and closing a note writes nothing', async () => {
@@ -132,14 +156,25 @@ test('follows the note that has the focus, and forgets a closed note', async () 
   assert.equal(thymer.shows(), FINDING);
   const [first, second] = thymer.sdk.panels;
   thymer.fire('panel.focused', { panel: second });
-  assert.equal(thymer.shows(), 'Other | English: 0 findings');
+  assert.equal(thymer.shows(), `Other | English: 0 findings | ${BUTTONS}`);
   thymer.fire('panel.focused', { panel: first });
   first.record = 'n2';
   thymer.fire('panel.navigated', { panel: first });
-  assert.equal(thymer.shows(), 'Other | English: 0 findings');
+  assert.equal(thymer.shows(), `Other | English: 0 findings | ${BUTTONS}`);
   thymer.sdk.panels.splice(0, 2);
   thymer.fire('panel.closed');
   assert.equal(thymer.shows(), 'Open a note to check it.');
+});
+
+test('shows a note that opens while the panel itself has the focus', async () => {
+  const thymer = start({ ...NOTE, n2: { title: 'Other', lines: [['k1', 'Plain.']] } });
+  await thymer.plugin.open();
+  thymer.sdk.panels.reverse();
+  const note = thymer.sdk.panels[1];
+  note.record = 'n2';
+  thymer.fire('panel.navigated', { panel: note });
+  await thymer.check();
+  assert.equal(thymer.shows(), `Other | English: 0 findings | ${BUTTONS}`);
 });
 
 test('draws in the shadow root of its own element, keeps the styles, and draws nothing over a note in the same place', async () => {
@@ -158,9 +193,168 @@ test('draws in the shadow root of its own element, keeps the styles, and draws n
   assert.equal(host.shadowRoot.children[1].children, before);
 });
 
-test('unload ends the worker, the checks and the events', async () => {
+test('unload removes what the plugin added, and a late answer has no effect', async () => {
   const thymer = start(NOTE);
+  await thymer.plugin.open();
   await thymer.check();
+  thymer.plugin.checker.refresh();
   thymer.plugin.onUnload();
-  assert.deepEqual([thymer.workers.map((w) => w.ended), thymer.handlers.size, thymer.urls.size, thymer.clock.timers.size], [[true], 0, 0, 0]);
+  assert.deepEqual([thymer.workers.map((w) => w.ended), thymer.handlers.size, thymer.urls.size, thymer.clock.timers.size, thymer.commands()], [[true], 0, 0, 0, []]);
+  await thymer.check();
+  assert.deepEqual([thymer.workers.length, thymer.shows(), thymer.toasts], [1, '', []]);
+});
+
+test('a second start reuses the shadow root and shows the findings again, also if the panel itself has the focus', async () => {
+  const thymer = start(NOTE);
+  await thymer.plugin.open();
+  await thymer.check();
+  thymer.sdk.panels.reverse();
+  const { element } = thymer.sdk.panels[0];
+  const [host] = element.children;
+  const { shadowRoot } = host;
+  thymer.restart();
+  await thymer.check();
+  assert.deepEqual([element.children.length, element.children[0] === host, host.shadowRoot === shadowRoot, shadowRoot.children.length], [1, true, true, 2]);
+  assert.equal(thymer.shows(), FINDING);
+  assert.equal(thymer.commands().length, 3);
+  await thymer.command('Prose: Open panel');
+  assert.equal(thymer.sdk.panels.length, 2);
+  // Another plugin can have a panel of the same type, for example a test copy.
+  thymer.sdk.panels[0].owner = 'plugin2';
+  thymer.restart();
+  await thymer.command('Prose: Open panel');
+  assert.equal(thymer.sdk.panels.length, 3);
+});
+
+test('an edit of an open note, also from another device, starts a check after a second', async () => {
+  for (const name of ['lineitem.created', 'lineitem.updated', 'lineitem.deleted', 'lineitem.undeleted', 'lineitem.moved', 'record.updated', 'record.moved']) {
+    const note = { title: 'My note', lines: [['l1', 'A plain line.']] };
+    const thymer = start({ n1: note });
+    await thymer.plugin.open();
+    await thymer.check();
+    note.lines = NOTE.n1.lines;
+    // An event about a move names the new place, which can be another note.
+    thymer.fire(name, { ...edit(name.endsWith('.moved') ? 'n2' : 'n1', false), trashed: null });
+    await thymer.check(999);
+    assert.equal(thymer.shows(), `My note | English: 0 findings | ${BUTTONS}`, name);
+    await thymer.check(1);
+    assert.equal(thymer.shows(), FINDING, name);
+  }
+});
+
+test('an edit of a closed note starts no check, one without a note checks the open notes, and a deleted note is forgotten', async () => {
+  const thymer = start(NOTE);
+  await thymer.plugin.open();
+  await thymer.check();
+  thymer.fire('lineitem.updated', edit('n2', false));
+  assert.equal(thymer.clock.timers.size, 0);
+  thymer.fire('lineitem.deleted', edit(null));
+  assert.equal(thymer.clock.timers.size, 1);
+  thymer.fire('record.updated', { ...edit('n1'), trashed: true });
+  assert.deepEqual([thymer.clock.timers.size, thymer.shows()], [0, 'Open a note to check it.']);
+});
+
+test('reads no note that its panel left without an event', async () => {
+  const thymer = start(NOTE);
+  thymer.sdk.panels[0].record = null;
+  await thymer.check();
+  assert.equal(thymer.workers.length, 0);
+});
+
+test('shows the first findings while the check goes on', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: Array.from({ length: 30 }, (_, i) => [`l${i}`, 'We do this in order to win.']) } });
+  await thymer.plugin.open();
+  thymer.clock.tick(300);
+  const seen = new Set();
+  for (let i = 0; i < 20; i++) {
+    await settle();
+    seen.add(thymer.shows().replace(/(\(\d+\)).*/, '$1'));
+  }
+  assert.ok(seen.has(`My note | English: checking | ${BUTTONS} | Wordy phrases (19)`), [...seen].join('\n'));
+  assert.ok(seen.has(`My note | English: 30 findings | ${BUTTONS} | Wordy phrases (30)`));
+});
+
+test('a note that Thymer does not give for a moment is checked a second later', async () => {
+  const notes = {};
+  const thymer = start(notes, { shown: ['n1'] });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.match(thymer.shows(), /Thymer did not give the note\./);
+  notes.n1 = NOTE.n1;
+  await thymer.check(1000);
+  assert.equal(thymer.shows(), FINDING);
+});
+
+test('the command "Prose: Open panel" opens one panel, also when it runs twice, and says when Thymer opens none', async () => {
+  const thymer = start(NOTE);
+  assert.deepEqual(thymer.commands(), ['Prose: Check this note', 'Prose: Open panel', 'Prose: Turn checking on or off']);
+  await Promise.all([thymer.command('Prose: Open panel'), thymer.command('Prose: Open panel')]);
+  await thymer.command('Prose: Open panel');
+  assert.deepEqual([thymer.sdk.panels.length, thymer.toasts], [2, []]);
+
+  for (const open of [async () => null, async () => { throw new Error('no panel'); }]) {
+    const failing = start(NOTE);
+    failing.sdk.openPanel = open;
+    await failing.command('Prose: Open panel');
+    assert.deepEqual([failing.sdk.panels.length, failing.toasts], [1, ['Cannot open the panel.']]);
+  }
+});
+
+test('"Check this note" checks all lines of the open notes again with a new worker', async () => {
+  const thymer = start(NOTE);
+  await thymer.plugin.open();
+  await thymer.check();
+  await thymer.command('Prose: Check this note');
+  assert.deepEqual(thymer.workers.map((w) => w.ended), [true, false]);
+  assert.equal(thymer.shows(), FINDING);
+  thymer.press('Check this note');
+  await thymer.check();
+  assert.deepEqual(thymer.workers.map((w) => w.ended), [true, true, false]);
+});
+
+test('checking stays off after a reload, reads no note and starts no worker, until the user turns it on', async () => {
+  const thymer = start(NOTE);
+  await thymer.plugin.open();
+  await thymer.check();
+  await thymer.command('Prose: Turn checking on or off');
+  const off = 'My note | Off | Check this note | Turn checking on';
+  assert.equal(thymer.shows(), off);
+  thymer.restart();
+  await thymer.check();
+  thymer.fire('lineitem.updated', edit('n1'));
+  await thymer.check(1000);
+  assert.deepEqual([thymer.shows(), thymer.workers.map((w) => w.ended)], [off, [true]]);
+  thymer.press('Turn checking on');
+  await thymer.check();
+  assert.equal(thymer.shows(), FINDING);
+  assert.deepEqual(thymer.toasts, ['Checking is off in this browser.', 'Checking is on in this browser.']);
+});
+
+test('says when the browser does not save the setting', async () => {
+  const thymer = start(NOTE);
+  await thymer.plugin.open();
+  thymer.storage.setItem = () => { throw new Error('QuotaExceededError'); };
+  await thymer.command('Prose: Turn checking on or off');
+  assert.match(thymer.shows(), / \| Off \| /);
+  assert.deepEqual(thymer.toasts, ['Checking is off until the reload. This browser did not save the setting.']);
+});
+
+test('"Go to line" shows the line in the panel of the note, and the first line for the title', async () => {
+  const thymer = start({ n1: { title: 'Win in order to go', lines: [['x1', 'Of another note.', {}, 'n2'], ...NOTE.n1.lines] } });
+  await thymer.plugin.open();
+  await thymer.check();
+  const jump = (id) => all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).filter((e) => e.textContent === 'Go to line')[id].click();
+  jump(0);
+  await settle();
+  jump(1);
+  await settle();
+  const place = { type: 'edit_panel', rootId: 'n1', subId: null, workspaceGuid: 'ws1', itemGuid: 'l1', highlight: true };
+  assert.deepEqual(JSON.parse(JSON.stringify(thymer.jumps)), [[thymer.sdk.panels[0].id, place], [thymer.sdk.panels[0].id, place]]);
+  thymer.sdk.panels[0].navigateTo = async () => false;
+  jump(0);
+  await settle();
+  thymer.sdk.panels.shift();
+  jump(0);
+  await settle();
+  assert.deepEqual(thymer.toasts, ['Cannot show the line.', 'Open the note first.']);
 });

@@ -443,3 +443,28 @@ pass desktop .../test/live/panel.live.js
 - **Not run.** `npm run dev` loads the plugin into the notes that are open, so it was not started here.
 
 The line "a request of LT was not answered (Error)" can stand in the output. LT cancels its own request when a note changes or closes. The runner never forwards such a request.
+
+## Checks that continue after edits, hangs and crashes (ttl-zjn.6, 2026-12-22)
+
+The panel of the desktop app follows the edits of an open scratch note, and it works again after a second start of the plugin. The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+```
+$ node premise.mjs        (before the change: one of two lines was edited)
+request: l1,l2
+request: l1,l2
+
+$ npm run test:live -- test/live/panel.live.js
+NOT TESTED web: Thorium runs without debugger port 9222
+panel without LT: English: 1 finding | Wordy phrases (1) | Wordy phrases: consider another word for "in order to". (148449 bytes)
+edits of the open note: finding gone, finding back
+"Go to line": Thymer found the line
+second start: {"open":true,"commands":3,"hosts":1,"same":true,"styles":1}
+control: English: 0 findings
+pass desktop .../test/live/panel.live.js
+```
+
+- **A panel stays open across a second start.** Thymer keeps our open panel when the plugin starts again, but does not call the function of `registerCustomPanelType` for it. Without a change, it stayed empty, and the command opened a second one. The plugin now looks for its own open one at the start. Its `subId` is `<workspace ID>-<plugin ID>-<type>`.
+- **An open panel also stays after a restart of the app,** even if its plugin is in the trash. Two failed runs left two empty panels. They were closed, and the live test now closes each panel of the plugin at its end.
+- **The panel itself can have the focus.** Then no event names the note beside it. The panel now shows the first open note.
+- **Compared with `docs/trial/check-lines.mjs`:** the same order of requests (batch, empty request, single lines, stop after three). One difference: an edit during a check does not stop the search for a line that hangs. The checker first ends the batch and then reads the note again. So a user who types without a pause cannot hide the line.
+- **Only in Node:** a line that hangs, a broken worker, an edit from another device, the setting for checking, and a rule that fails. The live test does not open the command palette. It calls the function of "Open panel" and sees that the three commands were added.
