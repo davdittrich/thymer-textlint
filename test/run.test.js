@@ -472,7 +472,7 @@ function fakeBrowser(urls, log) {
 test('uses its own tab in Thorium, keeps the text of the other Thymer tabs from LT, and closes its tab and the browser', async () => {
   const log = [];
   const child = screen();
-  const web = hiddenWeb({ cdp: fakeBrowser(['https://example.org/', 'https://acme.thymer.com/x'], log), start: () => child, timeoutMs: 50, settleMs: 0, closeMs: 50 });
+  const web = hiddenWeb({ desktop: fakeApp(null, log), cdp: fakeBrowser(['https://example.org/', 'https://acme.thymer.com/x'], log), start: () => child, timeoutMs: 50, settleMs: 0, closeMs: 50 });
   assert.equal((await web.connect()).target, 'own');
   assert.equal((await web.connect()).target, 'own');
   await web.close();
@@ -480,14 +480,37 @@ test('uses its own tab in Thorium, keeps the text of the other Thymer tabs from 
   assert.deepEqual(log, [['connect', 'tab-1'], ['no text to LT', 'tab-1'], ['new', 'https://acme.thymer.com'], ['connect', 'own'], ['connect', 'own'], ['close', 'own'], ['connect', undefined], ['close browser']]);
 });
 
-test('without a tab of Thymer, the web is not tested, and the browser still closes cleanly', async () => {
+/** The desktop app, with the address of its page. `log` gets each call. */
+const fakeApp = (origin, log) => ({
+  connect: async () => {
+    log.push(['open app']);
+    if (!origin) throw Object.assign(new Error('the desktop app already runs'), { code: 'NOT_TESTED' });
+    return { Runtime: { evaluate: async ({ expression }) => ({ result: { value: vm.runInNewContext(expression, { location: { origin } }) } }) }, close: async () => { log.push(['leave app']); } };
+  },
+  close: async () => { log.push(['close app']); },
+});
+
+test('without a tab of Thymer, takes the address from the desktop app, closes the app, and opens its own tab', async (t) => {
   const log = [];
   const child = screen();
-  const web = hiddenWeb({ cdp: fakeBrowser(['https://example.org/'], log), start: () => child, timeoutMs: 50, settleMs: 0, closeMs: 50 });
-  await assert.rejects(web.connect(), { code: 'NOT_TESTED' });
+  const printed = ['log', 'error'].map((name) => t.mock.method(console, name, () => {}));
+  const web = hiddenWeb({ desktop: fakeApp('https://acme.thymer.com', log), cdp: fakeBrowser(['https://example.org/'], log), start: () => child, timeoutMs: 50, settleMs: 0, closeMs: 50 });
+  assert.equal((await web.connect()).target, 'own');
+  assert.equal((await web.connect()).target, 'own');
   await web.close();
   await ended(child);
-  assert.deepEqual(log, [['connect', undefined], ['close browser']]);
+  assert.deepEqual(log, [['open app'], ['leave app'], ['close app'], ['new', 'https://acme.thymer.com'], ['connect', 'own'], ['connect', 'own'], ['close', 'own'], ['connect', undefined], ['close browser']]);
+  for (const { mock } of printed) assert.equal(mock.callCount(), 0);
+});
+
+test('with an address from neither the browser nor the app, the web is not tested, and the browser still closes cleanly', async () => {
+  const log = [];
+  const child = screen();
+  const web = hiddenWeb({ desktop: fakeApp(null, log), cdp: fakeBrowser(['https://example.org/'], log), start: () => child, timeoutMs: 50, settleMs: 0, closeMs: 50 });
+  await assert.rejects(web.connect(), { code: 'NOT_TESTED', message: /the desktop app already runs/ });
+  await web.close();
+  await ended(child);
+  assert.deepEqual(log, [['open app'], ['close app'], ['connect', undefined], ['close browser']]);
 });
 
 test('closes each client before the next one starts, also if it is not tested', async () => {
@@ -501,7 +524,7 @@ test('closes each client before the next one starts, also if it is not tested', 
 test('skips the web client when Thorium already runs, and tests the desktop app', async () => {
   const file = new URL('./live/scratch.live.js', import.meta.url).href;
   const lines = [];
-  const web = hiddenWeb({ start: () => startWeb({ run: () => ({ status: 0 }), start: () => assert.fail('started Thorium') }) });
+  const web = hiddenWeb({ desktop: fakeApp(null, []), start: () => startWeb({ run: () => ({ status: 0 }), start: () => assert.fail('started Thorium') }) });
   await runClients({ env: ENV, files: [file], log: (line) => lines.push(line), timeoutMs: 50, settleMs: 0, clients: [['web', web.connect, web.close], ['desktop', fakePage().connect]] });
   assert.deepEqual(lines, ['NOT TESTED web: Thorium already runs', `pass desktop ${file}`]);
 });

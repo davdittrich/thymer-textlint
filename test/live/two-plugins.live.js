@@ -43,7 +43,9 @@ export const install = (session) => session.evaluate(() => {
         return line.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
       };
       let scroller = line;
-      while (scroller.scrollHeight <= scroller.clientHeight || !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+      while (scroller && (scroller.scrollHeight <= scroller.clientHeight || !/auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+      // In a short note, nothing scrolls.
+      scroller ??= document.documentElement;
       for (let i = 0; i < 40 && !free(); i++) scroller.scrollBy(0, block === 'end' ? 5 : -5);
       if (!free()) throw new Error('something covers the line');
       // The browser reports a scroll with its next frame, and that closes the cards. So the test waits for two frames.
@@ -182,7 +184,7 @@ export default async function (session) {
   const both = (line) => [['ours', 'Replace with "mistake"', expected[line].replace('mistaek', 'mistake')], ['lt', 'mistake', expected[line].replace('mistaek', 'mistake')]];
   const pageSize = () => session.evaluate(() => [innerWidth, innerHeight]);
   const size = await pageSize();
-  /** Gives the page this size in its own pixels. Thymer has a zoom, so the debugger needs other numbers. */
+  /** Gives the page this size in its own pixels. The desktop app has a zoom, so the debugger needs other numbers. */
   const resize = async (width, height) => {
     await away();
     const sized = async (w, h) => {
@@ -192,7 +194,8 @@ export default async function (session) {
     };
     await sized(width, height);
     const [w, h] = await pageSize();
-    await sized(width * width / w, height * height / h);
+    // A browser without a zoom has the right size already.
+    if (w !== width || h !== height) await sized(width * width / w, height * height / h);
     // The lines wrap again.
     await sleep(500);
   };

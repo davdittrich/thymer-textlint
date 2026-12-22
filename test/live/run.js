@@ -265,7 +265,7 @@ const evaluator = ({ Runtime }) => async (fn, ...args) => {
   return result.value;
 };
 
-/** Opens a window of the desktop app for the same account. The browser gets a tab. */
+/** Opens a window of the desktop app for the same account. Gives false in the browser. */
 const openWindow = async () => {
   if (!window.thymerDesktopAPI) return false;
   const account = (await window.accounts.getAccounts()).find(({ url }) => new URL(url).origin === location.origin);
@@ -282,11 +282,18 @@ async function openSecond(first, { cdp, expected, delay, timeoutMs }) {
   const { port } = first;
   const pages = async () => (await cdp.List({ port })).filter((t) => t.type === 'page');
   const known = new Set((await pages()).map((t) => t.id));
-  if (!await evaluator(first)(openWindow)) await first.Target.createTarget({ url: await evaluator(first)(() => location.origin) });
+  const inTab = !await evaluator(first)(openWindow);
+  if (inTab) await first.Target.createTarget({ url: await evaluator(first)(() => location.origin) });
   const target = await until(async () => (await pages()).find((t) => !known.has(t.id)), timeoutMs);
   if (!target) throw new Error('no second window opened');
   const client = await cdp({ port, target });
   const evaluate = evaluator(client);
+  if (inTab) {
+    // The new tab hides the first one, and a hidden page draws no underline. This draws both. With a second window of the
+    // browser instead, a page stopped answering in one run.
+    await client.Emulation.setFocusEmulationEnabled({ enabled: true });
+    await first.Page.bringToFront();
+  }
   // The plugins of this window run too, so no request of LT may leave it either.
   const answered = await answerLt(client, delay);
   const close = async () => {
@@ -524,8 +531,18 @@ export const hiddenDesktop = ({ app, start = startDesktop, connect = connectOrSt
   port: 9223, what: 'the desktop app', start: () => start({ app }), connect, close, ...options,
 });
 
-/** The owner's browser. The tests use a tab of their own, which opens the account of a restored Thymer tab. */
-export function hiddenWeb({ cdp = CDP, start = startWeb, ...options } = {}) {
+/** The address of the account in the desktop app. It is private, so it stays in memory. The app is closed again: the web test comes first. */
+async function appOrigin(desktop) {
+  try {
+    const client = await desktop.connect();
+    try { return await evaluator(client)(() => location.origin); } finally { await client.close(); }
+  } finally {
+    await desktop.close();
+  }
+}
+
+/** The owner's browser. The tests use a tab of their own, which opens the account of a restored Thymer tab, or else of the desktop app. */
+export function hiddenWeb({ desktop, cdp = CDP, start = startWeb, ...options }) {
   let own;
   return hidden({
     port: 9222,
@@ -533,19 +550,16 @@ export function hiddenWeb({ cdp = CDP, start = startWeb, ...options } = {}) {
     start,
     async connect({ port, timeoutMs }) {
       if (!own) {
-        let open = [];
         const tabs = await until(async () => {
-          open = await cdp.List({ port }).catch(() => []);
-          const found = open.filter((t) => thymerTarget([t]));
+          const found = (await cdp.List({ port }).catch(() => [])).filter((t) => thymerTarget([t]));
           return found.length ? found : null;
-        }, timeoutMs);
-        if (!tabs) throw new Error(`it has ${open.filter((t) => t.type === 'page').length} tabs, and none of Thymer`);
+        }, timeoutMs) ?? [];
         // The tests can store a placeholder key for LT. LT in the owner's tabs would send the text of real notes with it.
         for (const { id } of tabs) {
           const answers = cdp({ port, target: id }).then((client) => answerLt(client, { ms: 200 }));
           if (!await Promise.race([answers, sleep(timeoutMs, null, { ref: false })])) throw new Error('a tab of Thymer does not answer');
         }
-        own = (await cdp.New({ port, url: new URL(tabs[0].url).origin })).id;
+        own = (await cdp.New({ port, url: tabs.length ? new URL(tabs[0].url).origin : await appOrigin(desktop) })).id;
       }
       return cdp({ port, target: own });
     },
@@ -597,8 +611,8 @@ const webOff = () => { throw notTested('the web test runs only with PROSE_WEB=1'
 
 async function main(args, env) {
   const files = args.length ? args : readdirSync(import.meta.dirname).filter((f) => f.endsWith('.live.js')).map((f) => join(import.meta.dirname, f));
-  const web = hiddenWeb();
   const desktop = hiddenDesktop({ app: env.PROSE_DESKTOP_APP });
+  const web = hiddenWeb({ desktop });
   const stop = new AbortController();
   // Nobody sees the hidden programs, so a stopped run must end them.
   const kill = () => {

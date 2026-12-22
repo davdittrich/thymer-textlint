@@ -323,7 +323,7 @@ The owner decided not to ask the LanguageTool project, and to check the project'
 ## Live-test runner (ttl-zjn.1, 2026-12-22, Thymer 1.0.20)
 
 - Desktop: `npm run test:live` passes without a manual step. A run that was killed after it created a note was cleaned up by the next run.
-- Web: not tested. See [Web client](#web-client-ttl-zjn45-2026-12-22).
+- Web: passes since ttl-zjn.45. See [Web client](#web-client-ttl-zjn45-2026-12-22).
 - Left in the workspace: the empty plugin "Prose helper" with hot reload, and about 23 trashed notes named "Prose scratch".
 
 ## Trials T1, T6 and the large bundle (ttl-zjn.2, 2026-12-22, Thymer 1.0.20)
@@ -332,10 +332,10 @@ Command: `npm run test:live -- test/live/start.live.js`
 
 | Trial | Desktop | Web |
 | --- | --- | --- |
-| T1: worker from a Blob URL in plugin code | Passes. It starts, answers with an umlaut, and sends nothing after `terminate()` | Not tested (ttl-zjn.45) |
-| T6: `lt-issue` exists only while LT runs | Passes. The name goes when LT stops and comes back when LT starts. LT has the same configuration, code and CSS afterwards, also after a restart of the app | Not tested |
-| Bundle of 5,240,811 bytes (limit 5,242,880) with umlauts | Passes. The saved code equals the sent code, and the running plugin has the same text | Not tested |
-| `createGlobalPlugin`, `savePlugin`, `saveCSS` | Work as the SDK types say, with the two exceptions below | Not tested |
+| T1: worker from a Blob URL in plugin code | Passes. It starts, answers with an umlaut, and sends nothing after `terminate()` | Passes (ttl-zjn.45) |
+| T6: `lt-issue` exists only while LT runs | Passes. The name goes when LT stops and comes back when LT starts. LT has the same configuration, code and CSS afterwards, also after a restart of the app | Passes (ttl-zjn.45) |
+| Bundle of 5,240,811 bytes (limit 5,242,880) with umlauts | Passes. The saved code equals the sent code, and the running plugin has the same text | Passes (ttl-zjn.45) |
+| `createGlobalPlugin`, `savePlugin`, `saveCSS` | Work as the SDK types say, with the two exceptions below | Passes (ttl-zjn.45) |
 
 Control for T6: while LT was stopped, the check that expects LT failed with `AssertionError: lt-issue should exist, false !== true`.
 
@@ -356,7 +356,33 @@ Left in the trash of the workspace: a few plugins named "Prose (test)" and three
 
 ## Web client (ttl-zjn.45, 2026-12-22)
 
-The live tests did not run in the web client. The owner's Thorium ran without a debugger port, and the runner must not restart it. The new skip was tested in Node only.
+**All eight live tests pass in the web client**, in one run of `PROSE_WEB=1 npm run test:live`, with Thorium on the hidden screen and Thymer signed in. The sections below that say "the web is not tested" describe the time before this run. No test showed a defect of the plugin.
+
+Four defects of the tests and the runner stopped the web before:
+
+| Defect | Change |
+| --- | --- |
+| The runner took the address of Thymer only from a restored tab, and the session had none | It takes the address from the desktop app |
+| The second client was a tab that hid the first one. The first page was `hidden` and drew no frame, so no underline came | Focus emulation of the debugger keeps the tab behind drawn. Both pages were then `visible` and drew frames |
+| The scroll helper of `two-plugins.live.js` failed in a short note, where nothing scrolls | It stops at the page |
+| The size helper of `two-plugins.live.js` waited for a second change of the size. Thorium has no zoom here, so the first size was right | It changes the size again only if it is wrong |
+
+| Measured in the web client | Result |
+| --- | --- |
+| T1, T6, bundle of 5,240,811 bytes | Pass. Control for T6: `AssertionError: lt-issue should exist` |
+| T4a, T4b, T5, CUJ 1 to 4 | Pass |
+| Last finding of LT alone, and beside Prose, start settings | 734 and 739 ms |
+| Last finding of Prose beside LT, 550 and 1,565 findings | 379 and 441 ms |
+| Longest block during "Check this note" at a quarter of the speed, 550 and 1,565 findings, median | 19 and 36 ms |
+
+The session of the owner had 1 tab at each of the 10 starts of Thorium, and none showed Thymer. So the runs left no tab behind.
+
+**Not proven:**
+
+- Why a page stopped answering when the second client was a window of its own. It happened in 1 of 1 run of `quiet.live.js`. The main thread waited and the compositor thread used a full processor. The runner no longer opens such a window.
+- The tab of the runner beside a Thymer tab of the owner. Only a Node test covers it.
+- Why two files failed on the desktop, once each, in runs before the last one. `two-plugins.live.js` waited in vain for the card of LT, and passed in the 3 runs after that. `quiet.live.js` waited in vain for the plugins after a reload, and passed in the 3 runs after that. All eight files pass on the desktop in the last run.
+
 
 Chrome's code refuses a debugger port on the default profile, and Thorium 159.0.8154.74 contains the text of that message. So the port was tried with an empty home directory, without a window and without a network, away from the owner's browser:
 
@@ -366,7 +392,7 @@ Chrome's code refuses a debugger port on the default profile, and Thorium 159.0.
 | Default, named with `--user-data-dir` | Answers, 200 |
 | Another directory (control) | Answers, 200 |
 
-This Thorium accepts the port on its default profile. Not tried: a start with the owner's profile, and whether it restores a Thymer tab. Without such a tab the run fails after 60 seconds with "no Thymer page on port 9222", before it tests the desktop app.
+This Thorium accepts the port on its default profile.
 
 ## T2: sources and licences (ttl-zjn.3, 2026-12-22)
 
