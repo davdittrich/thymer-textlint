@@ -25,10 +25,10 @@ Open an issue with an example sentence, the better sentence and the source of th
 The tests create notes with the title "Prose scratch" and a number, and move them to the trash. They never change a note that they did not create.
 
 1. Write a file `.env` with `PROSE_WORKSPACE_LT` and `PROSE_WORKSPACE_ALONE` (the names of the test workspaces with and without LanguageTool) and `PROSE_DESKTOP_APP` (the path of the desktop app). Git ignores this file. With one workspace, use its name twice.
-2. Sign in once in the desktop app. To test the web too, start `chromium --user-data-dir="$HOME/.local/share/thymer-textlint/chromium"`, sign in to Thymer and close the browser.
+2. Sign in once in the desktop app. To test the web too, sign in to Thymer in Thorium, leave its tab open and close Thorium. The runner starts Thorium with your normal profile and restores the last session.
 3. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`.
 
-The runner skips a client that is not signed in and prints `NOT TESTED`. It fails if it tested no client.
+The runner skips a client that is not signed in and prints `NOT TESTED`. It does the same for the web if Thorium already runs without port 9222: it never closes or changes a browser that it did not start. Any program with "thorium" in its command line counts as Thorium. The runner fails if it tested no client.
 
 In each workspace, the runner creates one empty plugin, "Prose helper", and enables hot reload on it. Both stay for the next run. If another plugin has hot reload, it gets it back after the run.
 
@@ -36,7 +36,7 @@ The tests load their code into a plugin "Prose (test)". The runner empties it an
 
 Some tests stop LanguageTool for a moment and start it again. If the runner stops in between, the open page starts LanguageTool after 30 seconds. Do not close the app before that: the runner cannot restore LanguageTool after a restart.
 
-The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. The runner closes the programs that it started. If you stop a run, close them yourself.
+The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. The runner closes the programs that it started, so do not use Thorium during a run that started it. If you stop a run, close them yourself.
 
 The runner answers the requests of LanguageTool itself while it is connected. After a run, LanguageTool in an open workspace sends requests to its server again.
 

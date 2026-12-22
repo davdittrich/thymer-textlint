@@ -1,7 +1,6 @@
 // The runner of the tests inside Thymer: node test/live/run.js [file]. See "Inside Thymer" in the design.
-import { spawn } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { spawn, spawnSync } from 'node:child_process';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -16,9 +15,7 @@ const WORKSPACE_NAME = '.id--workspace-button .overflow-ellipsis';
 const HELPER = 'Prose helper';
 // Thymer drops a write when the page closes right after it (thymer-jira, docs/probe-results.md, kvl7.69).
 const SETTLE_MS = 10000;
-// The test browser keeps its own profile, so one sign-in is enough and the everyday profile stays untouched.
-const PROFILE = join(homedir(), '.local/share/thymer-textlint/chromium');
-const signedOut = () => Object.assign(new Error('not signed in'), { code: 'SIGNED_OUT' });
+const notTested = (reason) => Object.assign(new Error(reason), { code: 'NOT_TESTED' });
 
 /** @param {{ type: string, url: string }[]} targets the first page of a Thymer account */
 export const thymerTarget = (targets) => targets.find((t) => t.type === 'page' && URL.canParse(t.url)
@@ -216,7 +213,7 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
   try {
     const expected = env[`PROSE_WORKSPACE_${workspace}`];
     const account = await until(() => evaluate(readAccount, WORKSPACE_NAME), timeoutMs);
-    if (account?.signedOut) throw signedOut();
+    if (account?.signedOut) throw notTested('not signed in');
     const name = account?.name;
     // The name that was found is not printed: it can be private.
     if (name !== expected) throw new Error(`the open workspace ${name ? 'is not' : 'shows no name, so it cannot be'} PROSE_WORKSPACE_${workspace}`);
@@ -279,9 +276,16 @@ function launch(command, args) {
   child.unref();
 }
 
+/** Starts the owner's browser with the debugger port. A running Thorium would open a window instead, so it is left alone. */
+export function startWeb({ run = spawnSync, start = launch } = {}) {
+  // Only status 1 means "no match". Any other program with this word in its command line also counts as Thorium.
+  if (run('pgrep', ['-if', 'thorium']).status !== 1) throw notTested('Thorium runs without debugger port 9222');
+  start('thorium-browser', ['--remote-debugging-port=9222', '--restore-last-session']);
+}
+
 /**
  * Runs each file on each client. A file exports `default(session)` and, if it needs LT, `workspace = 'LT'`.
- * A client that is not signed in is skipped with a line, because only a person can sign in.
+ * A client that is not signed in, or a browser that runs without the port, is skipped with a line. Only a person can change that.
  */
 export async function runClients({ clients, files, env, log = console.log, ...options }) {
   let passed = 0;
@@ -299,8 +303,8 @@ export async function runClients({ clients, files, env, log = console.log, ...op
         passed++;
       }
     } catch (error) {
-      if (error.code !== 'SIGNED_OUT') throw error;
-      log(`NOT TESTED ${platform}: not signed in`);
+      if (error.code !== 'NOT_TESTED') throw error;
+      log(`NOT TESTED ${platform}: ${error.message}`);
     }
   }
   if (!passed) throw new Error('no client was tested');
@@ -315,10 +319,7 @@ async function main(args, env) {
       env,
       files: files.map((f) => pathToFileURL(resolve(f)).href),
       clients: [
-        ['web', client(9222, () => {
-          if (!existsSync(PROFILE)) throw signedOut();
-          launch('chromium', ['--remote-debugging-port=9222', `--user-data-dir=${PROFILE}`, '--no-first-run', '--restore-last-session']);
-        })],
+        ['web', client(9222, startWeb)],
         ['desktop', client(9223, () => launch(env.PROSE_DESKTOP_APP, ['--remote-debugging-port=9223']))],
       ],
     });

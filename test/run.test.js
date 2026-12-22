@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { setImmediate as flush } from 'node:timers/promises';
-import { closeProgram, connectOrStart, open, runClients, thymerTarget } from './live/run.js';
+import { closeProgram, connectOrStart, open, runClients, startWeb, thymerTarget } from './live/run.js';
 import { loadPlugin, removePlugin } from './live/plugin.js';
 import scratch from './live/scratch.live.js';
 
@@ -330,6 +330,25 @@ test('starts the app only if nothing listens on the port', async () => {
   assert.equal(started, 1);
   assert.equal(await connectOrStart({ cdp, port: 9223, start: () => { started++; }, timeoutMs: 2000 }), 'client');
   assert.equal(started, 1);
+});
+
+test('starts Thorium with the port only if pgrep finds none', () => {
+  const launched = [];
+  const web = (status) => startWeb({ run: (...args) => { assert.deepEqual(args, ['pgrep', ['-if', 'thorium']]); return { status }; }, start: (...args) => launched.push(args) });
+  // 0: a match. 2 and 3: pgrep failed. null: pgrep did not start.
+  for (const status of [0, 2, 3, null]) assert.throws(() => web(status), { code: 'NOT_TESTED' });
+  assert.deepEqual(launched, []);
+  web(1);
+  assert.deepEqual(launched, [['thorium-browser', ['--remote-debugging-port=9222', '--restore-last-session']]]);
+});
+
+test('skips the web client when Thorium runs without the port, and tests the desktop app', async () => {
+  const file = new URL('./live/scratch.live.js', import.meta.url).href;
+  const lines = [];
+  const cdp = async () => { throw Object.assign(new Error(), { code: 'ECONNREFUSED' }); };
+  const web = () => connectOrStart({ cdp, port: 9222, start: () => startWeb({ run: () => ({ status: 0 }), start: () => assert.fail('started Thorium') }), timeoutMs: 50 });
+  await runClients({ env: ENV, files: [file], log: (line) => lines.push(line), timeoutMs: 50, settleMs: 0, clients: [['web', web], ['desktop', fakePage().connect]] });
+  assert.deepEqual(lines, ['NOT TESTED web: Thorium runs without debugger port 9222', `pass desktop ${file}`]);
 });
 
 test('closes a program that ends the connection before it answers', async () => {

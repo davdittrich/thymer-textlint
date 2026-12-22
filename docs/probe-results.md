@@ -323,7 +323,7 @@ The owner decided not to ask the LanguageTool project, and to check the project'
 ## Live-test runner (ttl-zjn.1, 2026-12-22, Thymer 1.0.20)
 
 - Desktop: `npm run test:live` passes without a manual step. A run that was killed after it created a note was cleaned up by the next run.
-- Web: not tested. No browser profile that the runner may use is signed in.
+- Web: not tested. See [Web client](#web-client-ttl-zjn45-2026-12-22).
 - Left in the workspace: the empty plugin "Prose helper" with hot reload, and about 23 trashed notes named "Prose scratch".
 
 ## Trials T1, T6 and the large bundle (ttl-zjn.2, 2026-12-22, Thymer 1.0.20)
@@ -332,7 +332,7 @@ Command: `npm run test:live -- test/live/start.live.js`
 
 | Trial | Desktop | Web |
 | --- | --- | --- |
-| T1: worker from a Blob URL in plugin code | Passes. It starts, answers with an umlaut, and sends nothing after `terminate()` | Not tested: not signed in (ttl-zjn.45) |
+| T1: worker from a Blob URL in plugin code | Passes. It starts, answers with an umlaut, and sends nothing after `terminate()` | Not tested (ttl-zjn.45) |
 | T6: `lt-issue` exists only while LT runs | Passes. The name goes when LT stops and comes back when LT starts. LT has the same configuration, code and CSS afterwards, also after a restart of the app | Not tested |
 | Bundle of 5,240,811 bytes (limit 5,242,880) with umlauts | Passes. The saved code equals the sent code, and the running plugin has the same text | Not tested |
 | `createGlobalPlugin`, `savePlugin`, `saveCSS` | Work as the SDK types say, with the two exceptions below | Not tested |
@@ -353,3 +353,17 @@ A separate run saved a bundle of 5,240,821 bytes and started the app again. The 
 - The runner empties "Prose (test)" before it goes to the trash.
 
 Left in the trash of the workspace: a few plugins named "Prose (test)" and three named "Prose (probe)". None holds a large bundle.
+
+## Web client (ttl-zjn.45, 2026-12-22)
+
+The live tests did not run in the web client. The owner's Thorium ran without a debugger port, and the runner must not restart it. The new skip was tested in Node only.
+
+Chrome's code refuses a debugger port on the default profile, and Thorium 159.0.8154.74 contains the text of that message. So the port was tried with an empty home directory, without a window and without a network, away from the owner's browser:
+
+| Profile | `http://127.0.0.1:9222/json/version` |
+| --- | --- |
+| Default, no `--user-data-dir` | Answers, 200 |
+| Default, named with `--user-data-dir` | Answers, 200 |
+| Another directory (control) | Answers, 200 |
+
+This Thorium accepts the port on its default profile. Not tried: a start with the owner's profile, and whether it restores a Thymer tab. Without such a tab the run fails after 60 seconds with "no Thymer page on port 9222", before it tests the desktop app.
