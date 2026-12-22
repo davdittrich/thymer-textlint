@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sentences } from '../src/words.js';
+import { latin, sentences } from '../src/words.js';
 
 const words = (text, language = 'en') => sentences(text, language).map((s) => s.words.map((w) => w.text));
 
@@ -61,4 +61,15 @@ test('an address or a path is one word, without the mark of the sentence at its 
 test('one slash, single letters, numbers and a missing word make no address', () => {
   const all = (text, language) => sentences(text, language).flatMap((s) => s.words).filter((w) => w.address).map((w) => w.text);
   for (const text of ['and/or, he/she, km/h, TCP/IP', 'e.g., i.e., z.B. a.m./p.m. U.S.A.', '3.5 10.30 24.12.2026 24/12/2026 1/2', 'wait...what a / b // C++ 50% +/- x@ @', 'end. Then etc.) go']) assert.deepEqual(all(text, 'en'), [], text);
+});
+
+test('an expression knows the letters of English and German in \\b, \\w and \\W', () => {
+  const fits = (source, text) => [...text.matchAll(new RegExp(latin(source), 'giu'))].map((m) => m[0]);
+  assert.deepEqual(fits('\\büber\\b', 'über Brücke, darüber'), ['über']);
+  assert.deepEqual(fits('\\w+heit', 'die Schönheit'), ['Schönheit']);
+  assert.deepEqual(fits('[\\w-]+', 'süß-sauer!'), ['süß-sauer']);
+  assert.deepEqual(fits('a\\W', 'aä a!'), ['a!']);
+  // An escaped backslash, and the backspace that \b means inside brackets.
+  assert.deepEqual([latin('\\\\b'), latin('[\\b]'), latin('\\[\\d')], ['\\\\b', '[\\b]', '\\[\\d']);
+  assert.throws(() => latin('[^\\W]'), SyntaxError);
 });

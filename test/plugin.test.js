@@ -1286,3 +1286,133 @@ test('undo and redo do nothing in a field, because the browser would go on in th
   assert.deepEqual([['z', { ctrlKey: true }], ['Z', { metaKey: true }], ['y', { ctrlKey: true }]].map(([key, more]) => cancels('INPUT', key, more)), [true, true, true]);
   assert.deepEqual([cancels('INPUT', 'z', {}), cancels('INPUT', 'a', { ctrlKey: true }), cancels('BUTTON', 'z', { ctrlKey: true })], [false, false, false]);
 });
+
+/** Adds an own pattern with the form of the settings, which must be open. */
+const addOwn = async (thymer, typed, { kind = 'phrase', fix = '', language = 'any' } = {}) => {
+  for (const [label, value] of [['Kind of pattern', kind], ['Phrase or expression', typed], ['Replacement', fix], ['Language of the pattern', language]]) fieldOf(thymer, label).value = value;
+  await press(thymer, 'Add');
+};
+const ownOf = (thymer) => JSON.parse(storedAs(thymer, 'own') ?? '[]');
+
+test('an own phrase reports like a delivered rule, and can be fixed, reverted, changed and deleted', async () => {
+  const writes = [];
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'We touch base with them soon.']] } }, { writes });
+  await thymer.plugin.open();
+  await thymer.check();
+  await press(thymer, 'Settings');
+  assert.match(thymer.shows(), /My patterns \(0\) \|.* Allowed words/);
+  assert.ok(!/My patterns \(0\) \| off \| recommended \| all \| Show rules/.test(thymer.shows()), 'the own patterns are no group of rules');
+  await addOwn(thymer, 'touch base', { fix: 'talk' });
+  const [{ id, ...stored }] = ownOf(thymer);
+  assert.match(id, /^own\.\w{8}$/);
+  assert.deepEqual(stored, { text: 'touch base', regex: false, fix: 'talk', message: '', language: 'any', off: false });
+  await press(thymer, 'Findings');
+  assert.ok(thymer.shows().includes(`My patterns (1) | ${STATES} | Use "talk" instead of "touch base". | Replace with "talk"`), thymer.shows());
+  await press(thymer, 'Replace with "talk"');
+  await thymer.check(1500);
+  await thymer.check(1000);
+  assert.deepEqual([writes.at(-1), ids(thymer)], [['l1', 'We talk with them soon.'], []]);
+  await press(thymer, 'Revert last change in "My note"');
+  await thymer.check(1500);
+  await thymer.check(1000);
+  assert.deepEqual([writes.at(-1), ids(thymer)], [['l1', 'We touch base with them soon.'], ['l1']]);
+  await press(thymer, 'Settings');
+  await press(thymer, 'Edit');
+  fieldOf(thymer, 'Phrase or expression').value = 'touch bases';
+  await press(thymer, 'Save');
+  assert.deepEqual([ownOf(thymer).map((o) => [o.id, o.text]), ids(thymer)], [[[id, 'touch bases']], []]);
+  thymer.restart();
+  await thymer.check();
+  await press(thymer, 'Settings');
+  assert.ok(thymer.shows().includes('"touch bases", replaced with "talk"'));
+  await press(thymer, 'Delete');
+  assert.deepEqual([ownOf(thymer), thymer.seen], [[], []]);
+});
+
+test('a new pattern does not take over what the user ignored for a deleted one', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'We touch base with them soon.']] } });
+  await thymer.plugin.open();
+  await press(thymer, 'Settings');
+  await addOwn(thymer, 'touch base');
+  await press(thymer, 'Findings');
+  await press(thymer, '…');
+  await press(thymer, 'Ignore here');
+  assert.deepEqual(ids(thymer), []);
+  await press(thymer, 'Settings');
+  const [{ id }] = ownOf(thymer);
+  // Somebody deletes it in another window while the form changes it.
+  await press(thymer, 'Edit');
+  thymer.storage.setItem('thymer-prose:ws1:own', '[]');
+  await press(thymer, 'Save');
+  assert.notEqual(ownOf(thymer)[0].id, id);
+  assert.deepEqual(ids(thymer), ['l1']);
+});
+
+test('"Turn off this rule" turns an own pattern off, "Turned off" names it, and no state of the group turns it on', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'We touch base with them soon.']] } });
+  await thymer.plugin.open();
+  await press(thymer, 'Settings');
+  await addOwn(thymer, 'touch base');
+  await press(thymer, 'Findings');
+  await press(thymer, '…');
+  await press(thymer, 'Turn off this rule');
+  assert.deepEqual([ids(thymer), ownOf(thymer)[0].off, storedAs(thymer, 'rules')], [[], true, null]);
+  thymer.plugin.setGroup('own', 'all');
+  await thymer.check();
+  assert.deepEqual(ids(thymer), []);
+  await press(thymer, 'Turned off (1)');
+  assert.ok(thymer.shows().endsWith('Turned off (1) | My patterns: "touch base" | Turn on'));
+  await press(thymer, 'Turn on');
+  assert.deepEqual([ids(thymer), ownOf(thymer)[0].off], [['l1'], false]);
+  thymer.plugin.setGroup('own', 'off');
+  await thymer.check();
+  assert.deepEqual(ids(thymer), []);
+});
+
+test('an expression that hangs goes off, also after a reload, and the panel names it', async () => {
+  const items = ['(a+)+b', 'plain'].map((text, i) => ({ id: `own.0000000${i}`, text, regex: true, fix: '', message: '', language: 'any', off: false }));
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'This is a plain line.']] } }, { storage: fakeStorage([['thymer-prose:ws1:own', JSON.stringify(items)]]) });
+  await thymer.plugin.open();
+  // The first expression never ends: no message of this worker arrives after its start.
+  const { push } = thymer.workers;
+  thymer.workers.push = (worker) => {
+    thymer.workers.push = push;
+    setImmediate(() => {
+      const { onmessage } = worker;
+      worker.onmessage = ({ data }) => { if (data.running === items[0].id) { onmessage({ data }); worker.onmessage = () => {}; } };
+    });
+    return push.call(thymer.workers, worker);
+  };
+  await thymer.check();
+  assert.equal(thymer.plugin.findings.get('n1'), undefined);
+  await thymer.check(5000);
+  const NOTICE = 'Your expression "(a+)+b" took too long, so Prose turned it off. Edit it in the settings, or turn it on again.';
+  assert.deepEqual([ownOf(thymer).map((o) => o.off), ids(thymer), thymer.workers.length], [[true, false], ['l1'], 2]);
+  assert.ok(thymer.shows().startsWith(NOTICE) && thymer.shows().endsWith('Turned off (1)'), thymer.shows());
+  thymer.restart();
+  await thymer.check();
+  assert.deepEqual([ids(thymer), thymer.workers.length], [['l1'], 3]);
+  await press(thymer, 'Turned off (1)');
+  assert.ok(thymer.shows().endsWith('My patterns: "(a+)+b" | Turn on'));
+});
+
+test('a stored expression that this browser cannot read goes off, and the notice goes when the user deletes it', async () => {
+  const thymer = start(NOTE, { storage: fakeStorage([['thymer-prose:ws1:own', JSON.stringify([{ id: 'own.00000000', text: '(abc', regex: true, fix: '', message: '', language: 'any', off: false }])]]) });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.ok(thymer.shows().startsWith('Prose cannot use your pattern "(abc", so it turned it off.'), thymer.shows());
+  assert.ok(!thymer.shows().includes('These rules failed'));
+  assert.deepEqual([ownOf(thymer)[0].off, ids(thymer)], [true, ['l1']]);
+  await press(thymer, 'Settings');
+  await press(thymer, 'Delete');
+  assert.ok(!thymer.shows().includes('Prose cannot use'));
+});
+
+test('the panel says that it removed a damaged own pattern, and keeps the others', async () => {
+  const good = { id: 'own.00000000', text: 'win', regex: false, fix: '', message: '', language: 'any', off: false };
+  const thymer = start(NOTE, { storage: fakeStorage([['thymer-prose:ws1:own', JSON.stringify([good, { id: 'own.1' }])]]) });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.ok(thymer.shows().startsWith('Prose could not read all of your own patterns, so it removed the damaged ones.'));
+  assert.deepEqual([ownOf(thymer), ids(thymer)], [[good], ['l1', 'l1']]);
+});

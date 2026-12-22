@@ -24,7 +24,7 @@ const KEPT = 20;
 const DOUBLE_CLICK_MS = 500;
 const SDK_TIMEOUT_MS = 15000;
 /** What the notices call the entries of the store. */
-const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes', rules: 'the rules, groups and limits that you changed', allowed: 'the words that you allowed', dismissed: 'the findings that you ignored' };
+const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes', rules: 'the rules, groups and limits that you changed', own: 'your own patterns', allowed: 'the words that you allowed', dismissed: 'the findings that you ignored' };
 
 /** @typedef {import('./src/checker.js').Finding} Finding */
 /** A side of a word. Null: LT's code chooses it. @typedef {'above' | 'below' | null} Side */
@@ -158,6 +158,7 @@ export class Plugin extends AppPlugin {
   /** Null in a browser without `CSS.highlights`. The panel then works alone. @type {ReturnType<typeof createUnderlines> | null} */ underlines = null;
   /** The damaged entries that the store reset. @type {Set<keyof Entries>} */ reset = new Set();
   /** The entries that the browser did not save. @type {Set<keyof Entries>} */ unsaved = new Set();
+  /** Why Prose turned an own pattern off, by its ID. @type {Map<string, 'hung' | 'unreadable'>} */ stoppedOwn = new Map();
   /** When the last key was pressed, for the writer. */ lastKey = -Infinity;
   /** When each line was edited last, for the writer. @type {Map<string, number>} */ edits = new Map();
   /** The changes that revert the last actions, from the oldest to the newest. Each list belongs to one note. @type {Change[][]} */ undoLists = [];
@@ -194,6 +195,8 @@ export class Plugin extends AppPlugin {
     onTab: (tab) => { this.tab = tab; this.render(); },
     onLimit: (name, value) => this.setLimit(name, value),
     onDisallowWord: (word) => { this.save('allowed', (old) => old.filter((w) => w !== word)); this.checker?.filter(); },
+    onOwn: (own) => this.saveOwn(own),
+    onRemoveOwn: (id) => { this.save('own', (old) => old.filter((o) => o.id !== id)); this.checkNow(); },
     onShowIgnored: () => { this.save('dismissed', () => []); this.checker?.filter(); },
   };
 
@@ -202,7 +205,7 @@ export class Plugin extends AppPlugin {
   onLoad() {
     const store = this.store = createStore(localStorage, this.getWorkspaceGuid(), (name) => this.reset.add(name));
     this.workerUrl = URL.createObjectURL(new Blob([PROSE_WORKER], { type: 'text/javascript' }));
-    this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis });
+    this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis, onOff: (id, reason) => this.stopOwn(id, reason) });
     this.configure();
     if (globalThis.CSS?.highlights) this.underlines = createUnderlines(this.actions);
     this.checker = createChecker({
@@ -284,7 +287,7 @@ export class Plugin extends AppPlugin {
   /** Gives the worker its settings. This ends it, and the next request starts a new one. */
   configure() {
     const { state = {}, limits } = this.store?.get('rules') ?? {};
-    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits });
+    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits, own: this.store?.get('own') ?? [] });
     this.listed = false;
     if (this.tab === 'settings') this.askRules();
   }
@@ -330,9 +333,32 @@ export class Plugin extends AppPlugin {
     this.checker?.filter();
   }
 
+  /** Adds an own pattern, or changes the one with its ID. A new one never gets the ID of a deleted one, because the ignored findings hold it. @param {import('./src/own.js').Own} own */
+  saveOwn(own) {
+    this.stoppedOwn.delete(own.id);
+    const id = `own.${Math.random().toString(36).slice(2, 10).padEnd(8, '0')}`;
+    this.save('own', (old) => (old.some((o) => o.id === own.id) ? old.map((o) => (o.id === own.id ? own : o)) : [...old, { ...own, id }]));
+    this.checkNow();
+  }
+
+  /** @param {string} id @param {boolean} on */
+  setOwn(id, on) {
+    this.save('own', (old) => old.map((o) => (o.id === id ? { ...o, off: !on } : o)));
+  }
+
+  /** The worker client left this pattern out, so no check starts again. @param {string} id @param {'hung' | 'unreadable'} reason */
+  stopOwn(id, reason) {
+    this.stoppedOwn.set(id, reason);
+    this.setOwn(id, false);
+    this.render();
+  }
+
   /** @param {string} id @param {boolean} on */
   setRule(id, on) {
-    this.save('rules', ({ state, ...more }) => ({ ...more, state: { ...state, [id]: on } }));
+    if (id.startsWith('own.')) {
+      this.stoppedOwn.delete(id);
+      this.setOwn(id, on);
+    } else this.save('rules', ({ state, ...more }) => ({ ...more, state: { ...state, [id]: on } }));
     this.checkNow();
   }
 
@@ -358,6 +384,7 @@ export class Plugin extends AppPlugin {
         const rule = this.rules?.get(id);
         return { id, title: rule ? `${PROSE_GROUPS[rule.group]}: ${rule.title}` : id, group: false, groupOff: rule && state[rule.group] === false };
       }),
+      ...(this.store?.get('own') ?? []).filter((o) => o.off).map(({ id, text }) => ({ id, title: `${PROSE_GROUPS.own}: "${text}"`, group: false, groupOff: state.own === false })),
     ];
   }
 
@@ -620,8 +647,11 @@ export class Plugin extends AppPlugin {
   /** What happened to the settings. */
   notices() {
     return [
-      ...[...this.reset].map((name) => `Prose could not read ${SETTINGS[name]}, so it reset them.`),
+      ...[...this.reset].map((name) => `Prose could not read ${name === 'own' ? 'all of ' : ''}${SETTINGS[name]}, ${name === 'own' ? 'so it removed the damaged ones' : 'so it reset them'}.`),
       ...[...this.unsaved].map((name) => `This browser did not save ${SETTINGS[name]}. Your last change holds until the reload.`),
+      ...(this.store?.get('own') ?? []).filter((o) => o.off && this.stoppedOwn.has(o.id)).map(({ id, text }) => (this.stoppedOwn.get(id) === 'hung'
+        ? `Your expression "${text}" took too long, so Prose turned it off. Edit it in the settings, or turn it on again.`
+        : `Prose cannot use your pattern "${text}", so it turned it off. Edit it in the settings.`)),
     ];
   }
 
@@ -630,14 +660,16 @@ export class Plugin extends AppPlugin {
     const store = /** @type {NonNullable<typeof this.store>} */ (this.store);
     this.askRules();
     // The store can find a damaged entry, so it is read before the notices.
-    const [{ state, limits }, general, allowed, dismissed] = [store.get('rules'), store.get('general'), store.get('allowed'), store.get('dismissed')];
+    const [{ state, limits }, general, own, allowed, dismissed] = [store.get('rules'), store.get('general'), store.get('own'), store.get('allowed'), store.get('dismissed')];
     const values = { ...FIRST, ...limits };
     const rules = this.rules && [...this.rules.values()];
     renderSettings(root, {
       notices: this.notices(),
-      groups: rules && Object.entries(PROSE_GROUPS).map(([id, title]) => ({ id, title, state: groupState(state[id]), rules: rules.filter((r) => r.group === id) })),
+      groups: rules && Object.entries(PROSE_GROUPS).filter(([id]) => id !== 'own').map(([id, title]) => ({ id, title, state: groupState(state[id]), rules: rules.filter((r) => r.group === id) })),
       limits: Object.entries(LIMITS).map(([name, { label }]) => ({ name, label, value: values[/** @type {keyof typeof LIMITS} */ (name)] })),
       general,
+      own,
+      ownState: groupState(state.own),
       allowed,
       dismissed: dismissed.length,
     }, this.panelActions);

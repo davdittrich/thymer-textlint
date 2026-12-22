@@ -134,3 +134,33 @@ test('a value that the browser does not save holds until the reload', () => {
   assert.equal(store.set('general', (general) => general), true);
   assert.deepEqual(createStore(storage, 'ws1', never).get('general'), { ...FIRST, checking: false });
 });
+
+const OWN = { id: 'own.a1b2c3d4', text: 'touch base', regex: false, fix: 'talk', message: '', language: 'any', off: false };
+
+test('the own patterns stand in their own entry, and two tabs keep both of theirs', () => {
+  const storage = fakeStorage();
+  const [one, two] = [createStore(storage, 'ws1', never), createStore(storage, 'ws1', never)];
+  assert.deepEqual([one.get('own'), two.get('own')], [[], []]);
+  const other = { ...OWN, id: 'own.zzzzzzzz' };
+  one.set('own', (old) => [...old, OWN]);
+  two.set('own', (old) => [...old, other]);
+  assert.deepEqual([one.get('own'), [...storage.items.keys()]], [[OWN, other], ['thymer-prose:ws1:own']]);
+});
+
+test('a damaged own pattern goes alone, once and with a report', () => {
+  const second = { ...OWN, id: 'own.zzzzzzzz', regex: true, language: 'de', off: true, later: 1 };
+  const { off, ...short } = OWN;
+  for (const damage of [null, 7, 'x', [], {}, short, { ...OWN, id: 'en.very' }, { ...OWN, text: 7 }, { ...OWN, regex: 'yes' }, { ...OWN, fix: null }, { ...OWN, message: 1 }, { ...OWN, language: 'fr' }, { ...OWN, off: 'no' }, second]) {
+    // The last one has the ID of the pattern before it.
+    const resets = [];
+    const storage = fakeStorage([['thymer-prose:ws1:own', JSON.stringify([second, damage, { ...OWN, id: 'own.11111111' }])]]);
+    const store = createStore(storage, 'ws1', (name) => resets.push(name));
+    for (let i = 0; i < 2; i++) assert.deepEqual(store.get('own').map((o) => o.id), ['own.zzzzzzzz', 'own.11111111'], JSON.stringify(damage));
+    assert.deepEqual([store.get('own')[0], resets], [second, ['own']]);
+    assert.equal(createStore(storage, 'ws1', never).get('own').length, 2);
+  }
+  for (const damage of ['{', 'null', '{}', '7']) {
+    const resets = [];
+    assert.deepEqual([createStore(fakeStorage([['thymer-prose:ws1:own', damage]]), 'ws1', (name) => resets.push(name)).get('own'), resets], [[], ['own']]);
+  }
+});

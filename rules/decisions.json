@@ -8,7 +8,8 @@
     "repeat": "Repeated words",
     "pairs": "Unmatched brackets and quotes",
     "sections": "Empty sections",
-    "length": "Length and readability"
+    "length": "Length and readability",
+    "own": "My patterns"
   },
   "groupOf": {
     "write-good:weasel": "weak",

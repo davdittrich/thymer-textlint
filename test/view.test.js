@@ -5,7 +5,7 @@ import { all, fakeDocument, text } from './fakes.js';
 
 const finding = (message, more) => ({ id: message, message, matchedText: 'in fact', replacements: [], fixable: true, ...more });
 const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
-const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {}, onTab() {}, onLimit() {}, onDisallowWord() {}, onShowIgnored() {} };
+const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {}, onTab() {}, onLimit() {}, onDisallowWord() {}, onShowIgnored() {}, onOwn() {}, onRemoveOwn() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
   renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
   return root;
@@ -354,7 +354,7 @@ const RULES = [
 ];
 const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
 const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask' }, allowed: [], dismissed: 0, ...model }, actions);
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask' }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, ...model }, actions);
   return root;
 };
 const focusOf = (root) => root.getRootNode().activeElement;
@@ -417,7 +417,7 @@ test('the search finds a rule by its words, in any case and order, also in a clo
   const root = drawSettings({}, { ...none, onRule: (...args) => calls.push(args) });
   search(root, ' ORDER in ');
   assert.deepEqual(shownRules(root), ['Wordy phrases: "in order to"']);
-  assert.ok(!text(root).includes(STATES));
+  assert.ok(!text(root).includes('Wordy phrases (2)'));
   press(root, 'Turn on');
   assert.deepEqual(calls, [['en.in-order-to', true]]);
   search(root, 'section');
@@ -473,7 +473,7 @@ test('a redraw of the settings keeps the field itself, so its focus, unsaved inp
   const root = drawSettings();
   const labelsOf = () => all(root).filter((e) => e.tagName === 'LABEL');
   const before = labelsOf();
-  assert.equal(before.length, 4);
+  assert.equal(before.length, 9);
   const [query, first, second] = before.map((e) => e.children[0]);
   const moved = [];
   const { insertBefore } = root;
@@ -529,4 +529,84 @@ test('each allowed word can go, the next one gets the focus, and the ignored fin
   assert.equal(again().disabled, true);
   // A button that is off cannot keep the focus, so the last one before it gets it.
   assert.equal(focusOf(root), remove()[0]);
+});
+
+const OWN = { id: 'own.a1b2c3d4', text: 'touch base', regex: false, fix: 'talk', message: '', language: 'any', off: false };
+const HANGS = { id: 'own.zzzzzzzz', text: '(a+)+b', regex: true, fix: '', message: 'Bad.', language: 'de', off: true };
+const FORM = ['Kind of pattern', 'Phrase or expression', 'Replacement', 'Message', 'Language of the pattern'];
+const form = (root) => FORM.map((label) => field(root, label).value);
+const fill = (root, values) => values.forEach((value, i) => { field(root, FORM[i]).value = value; });
+
+test('the form adds a phrase or an expression, and is empty again', () => {
+  const calls = [];
+  const root = drawSettings({}, { ...none, onOwn: (...args) => calls.push(args) });
+  assert.deepEqual(form(root), ['phrase', '', '', '', 'any']);
+  assert.deepEqual([0, 4].map((i) => field(root, FORM[i]).children.map((o) => o.textContent)), [['Phrase', 'Regular expression'], ['All languages', 'English', 'German']]);
+  fill(root, ['phrase', 'touch base', 'talk', '', 'any']);
+  press(root, 'Add');
+  assert.deepEqual([calls.pop(), form(root)], [[{ id: '', text: 'touch base', regex: false, fix: 'talk', message: '', language: 'any', off: false }], ['phrase', '', '', '', 'any']]);
+  fill(root, ['regex', '(b)ar', '$1ee', 'No bars.', 'de']);
+  press(root, 'Add');
+  assert.deepEqual(calls.pop(), [{ id: '', text: '(b)ar', regex: true, fix: '$1ee', message: 'No bars.', language: 'de', off: false }]);
+});
+
+test('the form refuses a pattern that the engine cannot use, says why, and keeps the text', () => {
+  const calls = [];
+  const root = drawSettings({}, { ...none, onOwn: (own) => calls.push(own.text) });
+  for (const [kind, words, reason] of [['regex', '(abc', 'JavaScript cannot read this expression'], ['regex', '[^\\W]', '\\W inside brackets'], ['phrase', 'touch *', 'cannot stand alone'], ['phrase', '', 'Type a phrase']]) {
+    fill(root, [kind, words, 'x', '', 'any']);
+    const add = all(root).find((e) => e.textContent === 'Add');
+    add.focus();
+    add.click();
+    const alert = all(root).find((e) => e.role === 'alert');
+    assert.ok(alert.textContent.includes(reason), reason);
+    assert.deepEqual([form(root), focusOf(root).textContent], [[kind, words, 'x', '', 'any'], 'Add']);
+  }
+  assert.deepEqual(calls, []);
+  fill(root, ['phrase', ' ok ', '', '', 'any']);
+  press(root, 'Add');
+  assert.deepEqual(calls, ['ok']);
+  assert.ok(!all(root).some((e) => e.role === 'alert'));
+});
+
+test('each own pattern can be turned off and on, edited and deleted', () => {
+  const calls = [];
+  const actions = Object.fromEntries(['onOwn', 'onRemoveOwn', 'onRule', 'onGroup'].map((name) => [name, (...args) => calls.push([name, ...args])]));
+  const root = drawSettings({ own: [OWN, HANGS] }, { ...none, ...actions });
+  assert.ok(text(root).includes(`My patterns (2) | ${STATES} | "touch base", replaced with "talk" | Turn off | Edit | Delete | "(a+)+b" | Turn on | Edit | Delete | Add a pattern`));
+  press(root, 'Turn off');
+  press(root, 'Turn on');
+  const [, second] = all(root).filter((e) => e.textContent === 'Delete');
+  assert.equal(second.ariaLabel, 'Delete "(a+)+b"');
+  second.click();
+  assert.deepEqual(calls.splice(0), [['onRule', OWN.id, false], ['onRule', HANGS.id, true], ['onRemoveOwn', HANGS.id]]);
+  all(root).filter((e) => e.textContent === 'Edit')[1].click();
+  assert.deepEqual(form(root), ['regex', '(a+)+b', '', 'Bad.', 'de']);
+  assert.ok(text(root).includes('Change "(a+)+b"') && !text(root).includes('Add'));
+  field(root, 'Phrase or expression').value = 'a+b';
+  press(root, 'Save');
+  // An edited pattern is on again.
+  assert.deepEqual(calls.splice(0), [['onOwn', { ...HANGS, text: 'a+b', off: false }]]);
+  assert.deepEqual([form(root), text(root).includes('Add a pattern')], [['phrase', '', '', '', 'any'], true]);
+  press(root, 'Edit');
+  press(root, 'Cancel');
+  assert.deepEqual([form(root), text(root).includes('Add a pattern'), calls], [['phrase', '', '', '', 'any'], true, []]);
+});
+
+test('a pattern that is deleted while the form changes it becomes a new one', () => {
+  const calls = [];
+  const actions = { ...none, onOwn: (own) => calls.push(own.id) };
+  const root = drawSettings({ own: [OWN] }, actions);
+  press(root, 'Edit');
+  drawSettings({ own: [] }, actions, root);
+  assert.equal(field(root, 'Phrase or expression').value, 'touch base');
+  press(root, 'Add');
+  assert.deepEqual(calls, ['']);
+});
+
+test('an own pattern goes into the page as text, and is not among the rules', () => {
+  const root = drawSettings({ own: [{ ...OWN, text: '<b>x</b>' }], ownState: 'off' });
+  assert.ok(text(root).includes('"<b>x</b>", replaced with "talk" | Group is off'));
+  search(root, 'x');
+  assert.ok(text(root).includes('No rule has these words.'));
 });

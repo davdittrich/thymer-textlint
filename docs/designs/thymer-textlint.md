@@ -1125,6 +1125,8 @@ Each entry has its own storage key and one check function, which `get` and `impo
 - With `regex: true`, it is a JavaScript expression with the flags `giu` on one line. `\b` and `\w` know the letters of English and German.
 - `fix` is one text. In an expression, the text stays as the user typed it, and `$1` to `$9` insert a bracket group of the original match. An empty `fix` makes the finding advice, so an own pattern never deletes text.
 - An empty `message` gives the standard text.
+- A phrase that can never fit is refused too: one with an address, a path or a link, and one that goes over the end of a sentence.
+- `off` alone says whether a pattern is on. "Turn off this rule" sets it, and `rules.state` holds no own ID. The state "all" of the group turns on no pattern that is off, because it can be one that hung.
 - `language` is `en`, `de` or `any`. `any` also runs in an undecided note.
 
 **`src/language.js`:** `detect(texts)` returns `en`, `de` or null. The word lists and the threshold of 15% are in the prototype file [`language.mjs`](../trial/language.mjs), with 88 German and 80 English words. The implementer copies them. The function removes each `<seg/>` first. The checker applies the user's choice and the setting. `decide` in the prototype file shows the order.
@@ -1145,7 +1147,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `renderPanel` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
 | `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. `languageTool`: the setting beside this notice | 6 |
 | `renderCard` | The finding | 2 |
-| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `dismissed`: their number. `notice`: the last error text | 5a |
+| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notice`: the last error text | 5a |
 
 | Action | Called from | Stage |
 | --- | --- | --- |
@@ -1156,7 +1158,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `onRevert()` | Panel | 3 |
 | `onFixAll(picks)`: all findings of the group or rule, with `replacement: null` where there is not exactly one | Panel | 4 |
 | `onTab("findings" or "settings")` | Panel and settings | 5a |
-| `onLimit(name, number or list)`, `onOwn(list)`, `onGeneral(change)` for the other settings | Settings, and the panel for `languageTool` | 5a, and `languageTool` in 6 |
+| `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings, and the panel for `languageTool` | 5a, and `languageTool` in 6 |
 | `onAllowed(list)`, `onShowIgnored()` | Settings | 5a |
 | `onExport()`, `onImport(text)` | Settings | 5a |
 
@@ -1165,7 +1167,7 @@ What an action calls after it saved its setting:
 | Action | Calls |
 | --- | --- |
 | `onIgnore`, `onAllowWord`, `onAllowed`, `onShowIgnored` | `checker.filter` |
-| `onRule`, `onGroup`, `onLimit`, `onOwn`, `onImport`, `onCheckNow`, and `onGeneral` for checking or the rules that LanguageTool also reports | `client.configure`, then `checker.refresh` |
+| `onRule`, `onGroup`, `onLimit`, `onOwn`, `onRemoveOwn`, `onImport`, `onCheckNow`, and `onGeneral` for checking or the rules that LanguageTool also reports | `client.configure`, then `checker.refresh` |
 | `onLanguage`, and `onGeneral` for undecided notes | `checker.refresh` |
 | `onFix`, `onFixAll` | `checker.plan`, then `writer.apply`, then `checker.touch` with `now` |
 | `onRevert` | `writer.apply`, then `checker.touch` with `now` |
@@ -1232,6 +1234,7 @@ All files are new, except `docs/probe-results.md`. `docs/trial/` stays as a reco
 | `rules/compile.js` | 1, 5, 6 | The name of the last included source, and the rule fields of the current stage. Reads, merges, compares coverage, runs examples and the stress test, writes `rules/built/` and `NOTICE.md` |
 | `src/words.js`, `src/language.js`, `src/limits.js` | 1 | As above. The compiler uses `words.js` too |
 | `src/engine.js` | 1, 5, 6 | As above. The compiler uses it too |
+| `src/own.js` | 5a | Turns an own phrase into a word pattern and an own expression into a regular expression, and says why the engine cannot use one. The engine and the settings tab use it, and later the import |
 | `src/worker.js`, `src/worker-client.js` | 1, 3, 5, 6 | As above. `worker.js` holds the switches. The list of rules in stage 3, user expressions in stage 5a, `ltOff` in stage 6 |
 | `src/checker.js` | 1, 3, 4 | As above. Dismissals and `plan` in stage 3, overlapping fixes in stage 4 |
 | `src/store.js` | 1, 3, 5a | As above. `allowed` and `dismissed` in stage 3, `own`, export and import in stage 5a |

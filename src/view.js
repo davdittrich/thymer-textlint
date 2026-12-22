@@ -3,10 +3,15 @@
 import { TITLE } from 'thymer-languagetool/src/text.js';
 import { hasFix } from './checker.js';
 import { isLimit } from './limits.js';
+import { refusal } from './own.js';
 
 const LANGUAGES = { en: 'English', de: 'German' };
 /** A list shows so many findings or rules, and so many more after each click. A long list blocks the page. */
 const STEP = 100;
+/** The labels of the form for an own pattern, in the order of `ownForm`. */
+const OWN_FIELDS = ['Kind of pattern', 'Phrase or expression', 'Replacement', 'Message', 'Language of the pattern'];
+/** What the form shows for a pattern, or for a new one. @param {import('./own.js').Own} [own] */
+const ownForm = (own) => [own?.regex ? 'regex' : 'phrase', own?.text ?? '', own?.fix ?? '', own?.message ?? '', own?.language ?? 'any'];
 
 /** @typedef {'auto' | 'en' | 'de'} Choice */
 /** all: each rule of the group. recommended: each one as delivered. @typedef {'off' | 'recommended' | 'all'} GroupState */
@@ -15,13 +20,14 @@ const STEP = 100;
 /** @typedef {{ id: string, title: string, state: GroupState, rules: Rule[] }} RuleGroup */
 /** An entry of the list "Turned off". group: it is a group. groupOff: the group of the rule is off too. @typedef {{ id: string, title: string, group: boolean, groupOff?: boolean }} Off */
 /**
- * onJump: `lineId` null means the title.
+ * onJump: `lineId` null means the title. onOwn: adds the pattern, or changes the one with its ID.
  * @typedef {{ onJump(place: { lineId: string | null }): void, onCheckNow(): void, onGeneral(change: Partial<import('./store.js').Entries['general']>): void,
  *   onLanguage(choice: Choice): void, onFix(finding: import('./checker.js').Finding, replacement: string): void,
  *   onFixAll(picks: import('./checker.js').BulkPick[]): void, onRevert(): void,
  *   onIgnore(finding: import('./checker.js').Finding): void, onAllowWord(finding: import('./checker.js').Finding): void,
  *   onRule(id: string, on: boolean): void, onGroup(id: string, state: GroupState): void,
- *   onTab(tab: Tab): void, onLimit(name: string, value: number): void, onDisallowWord(word: string): void, onShowIgnored(): void }} Actions
+ *   onTab(tab: Tab): void, onLimit(name: string, value: number): void, onDisallowWord(word: string): void, onShowIgnored(): void,
+ *   onOwn(own: import('./own.js').Own): void, onRemoveOwn(id: string): void }} Actions
  */
 /** @typedef {'findings' | 'settings'} Tab */
 /** @typedef {Pick<Actions, 'onFix' | 'onIgnore' | 'onAllowWord' | 'onRule'>} CardActions */
@@ -38,8 +44,9 @@ const drawn = new WeakMap();
 /**
  * What the settings of each panel keep between two calls. fields: each input with its label and its last value from the store. drawn: the parts of the last call,
  * with the data that they show. open: the groups whose rules show. sizes: how many rules a list shows, if the user asked for more.
+ * editing: the ID of the own pattern in the form, or '' for a new one. refused: why the form did not save it, or ''.
  * @type {WeakMap<HTMLElement, { fields: Map<string, { label: HTMLElement, input: HTMLInputElement | HTMLSelectElement, saved: string }>,
- *   drawn: Map<string, { data: string, nodes: HTMLElement[] }>, open: Set<string>, sizes: Map<string, number>, model: SettingsModel }>}
+ *   drawn: Map<string, { data: string, nodes: HTMLElement[] }>, open: Set<string>, sizes: Map<string, number>, editing: string, refused: string, model: SettingsModel }>}
  */
 const tabs = new WeakMap();
 
@@ -310,9 +317,9 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 }
 
 /**
- * groups: with their rules, or null while the worker did not send them. limits: with their present values. dismissed: the number of ignored findings.
+ * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings.
  * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number }[],
- *   general: Pick<import('./store.js').Entries['general'], 'undecided'>, allowed: string[], dismissed: number }} SettingsModel
+ *   general: Pick<import('./store.js').Entries['general'], 'undecided'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number }} SettingsModel
  */
 
 /**
@@ -322,7 +329,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
  */
 export function renderSettings(root, model, actions) {
   const doc = root.ownerDocument;
-  const known = tabs.get(root) ?? { fields: new Map(), drawn: new Map(), open: new Set(), sizes: new Map(), model };
+  const known = tabs.get(root) ?? { fields: new Map(), drawn: new Map(), open: new Set(), sizes: new Map(), editing: '', refused: '', model };
   tabs.set(root, known);
   known.model = model;
   const { fields, drawn: parts, open, sizes } = known;
@@ -358,8 +365,9 @@ export function renderSettings(root, model, actions) {
     ]);
   };
 
-  // The store does not hold these words, so the field gives its own.
-  const search = field('Search the rules', fields.get('Search the rules')?.input.value ?? '', () => {
+  /** A field whose value the store does not hold, so it gives its own. @param {string} label @param {string} first @param {() => HTMLInputElement | HTMLSelectElement} make */
+  const free = (label, first, make) => field(label, fields.get(label)?.input.value ?? first, make);
+  const search = free('Search the rules', '', () => {
     const input = /** @type {HTMLInputElement} */ (el(doc, 'input'));
     input.type = 'search';
     input.addEventListener('input', () => { sizes.delete('search'); redraw(); });
@@ -405,7 +413,32 @@ export function renderSettings(root, model, actions) {
     input.addEventListener('change', () => actions.onGeneral({ undecided: /** @type {'ask' | 'en' | 'de'} */ (input.value) }));
     return input;
   });
-  const { groups, notices, allowed, dismissed } = model;
+  const { groups, notices, own, ownState, allowed, dismissed } = model;
+  /** Empties the form, or fills it with a pattern to change. @param {import('./own.js').Own} [pattern] */
+  const fill = (pattern) => {
+    known.editing = pattern?.id ?? '';
+    known.refused = '';
+    ownForm(pattern).forEach((value, i) => { /** @type {{ input: HTMLInputElement | HTMLSelectElement }} */ (fields.get(OWN_FIELDS[i])).input.value = value; });
+  };
+  /** The pattern in the form, unless somebody deleted it meanwhile. */
+  const edited = () => known.model.own.find((o) => o.id === known.editing);
+  const saveOwn = () => {
+    const [kind, typed, fix, message, language] = OWN_FIELDS.map((label) => /** @type {{ input: HTMLInputElement | HTMLSelectElement }} */ (fields.get(label)).input.value);
+    const regex = kind === 'regex';
+    const pattern = { id: edited()?.id ?? '', text: regex ? typed : typed.trim(), regex, fix, message, language: /** @type {import('./own.js').Own['language']} */ (language), off: false };
+    known.refused = refusal(pattern);
+    if (!known.refused) {
+      fill();
+      actions.onOwn(pattern);
+    }
+    redraw();
+  };
+  const ownInputs = ownForm().map((first, i) => free(OWN_FIELDS[i], first, () => {
+    if (i === 0) return select(doc, { phrase: 'Phrase', regex: 'Regular expression' });
+    if (i === 4) return select(doc, { any: 'All languages', ...LANGUAGES });
+    return /** @type {HTMLInputElement} */ (el(doc, 'input'));
+  }).label);
+  const change = edited();
   replace(root, [
     ...part('top', '', () => [toTab(doc, 'findings', actions)]),
     ...part('notices', notices, () => notices.map((text) => el(doc, 'p', text))),
@@ -415,6 +448,28 @@ export function renderSettings(root, model, actions) {
     ...limits,
     ...part('language', '', () => [el(doc, 'h3', 'Language')]),
     undecided.label,
+    ...part('own', [own, ownState], () => [
+      el(doc, 'h3', `My patterns (${own.length})`),
+      states(doc, { id: 'own', title: 'My patterns', state: ownState }, actions),
+      el(doc, 'ul', '', own.map((o) => {
+        const { id, text, fix, off } = o;
+        const item = ruleItem(doc, { id, title: `"${text}"${fix.trim() && `, replaced with "${fix}"`}`, on: !off }, ownState === 'off', actions);
+        const [edit, remove] = [button(doc, 'Edit', `edit ${id}`, () => { fill(o); redraw(); }), button(doc, 'Delete', `delete ${id}`, () => actions.onRemoveOwn(id))];
+        edit.ariaLabel = `Edit "${text}"`;
+        remove.ariaLabel = `Delete "${text}"`;
+        item.append(edit, remove);
+        return item;
+      })),
+    ]),
+    ...part('own form', change?.text ?? null, () => [el(doc, 'p', change ? `Change "${change.text}"` : 'Add a pattern')]),
+    ...ownInputs,
+    ...part('own refused', known.refused, () => {
+      if (!known.refused) return [];
+      const reason = el(doc, 'p', known.refused);
+      reason.role = 'alert';
+      return [reason];
+    }),
+    ...part('own save', Boolean(change), () => (change ? [button(doc, 'Save', 'save own', saveOwn), button(doc, 'Cancel', 'cancel own', () => { fill(); redraw(); })] : [button(doc, 'Add', 'save own', saveOwn)])),
     ...part('allowed', allowed, () => [
       el(doc, 'h3', `Allowed words (${allowed.length})`),
       el(doc, 'ul', '', allowed.map((word) => {

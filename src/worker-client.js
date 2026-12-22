@@ -7,17 +7,21 @@ const LIMIT_MS = 5000;
 /** @typedef {{ language: import('./words.js').Language } & ({ lines: { id: string, text: string }[] } | { note: import('./coderules/any.js').NoteLine[] })} Request some lines, or the whole note */
 /** @typedef {{ n: number, rules: { id: string, group: string, title: string, message?: string, on: boolean }[] }} List each rule. title: the words of its pattern in quotation marks, or its message */
 /** @typedef {{ n: number, matches: Record<string, import('./engine.js').Match[]>, failed: string[] }} Answer failed: the rules that threw an error */
-/** state: what the user turned on or off, by the ID of a rule or a group. limits: what the user changed. @typedef {{ rules: Record<string, string>, groups: Record<string, string>, state: Record<string, boolean>, limits?: Partial<import('./limits.js').Limits> }} Config */
+/** state: what the user turned on or off, by the ID of a rule or a group. limits: what the user changed. own: the patterns of the user, also those that are off. @typedef {{ rules: Record<string, string>, groups: Record<string, string>, state: Record<string, boolean>, own: import('./own.js').Own[], limits?: Partial<import('./limits.js').Limits> }} Config */
 /** @typedef {{ setTimeout(fn: () => void, ms: number): any, clearTimeout(id: any): void }} Clock */
 
-/** @param {{ start: () => Worker, clock: Clock }} options */
-export function createWorkerClient({ start, clock }) {
+/** onOff: this pattern of the user hung, or the engine cannot use it. The client reports each one once until `configure`. @param {{ start: () => Worker, clock: Clock, onOff: (id: string, reason: 'hung' | 'unreadable') => void }} options */
+export function createWorkerClient({ start, clock, onOff }) {
   /** @type {Config} */
   let config;
   /** @type {Worker | null} */
   let worker = null;
-  /** @type {{ n: number, timer: any, resolve: (answer: any) => void } | null} */
+  /** @type {{ n: number, timer: any, request: object, resolve: (answer: any) => void } | null} */
   let job = null;
+  /** The expression of the user that the worker runs now. @type {string | null} */
+  let running = null;
+  /** The reported patterns. @type {Set<string>} */
+  const told = new Set();
   let count = 0;
   let stopped = false;
   /** @type {Promise<unknown>} */
@@ -29,33 +33,70 @@ export function createWorkerClient({ start, clock }) {
     job?.resolve(answer);
     job = null;
   };
-  const end = () => {
+  const terminate = () => {
     worker?.terminate();
     worker = null;
+    running = null;
+  };
+  const end = () => {
+    terminate();
     settle(null);
+  };
+  /** @param {string} id @param {'hung' | 'unreadable'} reason */
+  const report = (id, reason) => {
+    if (told.has(id)) return;
+    told.add(id);
+    onOff(id, reason);
+  };
+  /** No answer came. If an expression of the user ran, it is the cause: the same request starts again without it. */
+  const fail = () => {
+    const id = running;
+    if (!id || !job) return end();
+    terminate();
+    clock.clearTimeout(job.timer);
+    config = { ...config, own: config.own.filter((o) => o.id !== id) };
+    post(job);
+    report(id, 'hung');
+  };
+  /** @param {any} data */
+  const receive = (data) => {
+    if ('running' in data) running = data.running;
+    if (data.n !== job?.n) return;
+    /** @type {string[]} */
+    const failed = data.failed ?? [];
+    const own = failed.filter((id) => config.own.some((o) => o.id === id));
+    settle(data.failed ? { ...data, failed: failed.filter((id) => !own.includes(id)) } : data);
+    for (const id of own) report(id, 'unreadable');
+  };
+  /** Sends the open request, to a new worker if none runs. @param {NonNullable<typeof job>} open */
+  const post = (open) => {
+    open.n = ++count;
+    open.timer = clock.setTimeout(fail, LIMIT_MS);
+    try {
+      if (!worker) {
+        const mine = worker = start();
+        // A message or an error of an ended worker can still arrive. It must not count for the next one.
+        worker.onmessage = ({ data }) => { if (worker === mine) receive(data); };
+        worker.onerror = () => { if (worker === mine) fail(); };
+        worker.postMessage(config);
+      }
+      worker.postMessage({ ...open.request, n: open.n });
+    } catch {
+      end();
+    }
   };
   /** @param {Request | { list: true }} request @returns {Promise<any>} */
   const send = (request) => new Promise((resolve) => {
     if (stopped) return resolve(null);
-    job = { n: ++count, timer: clock.setTimeout(end, LIMIT_MS), resolve };
-    try {
-      if (!worker) {
-        const own = worker = start();
-        worker.onmessage = ({ data }) => { if (data.n === job?.n) settle(data); };
-        // An error of an ended worker can still arrive. It must not end the next one.
-        worker.onerror = () => { if (worker === own) end(); };
-        worker.postMessage(config);
-      }
-      worker.postMessage({ ...request, n: count });
-    } catch {
-      end();
-    }
+    job = { n: 0, timer: null, request, resolve };
+    post(job);
   });
 
   return {
     /** Ends the worker, and the open request gets null. The next request starts a worker with `next`. @param {Config} next */
     configure(next) {
       config = next;
+      told.clear();
       end();
     },
     /** Starts a worker if none runs. One request runs at a time. Gives an Answer, or a List for `list`, or null. @param {Request | { list: true }} request @returns {Promise<any>} */

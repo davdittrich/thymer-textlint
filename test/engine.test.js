@@ -259,3 +259,112 @@ test('a limit of the user replaces the first value, and the other limits keep th
   const count = (limits, language) => createEngine({ rules: [CODE[1]], groups: { length: 'Length' }, language, limits }).lines(['a, b, c, d'])[0].length;
   assert.deepEqual([count(undefined, 'en'), count({ commasEn: 2 }, 'en'), count({ commasEn: 3 }, 'en'), count({ commasEn: 2 }, 'de'), count({ commasEn: 2 }, null)], [0, 1, 0, 0, 0]);
 });
+
+/** The findings of own patterns in one line: the marked text and the replacements of each. */
+const own = (patterns, text, language = 'en', more = {}) => createEngine({
+  rules: [], groups: { ...groups, own: 'My patterns' }, language, ...more,
+  own: [].concat(patterns).map((o, i) => ({ id: `own.${i}`, regex: false, fix: '', message: '', language: 'any', off: false, ...o })),
+}).lines([text])[0].map((m) => [text.slice(m.offset, m.offset + m.length), m.replacements.map((r) => r.value)]);
+
+test('an own phrase fits in any case, and its replacement copies the letters of the match', () => {
+  assert.deepEqual(own({ text: 'Touch base', fix: ' talk ' }, 'Touch base soon, and touch  base later.'), [['Touch base', ['Talk']], ['touch  base', ['talk']]]);
+  assert.deepEqual(own({ text: "don't", fix: 'do not' }, 'We don’t go.'), [['don’t', ['do not']]]);
+  // Outside English, a contraction is three words.
+  assert.deepEqual(own({ text: "geht's" }, "Wie geht's?", 'de'), [["geht's", []]]);
+});
+
+test('* in an own phrase stands for letters and digits inside a word, also umlauts', () => {
+  assert.deepEqual(own({ text: 'grün*' }, 'die grünsten Bäume, grün, begrünt, grün-weiß', 'de').map(([t]) => t), ['grünsten', 'grün']);
+  assert.deepEqual(own({ text: '*bar*keit', fix: 'x' }, 'die Dankbarkeit', 'de'), [['Dankbarkeit', ['x']]]);
+  assert.deepEqual(own({ text: '*schön* tag*' }, 'Die WUNDERSCHÖNEN Tage sind da.', 'de'), [['WUNDERSCHÖNEN Tage', []]]);
+  assert.deepEqual(own({ text: 'a*b**c' }, 'abc aXbYc axc ab-c').map(([t]) => t), ['abc', 'aXbYc']);
+  // It fits no link and no address.
+  assert.deepEqual(own({ text: 'interface*' }, 'See src/interface.js, interface.js and interfaces.'), [['interfaces', []]]);
+});
+
+test('an own phrase with many * does not hang', () => {
+  const start = performance.now();
+  own({ text: `${'a*'.repeat(30)}b` }, 'a'.repeat(5000));
+  assert.ok(performance.now() - start < 500);
+});
+
+test('an own expression runs over the line, in any case, and knows umlauts', () => {
+  const find = (text, line, language) => own({ regex: true, text }, line, language).map(([t]) => t);
+  assert.deepEqual(find('\\büber\\b', 'Über die Brücke, darüber', 'de'), ['Über']);
+  assert.deepEqual(find('a b', 'a  b a b'), ['a b']);
+  assert.deepEqual(find('x*', 'no match'), []);
+});
+
+test('the replacement of an own expression stays as typed, with the bracket groups of the match', () => {
+  const fix = (text, value, line) => own({ regex: true, text, fix: value }, line).map(([, values]) => values);
+  assert.deepEqual(fix('touch base', 'talk', 'Touch base soon'), [['talk']]);
+  assert.deepEqual(fix('(?<=foo )(b)ar', '$1ee', 'foo bar'), [['bee']]);
+  assert.deepEqual(fix('(x)?bar', '$1car', 'bar'), [['car']]);
+  assert.deepEqual(fix('(b)ar', '$1$2$$', 'bar'), [['b$2$$']]);
+  assert.deepEqual(fix(' {2,}', ' ', 'an  apple'), [[' ']]);
+});
+
+test('an own pattern without a replacement, or with one that changes or leaves nothing, gives advice', () => {
+  for (const o of [{ text: 'bar', fix: '' }, { text: 'bar', fix: ' ' }, { text: 'bar', fix: 'bar' }, { regex: true, text: '(x)?bar', fix: '$1' }, { regex: true, text: 'bar', fix: ' ' }, { regex: true, text: 'bar', fix: 'bar' }]) {
+    assert.deepEqual(own(o, 'a bar here'), [['bar', []]], JSON.stringify(o));
+  }
+});
+
+test('an own expression finds nothing in an address, a path or a link, also not a part of one', () => {
+  const find = (text, line) => own({ regex: true, text, fix: 'x' }, line);
+  assert.deepEqual(find('interface', 'See src/interface.js, interface.js, <seg/> and a new interface.'), [['interface', ['x']]]);
+  assert.deepEqual(find('seg', 'see <seg/> and seg'), [['seg', ['x']]]);
+  assert.deepEqual(find('see.*now', 'see a.js now'), []);
+  assert.deepEqual(find('example', "example.com's example"), [['example', ['x']]]);
+});
+
+test('an own pattern offers no replacement that would damage the text', () => {
+  for (const regex of [false, true]) {
+    assert.deepEqual(own({ regex, text: 'idea', fix: 'plan' }, 'an idea, the idea'), [['idea', []], ['idea', ['plan']]]);
+    // It can be a path.
+    assert.deepEqual(own({ regex, text: 'interface', fix: 'x' }, 'src/interface'), [['interface', []]]);
+    assert.deepEqual(own({ regex, text: 'there is', fix: 'we have' }, "there isn't"), [['there is', []]]);
+  }
+  // A part of a word is judged with its whole word.
+  assert.deepEqual(own({ regex: true, text: 'ize', fix: 'ise' }, 'an organize'), [['ize', ['ise']]]);
+  assert.deepEqual(own({ regex: true, text: 'terface', fix: 'x' }, 'src/interface'), [['terface', []]]);
+});
+
+test('an own pattern runs in its language, and "any" also in a note without one', () => {
+  const patterns = ['any', 'en', 'de'].map((language) => ({ text: language, language }));
+  for (const [language, expected] of [['en', ['any', 'en']], ['de', ['any', 'de']], [null, ['any']]]) assert.deepEqual(own(patterns, 'any en de', language).map(([t]) => t), expected);
+  assert.deepEqual(own([{ text: 'any', off: true }, { text: 'any', regex: true, off: true }], 'any'), []);
+});
+
+test('an own pattern wins over each word pattern on the same words, and removes no finding of a code rule', () => {
+  const rules = [{ id: 'en.long', group: 'wordy', pattern: ['in', 'order', 'to'], fix: ['to'] }];
+  assert.deepEqual(own({ text: 'order' }, 'in order to', 'en', { rules }), [['order', []]]);
+  assert.deepEqual(own({ regex: true, text: 'rde' }, 'in order to', 'en', { rules }), [['rde', []]]);
+  assert.deepEqual(own([{ text: 'order' }, { regex: true, text: 'order to' }], 'in order to', 'en', { rules }), [['order to', []]]);
+  assert.equal(own({ text: 'now' }, '(now', 'en', { rules: [CODE[0]] }).length, 2);
+});
+
+test('an own pattern has its own message, or the standard one, and the group "My patterns"', () => {
+  const lines = (o) => createEngine({ rules: [], groups: { own: 'My patterns' }, language: 'en', own: [{ id: 'own.1', text: 'bar', fix: 'car', message: '', language: 'any', off: false, ...o }] }).lines(['a bar'])[0];
+  for (const regex of [false, true]) {
+    assert.deepEqual(lines({ regex }), [{ offset: 2, length: 3, message: 'Use "car" instead of "bar".', replacements: [{ value: 'car' }], rule: { id: 'own.1', category: { id: 'own', name: 'My patterns' } } }]);
+    assert.equal(lines({ regex, fix: '' })[0].message, 'My patterns: consider another word for "bar".');
+    assert.equal(lines({ regex, message: 'No bars.' })[0].message, 'No bars.');
+  }
+});
+
+test('the engine names each own expression before and after its run over a batch, but no phrase', () => {
+  const calls = [];
+  const item = (id, regex, text) => ({ id, regex, text, fix: '', message: '', language: 'any', off: false });
+  const engine = createEngine({ rules: [], groups: {}, language: 'en', onRun: (id) => calls.push(id), own: [item('own.1', true, 'a'), item('own.2', false, 'a'), item('own.3', true, 'b')] });
+  assert.equal(engine.lines(['a b', 'a']).flat().length, 3);
+  assert.deepEqual(calls.splice(0), ['own.1', null, 'own.3', null]);
+  engine.lines([]);
+  assert.deepEqual(calls, []);
+});
+
+test('an own pattern that cannot be used is reported once, and the others work', () => {
+  const failed = [];
+  assert.deepEqual(own([{ regex: true, text: '(abc' }, { text: '*' }, { regex: true, text: 'abc' }], 'abc', 'en', { onFail: (id) => failed.push(id) }), [['abc', []]]);
+  assert.deepEqual(failed, ['own.0', 'own.1']);
+});

@@ -74,6 +74,28 @@ export function sentences(text, language) {
   });
 }
 
+/** Whether a word is a link, an address or a path. No rule reports a part of it. @param {Word} w */
+export const isLink = (w) => Boolean(w.address || w.text === SEGMENT_MARK);
+
+/** The letters, digits and "_" of English and German. A range, because `\p{L}` made an expression 10 times slower. */
+const LATIN = 'A-Za-z0-9_\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F';
+const SHORT = { '\\b': `(?:(?<=[${LATIN}])(?![${LATIN}])|(?<![${LATIN}])(?=[${LATIN}]))`, '\\w': `[${LATIN}]`, '\\W': `[^${LATIN}]` };
+/**
+ * The source of a regular expression in which \b, \w and \W know the letters of both languages. JavaScript knows only a to z there.
+ * Throws for \W inside brackets, because no range can stand for it.
+ * @param {string} source
+ */
+export function latin(source) {
+  let inside = false;
+  return source.replace(/\\?./gsu, (sign) => {
+    if (sign === '[') inside = true;
+    if (sign === ']') inside = false;
+    if (inside && sign === '\\W') throw new SyntaxError('\\W inside brackets is not possible here.');
+    if (inside && sign === '\\b') return sign;
+    return inside && sign === '\\w' ? LATIN : SHORT[/** @type {keyof typeof SHORT} */ (sign)] ?? sign;
+  });
+}
+
 /** The parts of a text between its links, addresses and paths. @param {string} text */
 export const prose = (text) => text.split(LINK);
 

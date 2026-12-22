@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { createWorkerClient } from '../src/worker-client.js';
 import { fakeClock, fakeWorker, settle } from './fakes.js';
 
-function setup({ start } = {}) {
+function setup({ start, onOff = () => assert.fail('no expression') } = {}) {
   const workers = [];
   const clock = fakeClock();
-  const client = createWorkerClient({ start: start ?? (() => { workers.push(fakeWorker()); return workers.at(-1); }), clock });
-  client.configure({ rules: 'r' });
+  const client = createWorkerClient({ start: start ?? (() => { workers.push(fakeWorker()); return workers.at(-1); }), clock, onOff });
+  client.configure({ rules: 'r', own: [] });
   return { client, clock, workers };
 }
 const REQUEST = { language: 'en', lines: [{ id: 'l1', text: 'a' }] };
@@ -17,9 +17,9 @@ test('starts one worker with the first request, and gives it the configuration o
   assert.equal(workers.length, 0);
   const first = client.check(REQUEST);
   await settle();
-  assert.deepEqual(workers[0].sent, [{ rules: 'r' }, { ...REQUEST, n: 1 }]);
-  workers[0].onmessage({ data: { n: 1, matches: { l1: [] } } });
-  assert.deepEqual(await first, { n: 1, matches: { l1: [] } });
+  assert.deepEqual(workers[0].sent, [{ rules: 'r', own: [] }, { ...REQUEST, n: 1 }]);
+  workers[0].onmessage({ data: { n: 1, matches: { l1: [] }, failed: [] } });
+  assert.deepEqual(await first, { n: 1, matches: { l1: [] }, failed: [] });
   client.check(REQUEST);
   await settle();
   assert.equal(workers.length, 1);
@@ -32,7 +32,7 @@ test('sends one request at a time', async () => {
   client.check(REQUEST);
   await settle();
   assert.equal(workers[0].sent.length, 2);
-  workers[0].onmessage({ data: { n: 1, matches: {} } });
+  workers[0].onmessage({ data: { n: 1, matches: {}, failed: [] } });
   await settle();
   assert.equal(workers[0].sent.length, 3);
 });
@@ -81,16 +81,16 @@ test('configure() ends the worker and the open request, and the next request sta
   const { client, workers } = setup();
   const open = client.check(REQUEST);
   await settle();
-  client.configure({ rules: 's' });
+  client.configure({ rules: 's', own: [] });
   assert.equal(await open, null);
   assert.deepEqual([workers.length, workers[0].ended], [1, true]);
   const next = client.check(REQUEST);
   await settle();
-  assert.deepEqual(workers[1].sent, [{ rules: 's' }, { ...REQUEST, n: 2 }]);
+  assert.deepEqual(workers[1].sent, [{ rules: 's', own: [] }, { ...REQUEST, n: 2 }]);
   // An error that the ended worker still had in its queue is no answer of the new one.
   workers[0].onerror();
-  workers[1].onmessage({ data: { n: 2, matches: {} } });
-  assert.deepEqual(await next, { n: 2, matches: {} });
+  workers[1].onmessage({ data: { n: 2, matches: {}, failed: [] } });
+  assert.deepEqual(await next, { n: 2, matches: {}, failed: [] });
 });
 
 test('stop() ends the worker and each request, and starts no new worker', async () => {
@@ -103,4 +103,76 @@ test('stop() ends the worker and each request, and starts no new worker', async 
   assert.equal(workers.length, 1);
   assert.equal(workers[0].ended, true);
   assert.equal(clock.timers.size, 0);
+});
+
+/** A client whose configuration has these expressions of the user. `offs` collects the reports. */
+function withOwn(...ids) {
+  const offs = [];
+  const { client, ...more } = setup({ onOff: (...args) => offs.push(args) });
+  client.configure({ rules: 'r', own: ids.map((id) => ({ id })) });
+  return { client, offs, ...more };
+}
+const names = (worker) => worker.sent[0].own.map((o) => o.id);
+
+test('an expression that hangs is left out and reported, and the same request goes to a new worker', async () => {
+  const { client, workers, clock, offs } = withOwn('own.1', 'own.2', 'own.3');
+  const answer = client.check(REQUEST);
+  await settle();
+  // Two expressions hang in one request. Each one costs a time limit.
+  for (const [i, id] of [[0, 'own.1'], [1, 'own.3']]) {
+    workers[i].onmessage({ data: { running: id } });
+    clock.tick(4999);
+    assert.equal(workers.length, i + 1);
+    clock.tick(1);
+    assert.deepEqual([workers[i].ended, offs.at(-1)], [true, [id, 'hung']]);
+  }
+  assert.deepEqual([workers.length, names(workers[1]), names(workers[2])], [3, ['own.2', 'own.3'], ['own.2']]);
+  assert.deepEqual(workers[2].sent[1], { ...REQUEST, n: 3 });
+  workers[2].onmessage({ data: { n: 3, matches: { l1: [] }, failed: [] } });
+  assert.deepEqual([await answer, offs.length, clock.timers.size], [{ n: 3, matches: { l1: [] }, failed: [] }, 2, 0]);
+});
+
+test('a worker that crashes during an expression goes on without it', async () => {
+  const { client, workers, offs } = withOwn('own.1');
+  client.check(REQUEST);
+  await settle();
+  workers[0].onmessage({ data: { running: 'own.1' } });
+  workers[0].onerror();
+  assert.deepEqual([offs, workers.length, names(workers[1])], [[['own.1', 'hung']], 2, []]);
+});
+
+test('no expression is blamed after its end, or after a new configuration', async () => {
+  const { client, workers, clock, offs } = withOwn('own.1');
+  const answer = client.check(REQUEST);
+  await settle();
+  workers[0].onmessage({ data: { running: 'own.1' } });
+  workers[0].onmessage({ data: { running: null } });
+  clock.tick(5000);
+  assert.equal(await answer, null);
+
+  const open = client.check(REQUEST);
+  await settle();
+  workers[1].onmessage({ data: { running: 'own.1' } });
+  client.configure({ rules: 'r', own: [{ id: 'own.1' }] });
+  assert.equal(await open, null);
+  const next = client.check(REQUEST);
+  await settle();
+  // A message of the ended worker is too late.
+  workers[1].onmessage({ data: { running: 'own.1' } });
+  clock.tick(5000);
+  assert.deepEqual([await next, offs, workers.length], [null, [], 3]);
+});
+
+test('an expression that the engine cannot use is reported once until the next configuration, and is no failed rule', async () => {
+  const { client, workers, offs } = withOwn('own.1');
+  const ask = async (worker) => {
+    const answer = client.check(REQUEST);
+    await settle();
+    worker().onmessage({ data: { n: worker().sent.at(-1).n, matches: {}, failed: ['en.x', 'own.1'] } });
+    return (await answer).failed;
+  };
+  assert.deepEqual([await ask(() => workers[0]), await ask(() => workers[0]), offs], [['en.x'], ['en.x'], [['own.1', 'unreadable']]]);
+  client.configure({ rules: 'r', own: [{ id: 'own.1' }] });
+  await ask(() => workers[1]);
+  assert.equal(offs.length, 2);
 });

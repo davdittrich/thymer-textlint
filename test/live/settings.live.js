@@ -8,17 +8,8 @@ import { middle } from './two-plugins.live.js';
 
 const LIMIT = 'Commas in an English sentence';
 
-export default async function (session) {
-  await findRecord(session);
-  const stored = await settings(session);
-  const note = await session.createNote();
-  await addLines(session, note, [['We saw a cat, a dog and a bird, and it clearly works.']]);
-  const lines = () => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments.map((s) => s.text).join('')), note);
-  const found = () => session.evaluate((id) => [window.proseTest.states.get(id)?.kind, ...(window.proseTest.findings.get(id) ?? []).map((f) => f.ruleId).sort()], note);
-  const finds = async (...rules) => {
-    await until(async () => JSON.stringify(await found()) === JSON.stringify(['done', ...rules]), `the findings are: ${rules.join(', ') || '(none)'}`);
-    console.log(`  findings: ${rules.join(', ') || '(none)'}`);
-  };
+/** The panel with the keyboard alone. `enter` opens the settings. */
+export function keyboard(session) {
   /** What has the focus in the panel: the text of a button, or the label of a field with its text and the caret. */
   const focused = () => session.evaluate(() => {
     const e = document.activeElement?.className === 'prose-host' && document.activeElement.shadowRoot.activeElement;
@@ -41,6 +32,21 @@ export default async function (session) {
     await until(async () => (await focused()).name === 'Findings', 'the settings open, and the focus is on "Findings"');
     await until(() => session.evaluate(() => window.proseTest.listed && Boolean(window.proseTest.rules)), 'the worker gives the rules');
   };
+  return { focused, go, type, enter };
+}
+
+export default async function (session) {
+  await findRecord(session);
+  const stored = await settings(session);
+  const note = await session.createNote();
+  await addLines(session, note, [['We saw a cat, a dog and a bird, and it clearly works.']]);
+  const lines = () => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments.map((s) => s.text).join('')), note);
+  const found = () => session.evaluate((id) => [window.proseTest.states.get(id)?.kind, ...(window.proseTest.findings.get(id) ?? []).map((f) => f.ruleId).sort()], note);
+  const finds = async (...rules) => {
+    await until(async () => JSON.stringify(await found()) === JSON.stringify(['done', ...rules]), `the findings are: ${rules.join(', ') || '(none)'}`);
+    console.log(`  findings: ${rules.join(', ') || '(none)'}`);
+  };
+  const { focused, go, type, enter } = keyboard(session);
 
   try {
     await show(session, note);

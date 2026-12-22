@@ -968,3 +968,26 @@ A focus that a script sets does not count for Thymer: the keys then went into th
 | Type the limit 2 | No finding |
 
 At a quarter of the processor speed, with the layout of the panel: a search that shows 100 rules took 9 to 11 ms, and the group with 697 rules took 7 to 12 ms to open. It shows 100 of them.
+
+## Own phrases and expressions (ttl-zjn.17, 2026-12-22, Thymer 1.0.20)
+
+`test/live/own.live.js` ran in the desktop app, with the keyboard for each step in the form and at the fix:
+
+| Step | Result |
+| --- | --- |
+| Add the expression `(abc` | Refused: "JavaScript cannot read this expression: Unterminated group". Nothing is stored |
+| Add the phrase `touch b*` with the replacement "talk" | One finding, on "touch base". None in the path "touch-base.js" |
+| Press `Replace with "talk"`, then "Revert last change" | "We talk with the team.", then the old line and its finding again |
+| Add `(a+)+b` and `(a\|a)+b` at once, with a line of 40 times "a" and a "c" | Both hang in one request. Both are off after 10.1 seconds, which is two time limits. The finding of the phrase stays, and no line is skipped. The panel names both expressions |
+| Load the page again | Both are still off, the check ends within 5 seconds, and "Turned off" names both |
+| Delete the phrase | No finding |
+
+So the message `running` leaves the worker before an expression that never ends. The client needs this to name it.
+
+Time in Node: an expression that fits each single letter gave 4,991 findings on a line of 5,000 characters in 89 ms. 100 phrases with `*` on 500 lines took 23 ms. A phrase with 30 `*` on a word of 5,000 letters stays under 500 ms, because each part takes only its first place.
+
+**Not proven:**
+
+- An expression that is slow but ends within 5 seconds runs at each check. Prose does not say so.
+- The web client did not run this test, because it needs the owner's browser.
+- Nobody looked at the form. The test reads only its texts and its focus.

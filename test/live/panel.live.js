@@ -118,7 +118,7 @@ export async function reload(session) {
 }
 
 /** The stored settings of Prose. The test puts them back, because a choice of the user is among them. */
-export const settings = (session) => session.evaluate(() => ['general', 'languages', 'rules', 'allowed', 'dismissed'].map((name) => {
+export const settings = (session) => session.evaluate(() => ['general', 'languages', 'rules', 'own', 'allowed', 'dismissed'].map((name) => {
   const key = `thymer-prose:${window.proseHelper.ws}:${name}`;
   return [key, localStorage.getItem(key)];
 }));
