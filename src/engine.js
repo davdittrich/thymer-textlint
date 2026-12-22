@@ -45,6 +45,29 @@ const isWord = (w) => Boolean(w && (WORD.test(w.text) || isLink(w)));
 /** Whether a text starts with a vowel sound. A short list of exceptions, no dictionary. */
 const VOWEL = /^(?:hour|honest|honou?r|heir|8|1[18](?!\d)|(?!eu|uni(?![nm])|us[aeiu]|ut[ei]|ur[aeio]|ubi|one(?![a-z])|once)[aeiou])/i;
 
+/** What a deletion may remove: only adverbs, because no sentence needs one. Any other phrase can hold the verb, the noun or the preposition of its sentence. A short list, no dictionary. */
+const ADVERB = /^(?:very|currently|literally|inter alia|actually|basically|extremely|really)$/i;
+
+/** Words that need a partner, so a deletion beside them breaks "literally and figuratively". */
+const JOINS = /^(?:and|or|nor|but|than|as|&|\+|\/)$/i;
+/** Words after an adverb that belong to it: "very much alive". */
+const HOLDS_BEFORE = /^(?:much|enough)$/i;
+/** Words before an adverb that belong to it: "too literally". Without the adverb, "not very hot" says something else. */
+const HOLDS_AFTER = /^(?:more|most|less|least|too|so|how|quite|rather|very|not|n['’]t)$/i;
+
+/**
+ * Whether the sentence stays whole without words[first..last].
+ * @param {import('./words.js').Word[]} words @param {number} first @param {number} last
+ */
+function droppable(words, first, last) {
+  const [before, after] = [words[first - 1], words[last + 1]].map((w) => w?.text ?? '');
+  const text = words.slice(first, last + 1).map((w) => w.text).join(' ');
+  if (!ADVERB.test(text) || JOINS.test(after) || HOLDS_BEFORE.test(after) || HOLDS_AFTER.test(before)) return false;
+  // "very, very good"
+  if (before === ',' && words[first - 2]?.text.toLowerCase() === text.toLowerCase()) return false;
+  return isWord(words[last + 1]) || (isWord(words[first - 1]) && !JOINS.test(before) && !/^[,;:]$/.test(after));
+}
+
 /**
  * Whether `fix` can replace words[first..last] of a sentence without damage.
  * @param {string} fix @param {import('./words.js').Word[]} words @param {number} first @param {number} last
@@ -56,7 +79,7 @@ function safe(fix, words, first, last, language) {
   if (after && !after.space && /^n?['’]\p{L}/iu.test(after.text)) return false;
   // "src/interface" can be a path. "and/or" is none, so the finding stays.
   if ((before?.text === '/' && !words[first].space) || (after?.text === '/' && !after.space)) return false;
-  if (!fix && !isWord(after) && !(isWord(before) && !/^[,;:]$/.test(after?.text ?? ''))) return false;
+  if (!fix && !droppable(words, first, last)) return false;
   if (language !== 'en') return true;
   let article = first - 1;
   while (/^["“'‘([]$/.test(words[article]?.text)) article--;

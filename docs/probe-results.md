@@ -788,3 +788,17 @@ Command: `npm run test:live -- test/live/quiet.live.js`. The scratch note has 3 
 - ttl-zjn.15 shows at most 100 findings per group.
 
 **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 270,594 of 5,242,880 bytes.
+
+## Deletions that leave a broken sentence (ttl-zjn.48, 2026-12-22)
+
+The texts are those of T3, fetched again. The two German texts of Wikivoyage did not arrive, and no German rule deletes. The 14 files had 1,572 English and 1,054 German lines. `node rules/report.js` gave the same number of findings for each rule before and after the change. A second script counted the findings of the 22 rules with a deletion, with the start settings.
+
+| Rules | Findings | Deletions offered before | After |
+| --- | --- | --- | --- |
+| `en.it-is`, `en.there-is`, `en.there-are`, `en.type` | 408 | 394 | 0 |
+| `en.very` | 106 | 103 | 101 |
+| `en.literally` | 4 | 3 | 3 |
+| The other rules that gave a finding | 49 | 36 | 0 |
+| All | 567 | 536 | 104 |
+
+The two lost deletions of "very" stand after "not". The remaining 104 were read in a window of 35 characters on each side. None leaves a broken sentence.

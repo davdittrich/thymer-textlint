@@ -110,6 +110,28 @@ test('a deleted word needs a word right after it, or one right before it and no 
   assert.deepEqual(offers('currently', ['', 'now'], 'Currently, we go.'), [['Now']]);
 });
 
+test('a deletion is offered only for an adverb that no sentence needs, otherwise the finding is advice', () => {
+  for (const [phrase, text] of [
+    ['it is', 'It is late.'], ['there are', 'There are two ways.'], ['there is', 'We know there is one.'], ['type', 'We type it here.'], ['procure', 'We procure tools.'],
+    ['is responsible for', 'She is responsible for tests.'], ['appropriate', 'It is appropriate to go.'], ['be advised', 'Please be advised that we go.'],
+    ['take action to', 'It can take action to court.'], ['addressees are requested', 'All addressees are requested to go.'], ['the use of', 'The use of tools is free.'],
+    ['in terms of', 'It is cheap in terms of cost.'], ['in the process of', 'We are in the process of change.'], ['the month of', 'We know the month of it.'],
+    ['put simply', 'It was put simply here.'], ['aforementioned', 'The aforementioned is true.'], ['overall', 'His overall is blue.'], ['on the other hand', 'Put it on the other hand.'],
+  ]) assert.deepEqual(offers(phrase, '', text), [[]], text);
+  // The other replacements stay.
+  assert.deepEqual(offers('in terms of', ['', 'for'], 'It is cheap in terms of cost.'), [['for']]);
+  for (const [word, text] of [['very', 'It is very good.'], ['currently', 'We currently go.'], ['literally', 'It literally works.'], ['inter alia', 'It has inter alia two ways.']]) assert.deepEqual(offers(word, '', text), [['']], text);
+});
+
+test('an adverb stays if a word beside it needs it', () => {
+  for (const [word, text] of [
+    ['literally', 'They mean it literally and figuratively.'], ['literally', 'Take it as literally as you can.'], ['literally', 'It works literally & well.'], ['very', 'The city is very much alive.'],
+    ['literally', 'He takes it literally enough.'], ['currently', 'It was here formerly and currently.'], ['literally', 'We take it too literally.'], ['literally', 'We take it more literally now.'],
+    ['very', 'It is not very hot.'], ['very', "It isn't very hot."], ['very', 'It is very, very good.'],
+  ]) assert.deepEqual(offers(word, '', text).at(-1), [], text);
+  for (const [word, text] of [['very', 'A good and very old tool, very cheap.'], ['currently', 'It works, and currently we know.']]) assert.deepEqual(offers(word, '', text).at(-1), [''], text);
+});
+
 test('a finding without a safe replacement is advice', () => {
   const [[found]] = createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: ['basically'], fix: [''] }], groups, language: 'en' }).lines(['Basically, we go.']);
   assert.deepEqual([found.message, found.replacements], ['Wordy phrases: consider another word for "Basically".', []]);

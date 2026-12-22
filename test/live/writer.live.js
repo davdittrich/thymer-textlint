@@ -6,18 +6,19 @@ import { cleanUp, expose, findRecord, settings, show, until } from './panel.live
 import { loadPlugin } from './plugin.js';
 import { install, middle } from './two-plugins.live.js';
 
+/** The engine deletes only adverbs that it knows. */
 const delet = (word) => ({ id: `any.test-${word}`, group: 'wordy', pattern: [word], fix: [''], on: true });
-const RULES = [...['zza', 'zzb', 'zzc', 'zzd'].map(delet), { id: 'any.test-zze', group: 'wordy', pattern: ['zze'], fix: ['new'], on: true }];
+const RULES = [...['really', 'basically', 'extremely', 'actually'].map(delet), { id: 'any.test-zze', group: 'wordy', pattern: ['zze'], fix: ['new'], on: true }];
 const text = (value) => ({ type: 'text', text: value });
 const [bold, italic] = ['bold', 'italic'].map((type) => (value) => ({ type, text: value }));
 const CODE = { type: 'code', text: 'x' };
 const LINES = [
   [text('We do this in order to win.')],
   [text('This is a line of the test, and it is plain.')],
-  [text('It is '), bold('zza'), text(' good.')],
-  [bold('It is '), text('zzb'), italic(' good.')],
-  [CODE, text('zzc'), bold(' it is good.')],
-  [text('It works. Zzd this works.')],
+  [text('It is '), bold('really'), text(' good.')],
+  [bold('It is '), text('basically'), italic(' good.')],
+  [CODE, text('extremely'), bold(' it is good.')],
+  [text('It works. Actually this works.')],
   [text('They have a zze word.')],
 ];
 const [PHRASE, , EMPTIED, BEFORE, AFTER, START, WAIT] = LINES.keys();
@@ -184,10 +185,10 @@ export default async function (session) {
     console.log('T4a: fixes that delete a word, and their reverts');
     await sleep(1600);
     const steps = [
-      [EMPTIED, 'zza', [text('It is good.')]],
-      [BEFORE, 'zzb', [bold('It is'), italic(' good.')]],
-      [AFTER, 'zzc', [CODE, bold('it is good.')]],
-      [START, 'Zzd', [text('It works. This works.')]],
+      [EMPTIED, 'really', [text('It is good.')]],
+      [BEFORE, 'basically', [bold('It is'), italic(' good.')]],
+      [AFTER, 'extremely', [CODE, bold('it is good.')]],
+      [START, 'Actually', [text('It works. This works.')]],
     ];
     for (const [line, name, next] of steps) {
       await press(`Delete "${name}"`);
@@ -260,7 +261,7 @@ export default async function (session) {
 
     console.log('a deleted line');
     await until(() => found(EMPTIED), 'the finding is there');
-    await press('Delete "zza"');
+    await press('Delete "really"');
     await ends('before the deletion');
     await session.evaluate(async (record, guid) => {
       const item = await window.proseHelper.data.getLineItem(guid);
