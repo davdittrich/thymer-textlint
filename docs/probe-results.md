@@ -319,3 +319,9 @@ The owner decided not to ask the LanguageTool project, and to check the project'
 - https://open.afterthedeadline.com/download/download-source-code/ says: "After the Deadline Server is released under the GNU General Public License v.2."
 - `LICENSE.txt` at https://openatd.svn.wordpress.org/atd-server/ (revision 450) is the text of version 2.
 - No "or later" grant was found in the pages of the site, `README.txt`, `CREDITS.txt`, `CREDITS.rules.txt`, `lib/engine.sl`, `lib/neural.sl`, `utils/rules/rules.sl`, `service/src/site.sl` and two rule files. The rest of the source tree was not read.
+
+## Live-test runner (ttl-zjn.1, 2026-12-22, Thymer 1.0.20)
+
+- Desktop: `npm run test:live` passes without a manual step. A run that was killed after it created a note was cleaned up by the next run.
+- Web: not tested. No browser profile that the runner may use is signed in.
+- Left in the workspace: the empty plugin "Prose helper" with hot reload, and about 23 trashed notes named "Prose scratch".

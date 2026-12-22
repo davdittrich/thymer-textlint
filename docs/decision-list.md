@@ -5,3 +5,7 @@ The owner answers this list once, before version 1.0.
 | Question | Choice taken | Reason | What changes with another answer |
 | --- | --- | --- | --- |
 | Do the texts of "After the Deadline" fit into a GPL-3.0-or-later bundle? They are `en/grammar.xml` of LanguageTool and `redundancy/after-the-deadline` of proselint. | They stay in the local build. Nothing is public before version 1.0. Decide before the release. | The project's own site names version 2, and no "or later" grant was found (`probe-results.md`, ttl-zjn.4). | To leave them out: the build omits `en/grammar.xml`, and `rules/decisions.json` gives the proselint list a reason. |
+| Which workspace do the live tests use? | The owner's only workspace, under both names. | No test workspaces are available. | Two names in `.env`. No code change. |
+| What if a client is not signed in? | The runner skips it and prints `NOT TESTED`. It fails if it tested no client. | A program must not sign in. The web client is not tested yet. | The run fails until someone signs in. |
+| How does hot reload start? | By the debugger, on the plugin "Prose helper". It stays on. | No click is needed. | Remove the storage keys after each run. |
+| T3 without a note collection? | Public texts in both languages. | The owner said no. | Name a collection. |
