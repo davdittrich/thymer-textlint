@@ -310,3 +310,12 @@ The rule `no-empty-section` 1.1.0 ran in textlint on 2026-12-22, during review r
 | --- | --- |
 | `# A`, `## B`, `# C`, text | A |
 | `## A`, `# B`, text | Nothing |
+
+## After the Deadline: which GPL version (ttl-zjn.4, checked 2026-12-22)
+
+The owner decided not to ask the LanguageTool project, and to check the project's own site. Nothing was posted.
+
+- https://open.afterthedeadline.com/ says "GNU General Public License" and links the text of version 2.
+- https://open.afterthedeadline.com/download/download-source-code/ says: "After the Deadline Server is released under the GNU General Public License v.2."
+- `LICENSE.txt` at https://openatd.svn.wordpress.org/atd-server/ (revision 450) is the text of version 2.
+- No "or later" grant was found in the pages of the site, `README.txt`, `CREDITS.txt`, `CREDITS.rules.txt`, `lib/engine.sl`, `lib/neural.sl`, `utils/rules/rules.sl`, `service/src/site.sl` and two rule files. The rest of the source tree was not read.
