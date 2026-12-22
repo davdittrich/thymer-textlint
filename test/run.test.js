@@ -1,0 +1,208 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { setImmediate as flush } from 'node:timers/promises';
+import { connectOrStart, open, thymerTarget } from './live/run.js';
+import { loadPlugin, removePlugin } from './live/plugin.js';
+import scratch from './live/scratch.live.js';
+
+const ENV = { PROSE_WORKSPACE_LT: 'Test LT', PROSE_WORKSPACE_ALONE: 'Test Alone', PROSE_DESKTOP_APP: '/opt/thymer' };
+
+/** A Thymer page: the globals that the runner's expressions reach, in their own realm. */
+function fakePage({ workspace = 'Test Alone', hotReload = true } = {}) {
+  const records = new Map();
+  const note = (guid) => {
+    const record = { trashed: false, trash() { record.trashed = true; } };
+    records.set(guid, record);
+    return record;
+  };
+  note('foreign');
+  let next = 0;
+  const plugins = [];
+  const highlights = new Set(['lt-issue']);
+  const plugin = (name) => {
+    const p = {
+      name, guid: `plugin-${plugins.length}`, trashed: false, saved: [],
+      getName: () => p.name,
+      getGuid: () => p.guid,
+      savePlugin: async (conf, code) => { p.name = conf.name; p.saved.push(code); return true; },
+      saveCSS: async () => true,
+      trashPlugin: () => { p.trashed = true; if (p.name === 'LanguageTool') highlights.delete('lt-issue'); },
+      untrashPlugin: () => { p.trashed = false; if (p.name === 'LanguageTool') highlights.add('lt-issue'); },
+    };
+    plugins.push(p);
+    return p;
+  };
+  plugin('LanguageTool');
+  const data = {
+    getAllCollections: async () => [{ createRecord: () => { const guid = `note-${++next}`; note(guid); return guid; } }],
+    getRecord: (guid) => records.get(guid) ?? null,
+    getAllGlobalPlugins: async () => [...plugins],
+    getPluginByGuid: (guid) => plugins.find((p) => p.guid === guid) ?? null,
+    createGlobalPlugin: async () => plugin('New Plugin'),
+  };
+  const storage = new Map();
+  const globals = vm.createContext({
+    document: { querySelector: () => (workspace === null ? null : { textContent: ` ${workspace} ` }) },
+    localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
+    CSS: { highlights: { has: (name) => highlights.has(name) } },
+    setTimeout, data,
+  });
+  globals.window = globals;
+  const pushed = [];
+  if (hotReload) {
+    globals.refreshPlugin = async (code) => {
+      pushed.push(code);
+      vm.runInContext(`{ class AppPlugin { constructor() { this.data = data; } getWorkspaceGuid() { return 'ws1'; } }\n${code}\nnew Plugin().onLoad(); }`, globals);
+      return { success: true };
+    };
+  }
+  const calls = [];
+  let paused;
+  const client = {
+    Runtime: {
+      evaluate: async ({ expression }) => {
+        try {
+          return { result: { value: await vm.runInContext(expression, globals) } };
+        } catch (error) {
+          return { result: {}, exceptionDetails: { exception: { description: `${error.name}: ${error.message}` } } };
+        }
+      },
+    },
+    Network: { enable: async () => {}, setBypassServiceWorker: async (a) => { calls.push(['bypass', a]); } },
+    Fetch: {
+      enable: async (a) => { calls.push(['enable', a]); },
+      requestPaused: (handler) => { paused = handler; },
+      fulfillRequest: async (a) => { calls.push(['fulfill', a]); },
+      continueRequest: async (a) => { calls.push(['continue', a]); },
+    },
+    close: async () => {},
+  };
+  return { client, records, plugins, storage, pushed, calls, pause: (event) => paused(event), connect: async () => client };
+}
+
+const openOn = (page, more) => open({ env: ENV, connect: page.connect, timeoutMs: 50, ...more });
+
+test('refuses to run when a workspace variable is missing, before it connects', async () => {
+  for (const name of Object.keys(ENV)) {
+    let connected = false;
+    await assert.rejects(open({ env: { ...ENV, [name]: '' }, connect: async () => { connected = true; } }), new RegExp(name));
+    assert.equal(connected, false);
+  }
+});
+
+test('refuses to run when the open workspace has another name, and changes nothing', async () => {
+  for (const workspace of ['My private notes', null]) {
+    const page = fakePage({ workspace });
+    await assert.rejects(openOn(page), /workspace/);
+    assert.equal(page.pushed.length, 0);
+    assert.equal(page.storage.size, 0);
+    assert.equal(page.calls.length, 0);
+  }
+});
+
+test('refuses to run without hot reload', async () => {
+  await assert.rejects(openOn(fakePage({ hotReload: false })), /hot reload/);
+});
+
+test('trashes its own note, and never a note that it did not create', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  const guid = await session.createNote();
+  await assert.rejects(session.trash('foreign'), /did not create/);
+  assert.equal(page.records.get('foreign').trashed, false);
+  await session.close();
+  assert.equal(page.records.get(guid).trashed, true);
+  assert.equal(page.records.get('foreign').trashed, false);
+});
+
+test('the next run removes the scratch note of a stopped run', async () => {
+  const page = fakePage();
+  const guid = await (await openOn(page)).createNote();
+  assert.equal(page.records.get(guid).trashed, false);
+  await openOn(page);
+  assert.equal(page.records.get(guid).trashed, true);
+  assert.equal(page.records.get('foreign').trashed, false);
+});
+
+test('the scratch-note test creates one note and trashes it', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  await scratch(session);
+  assert.equal(page.records.size, 2);
+  assert.equal(page.records.get('note-1').trashed, true);
+});
+
+test('answers a request of LT locally after 200 ms and never passes it on', async (t) => {
+  const page = fakePage();
+  await openOn(page);
+  assert.deepEqual(page.calls[0], ['bypass', { bypass: true }]);
+  assert.deepEqual(page.calls[1], ['enable', { patterns: [{ urlPattern: 'https://api.languagetoolplus.com/*' }] }]);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  page.pause({ requestId: 'r1', request: { url: 'https://api.languagetoolplus.com/v2/check' } });
+  t.mock.timers.tick(199);
+  await flush();
+  assert.equal(page.calls.length, 2);
+  t.mock.timers.tick(1);
+  await flush();
+  assert.equal(page.calls.length, 3);
+  const [kind, answer] = page.calls[2];
+  assert.equal(kind, 'fulfill');
+  assert.equal(answer.requestId, 'r1');
+  assert.equal(answer.responseCode, 200);
+  assert.deepEqual(JSON.parse(Buffer.from(answer.body, 'base64')), { language: { code: 'en-US' }, matches: [] });
+});
+
+test('saves the placeholder key only in the LT workspace and only if no key is stored', async () => {
+  const key = 'thymer-lt:ws1:creds';
+  const alone = fakePage();
+  await openOn(alone);
+  assert.equal(alone.storage.has(key), false);
+
+  const page = fakePage({ workspace: 'Test LT' });
+  await openOn(page, { workspace: 'LT' });
+  const { username, apiKey } = JSON.parse(page.storage.get(key));
+  assert.deepEqual([username, apiKey], ['placeholder', 'placeholder']);
+
+  page.storage.set(key, '{"username":"u","apiKey":"stored"}');
+  await openOn(page, { workspace: 'LT' });
+  assert.equal(page.storage.get(key), '{"username":"u","apiKey":"stored"}');
+});
+
+test('stops and starts LT, also after a run that left it stopped', async () => {
+  const page = fakePage({ workspace: 'Test LT' });
+  const session = await openOn(page, { workspace: 'LT' });
+  await session.setLt(false);
+  assert.equal(page.plugins[0].trashed, true);
+  await openOn(page, { workspace: 'LT' });
+  assert.equal(page.plugins[0].trashed, false);
+});
+
+test('finds "Prose (test)" or creates it once, and trashes it', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  const bundle = { conf: { name: 'Prose (test)' }, code: 'class Plugin {}', css: '' };
+  await loadPlugin(session, bundle);
+  await loadPlugin(session, bundle);
+  const made = page.plugins.filter((p) => p.name === 'Prose (test)');
+  assert.equal(made.length, 1);
+  assert.equal(made[0].saved.length, 2);
+  await removePlugin(session);
+  assert.equal(made[0].trashed, true);
+  assert.equal(page.plugins[0].trashed, false);
+});
+
+test('starts the app only if nothing listens on the port', async () => {
+  let started = 0;
+  const cdp = async () => { if (!started) throw Object.assign(new Error(), { code: 'ECONNREFUSED' }); return 'client'; };
+  assert.equal(await connectOrStart({ cdp, port: 9223, start: () => { started++; }, timeoutMs: 2000 }), 'client');
+  assert.equal(started, 1);
+  assert.equal(await connectOrStart({ cdp, port: 9223, start: () => { started++; }, timeoutMs: 2000 }), 'client');
+  assert.equal(started, 1);
+});
+
+test('takes only a page of a Thymer account', () => {
+  const page = (url, type = 'page') => ({ url, type });
+  const good = page('https://acme.thymer.com/');
+  assert.equal(thymerTarget([page('https://www.thymer.com/'), page('https://thymer.com/'), page('https://acme.thymer.com.evil.test/'), page('https://acme.thymer.com/', 'worker'), good]), good);
+});

@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>PROTOTYPE: thymer-textlint</title>
+<style>
+html,body{margin:0;height:100%;font:15px/1.5 system-ui;color:#222;background:#fff}
+#note{position:absolute;inset:0 460px 0 0;overflow:auto;padding:4px 24px}
+aside{position:absolute;inset:0 0 0 auto;width:440px;overflow:auto;padding:8px;background:#f4f4f4;box-sizing:border-box;font-size:13px}
+.lt-card,.prose-card{position:fixed;inset:auto;margin:0;box-sizing:border-box;max-width:min(360px,calc(100vw - 16px));overflow-y:auto;padding:8px;color:#222;background:#fff;border:1px solid #d93025;border-radius:6px;box-shadow:0 4px 16px rgb(0 0 0/20%)}
+.prose-card{border-color:#1a73e8}
+::highlight(lt-issue){text-decoration:underline wavy #d93025}
+::highlight(prose-issue){text-decoration:underline dashed #1a73e8;text-underline-offset:4px}
+</style>
+<div id="note"></div>
+<aside><b>PROTOTYPE, throwaway.</b> Red: LT. Blue: this plugin. No data is stored.
+<label><input type="checkbox" id="lt" checked> LT active</label>
+<div id="tabs"></div><ol id="steps"></ol><div id="state"></div></aside>
+<script>/*BUNDLE*/</script></html>

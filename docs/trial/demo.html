@@ -1,0 +1,797 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>PROTOTYPE: thymer-textlint</title>
+<style>
+html,body{margin:0;height:100%;font:15px/1.5 system-ui;color:#222;background:#fff}
+#note{position:absolute;inset:0 460px 0 0;overflow:auto;padding:4px 24px}
+aside{position:absolute;inset:0 0 0 auto;width:440px;overflow:auto;padding:8px;background:#f4f4f4;box-sizing:border-box;font-size:13px}
+.lt-card,.prose-card{position:fixed;inset:auto;margin:0;box-sizing:border-box;max-width:min(360px,calc(100vw - 16px));overflow-y:auto;padding:8px;color:#222;background:#fff;border:1px solid #d93025;border-radius:6px;box-shadow:0 4px 16px rgb(0 0 0/20%)}
+.prose-card{border-color:#1a73e8}
+::highlight(lt-issue){text-decoration:underline wavy #d93025}
+::highlight(prose-issue){text-decoration:underline dashed #1a73e8;text-underline-offset:4px}
+</style>
+<div id="note"></div>
+<aside><b>PROTOTYPE, throwaway.</b> Red: LT. Blue: this plugin. No data is stored.
+<label><input type="checkbox" id="lt" checked> LT active</label>
+<div id="tabs"></div><ol id="steps"></ol><div id="state"></div></aside>
+<script>(() => {
+  // ../../../thymer-languagetool/src/text.js
+  var NEUTRAL_TOKEN = "X";
+  var BOUNDARY = { markup: "\n\n", interpretAs: "\n\n" };
+  var EMPTY_SIZE = JSON.stringify({ annotation: [] }).length;
+  var BOUNDARY_SIZE = JSON.stringify(BOUNDARY).length + 1;
+  var TEXT_SEGMENTS = /* @__PURE__ */ new Set(["text", "bold", "italic"]);
+  var SEGMENT_MARK = "<seg/>";
+  var entryOf = (s) => TEXT_SEGMENTS.has(s.type) ? { text: s.text } : { markup: SEGMENT_MARK, interpretAs: NEUTRAL_TOKEN };
+  var TITLE = "title";
+  function buildChunks(parts, maxSize) {
+    const chunks = [];
+    const oversized = [];
+    let chunk = null;
+    for (const l of parts) {
+      const entries = l.segments.map(entryOf);
+      const size = entries.reduce((n, e) => n + JSON.stringify(e).length + 1, 0);
+      if (EMPTY_SIZE + size - 1 > maxSize) {
+        oversized.push(l.id);
+        continue;
+      }
+      if (!chunk || chunk.size + BOUNDARY_SIZE + size > maxSize) {
+        chunk = { data: { annotation: [] }, plainText: "", size: EMPTY_SIZE - 1, spans: [] };
+        chunks.push(chunk);
+      } else {
+        add(chunk, BOUNDARY, { target: "markup", lineId: null, segmentIndex: null });
+      }
+      entries.forEach((e, i) => add(
+        /** @type {Chunk} */
+        chunk,
+        e,
+        l.id === TITLE ? { target: "title", lineId: null, segmentIndex: null } : { target: "text" in e ? "line" : "markup", lineId: l.id, segmentIndex: i }
+      ));
+    }
+    return { chunks, oversized };
+  }
+  function add(chunk, entry, where) {
+    const piece = "text" in entry ? entry.text : entry.markup;
+    chunk.data.annotation.push(entry);
+    chunk.spans.push({ start: chunk.plainText.length, end: chunk.plainText.length + piece.length, ...where });
+    chunk.plainText += piece;
+    chunk.size += JSON.stringify(entry).length + 1;
+  }
+  function matchOffsets(text, word) {
+    const out = [];
+    for (let at2 = text.indexOf(word); word && at2 >= 0; at2 = text.indexOf(word, at2 + word.length)) out.push(at2);
+    return out;
+  }
+  function mapMatches(chunk, matches, recordId, titleEditable) {
+    const out = [];
+    const lineTexts = /* @__PURE__ */ new Map();
+    for (const m of matches) {
+      const end = m.offset + Math.max(m.length, 1);
+      const hit = chunk.spans.filter((s) => s.start < end && m.offset < s.end);
+      const first2 = hit.find((s) => s.target !== "markup");
+      if (!first2) continue;
+      const { lineId } = first2;
+      const isTitle = first2.target === "title";
+      const own2 = chunk.spans.filter((s) => isTitle ? s.target === "title" : s.lineId === lineId);
+      const start = Math.max(m.offset, own2[0].start);
+      const stop = Math.min(
+        m.offset + m.length,
+        /** @type {Span} */
+        own2.at(-1).end
+      );
+      const inOne = first2.start <= start && stop <= first2.end;
+      const segmentIndex = inOne ? first2.segmentIndex : null;
+      const offset = start - (inOne ? first2 : own2[0]).start;
+      const length = stop - start;
+      const head = chunk.plainText.slice(m.offset, start);
+      const tail = chunk.plainText.slice(stop, m.offset + m.length);
+      const holdsText = (from, to) => chunk.spans.some((s) => s.target !== "markup" && s.start < to && from < s.end);
+      const strictHead = holdsText(m.offset, start);
+      const strictTail = holdsText(stop, m.offset + m.length);
+      const cut = (r) => {
+        let v = r;
+        if (head) {
+          if (v.startsWith(head)) v = v.slice(head.length);
+          else if (strictHead) return [];
+        }
+        if (tail) {
+          if (v.endsWith(tail)) v = v.slice(0, v.length - tail.length);
+          else if (strictTail) return [];
+        }
+        return [v];
+      };
+      const matchedText = chunk.plainText.slice(start, stop);
+      const prose = own2.filter((s) => s.target === "line").map((s) => ({ s, at: matchOffsets(chunk.plainText.slice(s.start, s.end), matchedText) }));
+      const mine = prose.findIndex((p) => p.s === first2);
+      const index = inOne && !isTitle ? prose[mine].at.indexOf(offset) : -1;
+      const occurrence = index < 0 ? null : prose.slice(0, mine).reduce((n, p) => n + p.at.length, 0) + index;
+      if (occurrence !== null && !lineTexts.has(lineId)) lineTexts.set(lineId, prose.map((p) => chunk.plainText.slice(p.s.start, p.s.end)).join(""));
+      const ruleId = m.rule?.id ?? "UNKNOWN";
+      const categoryId = m.rule?.category?.id ?? "UNKNOWN";
+      out.push({
+        id: `${recordId}:${lineId ?? TITLE}:${segmentIndex ?? "-"}:${ruleId}:${offset}:${length}`,
+        recordId,
+        target: isTitle ? "title" : "line",
+        lineId,
+        ruleId,
+        categoryId,
+        categoryName: m.rule?.category?.name ?? "",
+        message: m.message,
+        shortMessage: m.shortMessage ?? "",
+        matchedText,
+        segmentIndex,
+        offset,
+        length,
+        occurrence,
+        lineText: occurrence === null ? null : (
+          /** @type {string} */
+          lineTexts.get(lineId)
+        ),
+        replacements: m.replacements.flatMap((r) => typeof r.value === "string" ? cut(r.value) : []).slice(0, 8),
+        urls: (m.rule?.urls ?? []).flatMap((u) => typeof u.value === "string" && u.value.startsWith("https:") ? [u.value] : []),
+        // Premium spelling rules reply issueType 'grammar' but name ORTHOGRAPHY; a duplicate word replies 'misspelling' in CASING.
+        spelling: categoryId !== "CASING" && (m.rule?.issueType === "misspelling" || categoryId === "TYPOS" || ruleId.includes("ORTHOGRAPHY")),
+        fixable: isTitle ? titleEditable : inOne
+      });
+    }
+    return out;
+  }
+
+  // ../../../thymer-languagetool/src/marks.js
+  var PROSE_SPANS = ":scope > .lineitem-text, :scope > .lineitem-bold, :scope > .lineitem-italic";
+  var SHOW_TEXT = 4;
+  function textRange(doc, root2, start, length) {
+    const walker = doc.createTreeWalker(root2, SHOW_TEXT);
+    const range = doc.createRange();
+    let at2 = 0;
+    let open = false;
+    for (let node = (
+      /** @type {Text | null} */
+      walker.nextNode()
+    ); node; node = /** @type {Text | null} */
+    walker.nextNode()) {
+      const end = at2 + node.data.length;
+      if (!open && start < end) {
+        range.setStart(node, start - at2);
+        open = true;
+      }
+      if (open && start + length <= end) {
+        range.setEnd(node, start + length - at2);
+        return range;
+      }
+      at2 = end;
+    }
+    return null;
+  }
+  function ranges(doc, panelEl, issues) {
+    const byLine = /* @__PURE__ */ new Map();
+    for (const issue of issues) {
+      if (issue.target === "line" && issue.lineId !== null && issue.occurrence !== null) byLine.set(issue.lineId, [...byLine.get(issue.lineId) ?? [], issue]);
+    }
+    const out = [];
+    if (!byLine.size) return out;
+    for (const item of panelEl.querySelectorAll(".listitem[data-guid]")) {
+      const own2 = byLine.get(
+        /** @type {string} */
+        item.getAttribute("data-guid")
+      );
+      const div = own2 && item.querySelector(":scope > .line-div");
+      if (!own2 || !div) continue;
+      const spans = [...div.querySelectorAll(PROSE_SPANS)];
+      const lineText = spans.map((span) => span.textContent ?? "").join("");
+      for (const issue of own2) {
+        const { matchedText, occurrence } = issue;
+        if (lineText !== issue.lineText) continue;
+        const at2 = spans.flatMap((span2) => matchOffsets(span2.textContent ?? "", matchedText).map((start2) => ({ span: span2, start: start2 })));
+        const hit = at2[
+          /** @type {number} */
+          occurrence
+        ];
+        if (!hit) continue;
+        const { span, start } = hit;
+        const range = textRange(doc, span, start, matchedText.length);
+        if (range) out.push({ issue, range, line: div });
+      }
+    }
+    return out;
+  }
+  function createMarks({ doc, highlights, onRedraw = () => {
+  } }) {
+    const view = (
+      /** @type {Window & typeof globalThis} */
+      doc.defaultView
+    );
+    const highlight = new view.Highlight();
+    highlights.set("lt-issue", highlight);
+    const shown = /* @__PURE__ */ new Map();
+    let byLine = /* @__PURE__ */ new Map();
+    const redraw = () => {
+      highlight.clear();
+      byLine = /* @__PURE__ */ new Map();
+      for (const [panelEl, issues] of shown) {
+        for (const drawn of ranges(doc, panelEl, issues)) {
+          highlight.add(drawn.range);
+          const same2 = byLine.get(drawn.line);
+          if (same2) same2.push(drawn);
+          else byLine.set(drawn.line, [drawn]);
+        }
+      }
+      onRedraw();
+    };
+    const isCard = (n) => n.className === "lt-card";
+    const observer = new view.MutationObserver((records) => {
+      if (!records.every((r) => r.type === "childList" && [...r.addedNodes, ...r.removedNodes].every(isCard))) redraw();
+    });
+    observer.observe(doc.body, { childList: true, subtree: true, characterData: true });
+    return {
+      /**
+       * Underlines each panel element's issues, in place of all shown before, with one rebuild. The same panels with the same issue
+       * objects in the same order rebuild nothing: the checker emits a new list on every re-filter, and never changes an issue.
+       * A change of the DOM rebuilds through the observer.
+       * @param {Map<Element, Issue[]>} panels
+       */
+      set(panels) {
+        const same2 = panels.size === shown.size && [...panels].every(([panelEl, issues]) => {
+          const old = shown.get(panelEl);
+          return old?.length === issues.length && issues.every((issue, i) => issue === old[i]);
+        });
+        if (same2) return;
+        shown.clear();
+        for (const [panelEl, issues] of panels) shown.set(panelEl, issues);
+        redraw();
+      },
+      /**
+       * The underlined issue at the point, or null. `target` is the element there; off an underlined line it costs a map miss.
+       * Where matches overlap, the shortest wins.
+       * @param {EventTarget | null} target @param {number} x @param {number} y @returns {Hit | null}
+       */
+      at(target, x, y) {
+        const line = (
+          /** @type {Element | null} */
+          target?.closest?.(".line-div")
+        );
+        const drawn = line && byLine.get(line);
+        if (!line || !drawn) return null;
+        let best = null;
+        for (const { issue, range } of drawn) {
+          if (best && issue.matchedText.length >= best.issue.matchedText.length) continue;
+          const rect = [...range.getClientRects()].find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+          if (rect) best = { issue, rect, line };
+        }
+        return best;
+      },
+      stop() {
+        observer.disconnect();
+        shown.clear();
+        byLine.clear();
+        highlights.delete("lt-issue");
+      }
+    };
+  }
+
+  // ../../../thymer-languagetool/src/card.js
+  var DWELL_MS = 300;
+  var LEAVE_MS = 200;
+  var EDGE = 8;
+  var HELD = ["pointermove", "pointerup", "pointercancel"];
+  var MODIFIERS = /* @__PURE__ */ new Set(["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"]);
+  var same = (a, b) => a.issue === b.issue && a.line === b.line;
+  function createCard({ doc, at: at2, draw: draw2, clock }) {
+    const view = (
+      /** @type {Window} */
+      doc.defaultView
+    );
+    const page = doc.documentElement;
+    let pending = null;
+    let open = null;
+    let leaving = null;
+    const cancel = () => {
+      if (pending) clock.clearTimeout(pending.timer);
+      pending = null;
+    };
+    const stay = () => {
+      if (leaving !== null) clock.clearTimeout(leaving);
+      leaving = null;
+    };
+    const close = () => {
+      stay();
+      open?.node.remove();
+      open = null;
+    };
+    const dismiss = () => {
+      cancel();
+      close();
+    };
+    const leave = () => {
+      if (open && leaving === null) leaving = clock.setTimeout(close, LEAVE_MS);
+    };
+    const inCard = (target) => Boolean(open?.node.contains(
+      /** @type {Node} */
+      target
+    ));
+    const place = ({ hit: { rect }, node }) => {
+      Object.assign(node.style, { left: "0px", top: "0px", maxHeight: "" });
+      const { offsetWidth: width, offsetHeight: height } = node;
+      const below = page.clientHeight - rect.bottom - EDGE;
+      const above = rect.top - EDGE;
+      const down = height <= below || below >= above;
+      const room = Math.max(0, down ? below : above);
+      Object.assign(node.style, {
+        maxHeight: `${room}px`,
+        top: `${down ? rect.bottom : rect.top - Math.min(height, room)}px`,
+        left: `${Math.max(EDGE, Math.min(rect.left, page.clientWidth - width - EDGE))}px`
+      });
+    };
+    const show = () => {
+      const { hit, x, y } = (
+        /** @type {NonNullable<typeof pending>} */
+        pending
+      );
+      pending = null;
+      const now = at2(doc.elementFromPoint(x, y), x, y);
+      if (!now || !same(now, hit)) return;
+      close();
+      const node = doc.createElement("div");
+      node.className = "lt-card";
+      node.setAttribute("popover", "manual");
+      draw2(node, now.issue);
+      node.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+      node.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        for (const type of HELD) doc.addEventListener(type, held, true);
+      });
+      node.addEventListener("click", (e) => {
+        if (
+          /** @type {Element} */
+          e.target.closest("button")
+        ) close();
+      });
+      doc.body.append(node);
+      node.showPopover();
+      open = { hit: now, x, y, node };
+      place(open);
+    };
+    const onMove = ({ target, clientX: x, clientY: y, pointerType, buttons }) => {
+      if (pointerType === "touch" || buttons) return cancel();
+      const onCard = inCard(target);
+      const hit = onCard ? null : at2(target, x, y);
+      if (onCard || open && hit && same(hit, open.hit)) {
+        cancel();
+        return stay();
+      }
+      leave();
+      if (!hit) return cancel();
+      if (pending && same(hit, pending.hit)) return void Object.assign(pending, { x, y });
+      cancel();
+      pending = { hit, x, y, timer: clock.setTimeout(show, DWELL_MS) };
+    };
+    const held = (e) => {
+      const move = e.type === "pointermove";
+      if (move && e.buttons) return e.stopPropagation();
+      if (!move) e.stopPropagation();
+      for (const type of HELD) doc.removeEventListener(type, held, true);
+    };
+    const onLeave = () => {
+      cancel();
+      leave();
+    };
+    const onKey = (e) => {
+      if (MODIFIERS.has(e.key)) return;
+      const was = open;
+      dismiss();
+      if (was && e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    const onOutside = (e) => {
+      if (!inCard(e.target)) dismiss();
+    };
+    const passive = { capture: true, passive: true };
+    const wired = (
+      /** @type {[EventTarget, string, any, any?][]} */
+      [
+        [doc, "pointermove", onMove, passive],
+        [page, "pointerleave", onLeave],
+        [doc, "pointerdown", onOutside, true],
+        [view, "keydown", onKey, true],
+        [view, "scroll", onOutside, passive],
+        [view, "resize", dismiss]
+      ]
+    );
+    for (const [target, type, fn, options] of wired) target.addEventListener(type, fn, options);
+    return {
+      /** After the underlines change: closes the card if its word is no longer at its point, and follows a moved word. */
+      refresh() {
+        if (!open) return;
+        const { hit, x, y } = open;
+        const now = at2(doc.elementFromPoint(x, y), x, y);
+        if (!now || !same(now, hit)) return close();
+        open.hit = now;
+        if (now.rect.top !== hit.rect.top || now.rect.left !== hit.rect.left) place(open);
+      },
+      stop() {
+        for (const [target, type, fn, options] of wired) target.removeEventListener(type, fn, options);
+        for (const type of HELD) doc.removeEventListener(type, held, true);
+        dismiss();
+      }
+    };
+  }
+
+  // worker-client.mjs
+  function createWorkerClient({ start, limit = 5e3, clock = globalThis, onOff }) {
+    let config, worker, running, job, n = 0, tail = Promise.resolve();
+    const told = /* @__PURE__ */ new Set();
+    const stop = () => {
+      if (worker) {
+        worker.onmessage = worker.onerror = null;
+        worker.terminate();
+      }
+      worker = running = null;
+    };
+    const settle = (answer) => {
+      if (!job) return;
+      clock.clearTimeout(job.timer);
+      const { resolve } = job;
+      job = null;
+      resolve(answer);
+    };
+    const off = (id, reason) => {
+      if (told.has(id)) return;
+      told.add(id);
+      onOff(id, reason);
+    };
+    const receive = (data) => {
+      if ("running" in data) {
+        running = data.running;
+        return;
+      }
+      if (data.n !== job?.n) return;
+      for (const id of data.failed ?? []) if (config.own.some((o) => o.id === id)) off(id, "unreadable");
+      settle(data);
+    };
+    function post() {
+      try {
+        if (!worker) {
+          worker = start();
+          worker.onmessage = ({ data }) => receive(data);
+          worker.onerror = fail;
+          worker.postMessage(config);
+        }
+      } catch {
+        return fail();
+      }
+      clock.clearTimeout(job.timer);
+      job.n = ++n;
+      job.timer = clock.setTimeout(fail, limit);
+      worker.postMessage({ ...job.request, n });
+    }
+    function fail() {
+      const id = running;
+      stop();
+      if (!id) return settle(null);
+      config = { ...config, own: config.own.filter((o) => o.id !== id) };
+      if (job) post();
+      off(id, "hung");
+    }
+    return {
+      configure(next2) {
+        config = next2;
+        told.clear();
+        stop();
+        settle(null);
+      },
+      check(request) {
+        const p = tail.then(() => new Promise((resolve) => {
+          job = { request, resolve };
+          post();
+        }));
+        tail = p.then(() => {
+        });
+        return p;
+      },
+      crash() {
+        fail();
+      }
+      // only for the demo
+    };
+  }
+
+  // check-lines.mjs
+  async function checkLines({ lines: lines2, sizes, check: check2, skipped: skipped2, onAnswer, current = () => true, most = 3 }) {
+    let hung = 0;
+    const todo = lines2.filter((l) => !skipped2.has(l.text));
+    for (let from = 0, k = 0; from < todo.length; from += sizes[k], k = Math.min(k + 1, sizes.length - 1)) {
+      const batch = todo.slice(from, from + sizes[k]);
+      const answer = await check2({ lines: batch });
+      if (!current()) return "old";
+      if (answer) {
+        onAnswer(answer);
+        continue;
+      }
+      const works = await check2({ lines: [] });
+      if (!current()) return "old";
+      if (!works) return "broken";
+      for (const l of batch) {
+        if (skipped2.has(l.text)) continue;
+        const one = await check2({ lines: [l] });
+        if (!current()) return "old";
+        if (one) {
+          onAnswer(one);
+          continue;
+        }
+        skipped2.add(l.text);
+        if (++hung === most) return "broken";
+      }
+    }
+    return "done";
+  }
+
+  // page.mjs
+  var $ = (id) => document.getElementById(id);
+  var RULES = [
+    { id: "en.in-order-to", pattern: ["in", "order", "to"], fix: ["to"], message: '"to" is shorter.' },
+    { id: "en.utilize", pattern: ["utilize"], fix: ["use"], message: '"use" is simpler.' },
+    { id: "en.irregardless", pattern: ["irregardless"], fix: ["regardless"], message: '"irregardless" is not standard.' },
+    { id: "en.very", pattern: ["very"], fix: [], message: "Consider a stronger word." },
+    { id: "demo.slow", line: "(b+)+$", fix: [], message: "A rule that hangs on one line of this demo." }
+  ];
+  var SLOW = "b".repeat(40) + "!";
+  var HANG = "a".repeat(40) + "!";
+  var lines = /* @__PURE__ */ new Map();
+  var first = ["We utilize the tool in order to save time.", "Irregardless of the weather, we go.", "This is very good."];
+  for (let i = 0; i < 40; i++) lines.set(`l${i}`, i < 3 ? first[i] : i === 20 ? "In the middle we utilize a second tool." : i === 39 ? "At the end we utilize a third tool." : `Plain line ${i + 1}.`);
+  var note = $("note");
+  var draw = (id) => {
+    let el = note.querySelector(`[data-guid="${id}"]`);
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "listitem";
+      el.dataset.guid = id;
+      el.innerHTML = '<div class="line-div"><span class="lineitem-text"></span></div>';
+      note.append(el);
+    }
+    el.querySelector("span").textContent = lines.get(id);
+  };
+  for (const id of lines.keys()) draw(id);
+  var log = [];
+  var say = (t) => {
+    log.unshift(t);
+    log.length = Math.min(log.length, 12);
+    state();
+  };
+  var own = [];
+  var findings = /* @__PURE__ */ new Map();
+  var kept = 0;
+  var made = 0;
+  var status = "checking";
+  var redraws = 0;
+  var broken = false;
+  var skipped = /* @__PURE__ */ new Set();
+  var checked = /* @__PURE__ */ new Map();
+  var sentLines = 0;
+  var all = () => [...findings.values()].flat().sort((a, b) => Boolean(b.replacements.length) - Boolean(a.replacements.length));
+  var panelRoot = () => {
+    const el = $("state"), host = el.querySelector(":scope > .prose-host") ?? el.appendChild(Object.assign(document.createElement("div"), { className: "prose-host" }));
+    return host.shadowRoot ?? host.attachShadow({ mode: "open" });
+  };
+  var panel = panelRoot();
+  var style = document.createElement("style");
+  style.textContent = "/* PROTOTYPE, throwaway. The styles of the panel. They stand inside its shadow root, which the styles of the page do not reach. */\npre { white-space: pre-wrap; font-size: 11px; }\ninput { border: 1px solid #1a73e8; }\n";
+  var root = Object.assign(document.createElement("div"), { className: "prose-panel" });
+  panel.replaceChildren(style, root);
+  var state = () => {
+    const old = root.getRootNode().activeElement, keep = old && [old.name, old.value, old.selectionStart, old.selectionEnd];
+    const input = document.createElement("input"), pre = document.createElement("pre");
+    input.name = "search";
+    root.replaceChildren(input, pre);
+    if (keep?.[0] === "search") {
+      input.value = keep[1];
+      input.focus();
+      input.setSelectionRange(keep[2], keep[3]);
+    }
+    pre.textContent = JSON.stringify({ status, skippedLines: skipped.size, linesSentAtLastCheck: sentLines, findings: all().map((f) => `${f.lineId}: ${f.ruleId}`), findingsKeptAtLastCheck: kept, findingsNewAtLastCheck: made, ownPatterns: own.map((o) => `${o.text}${o.off ? "  (turned off: it hung)" : ""}`), ourCard: Boolean(document.querySelector(".prose-card")), ltCard: Boolean(document.querySelector(".lt-card")), redraws, log }, null, 2);
+  };
+  var chunkOf = (id) => buildChunks([{ id, segments: [{ type: "text", text: lines.get(id) }] }], Infinity).chunks[0];
+  var ltMarks = createMarks({ doc: document, highlights: CSS.highlights, onRedraw: () => ltCard?.refresh() });
+  var button = (root2, text, fn) => {
+    const b = document.createElement("button");
+    b.textContent = text;
+    b.onclick = fn;
+    root2.append(b);
+    return b;
+  };
+  var drawCard = (title, long) => (root2, issue) => {
+    const p = document.createElement("p");
+    p.textContent = `${title}: ${issue.message}${long ? " More text that LT could show here.".repeat(4) : ""}`;
+    root2.append(p);
+    for (const r of issue.replacements) button(root2, r, () => {
+      lines.set(issue.lineId, lines.get(issue.lineId).replace(issue.matchedText, r));
+      draw(issue.lineId);
+      say(`${title} fixed "${issue.matchedText}"`);
+      check();
+    });
+    button(root2, "Ignore", () => say(`${title}: ignore clicked`));
+  };
+  var ltCard = createCard({ doc: document, at: ltMarks.at, draw: drawCard("LT", true), clock: window });
+  var ltKnown = /* @__PURE__ */ new Map();
+  var ltFind = (id, t) => {
+    const key = `${id}:${t}`;
+    if (!ltKnown.has(key)) ltKnown.set(key, [...t.matchAll(/utilize|irregardless|order/gi)].flatMap((m) => mapMatches(chunkOf(id), [{ offset: m.index, length: m[0].length, message: "Possible problem.", replacements: [{ value: "use" }], rule: { id: "LT_RULE" } }], "note")));
+    return ltKnown.get(key);
+  };
+  var ltShow = () => ltMarks.set(/* @__PURE__ */ new Map([[note, $("lt").checked ? [...lines].flatMap(([id, t]) => ltFind(id, t)) : []]]));
+  var ROOM = 120;
+  var LATER = 50;
+  var marks = createMarks({ doc: document, highlights: { set: (_, h) => CSS.highlights.set("prose-issue", h), delete: () => CSS.highlights.delete("prose-issue") }, onRedraw: () => {
+    redraws++;
+    follow("move");
+  } });
+  var FAR = 1e6;
+  var why = "point";
+  var side = null;
+  var next = null;
+  var at = (target, x, y) => {
+    if (why === "close") return null;
+    const hit = marks.at(target, x, y);
+    if (!hit) return null;
+    if (why === "point") {
+      const lt = document.querySelector(".lt-card");
+      next = !lt ? null : lt.getBoundingClientRect().top >= hit.rect.bottom - 1 ? "above" : "below";
+      if (next && (next === "above" ? hit.rect.top : document.documentElement.clientHeight - hit.rect.bottom) - 8 < ROOM) return null;
+    }
+    const { left, right, top, bottom } = hit.rect, on = why === "point" ? next : side;
+    return { ...hit, rect: { left, right, top: on === "below" ? top - FAR : top, bottom: on === "above" ? bottom + FAR : bottom } };
+  };
+  var card = createCard({ doc: document, at, draw: (root2, issue) => {
+    side = next;
+    root2.className = "prose-card";
+    drawCard("Prose", false)(root2, issue);
+  }, clock: { setTimeout: (fn, ms) => setTimeout(fn, ms + LATER), clearTimeout: (t) => clearTimeout(t) } });
+  function follow(reason) {
+    why = reason;
+    card?.refresh();
+    why = "point";
+  }
+  new MutationObserver((records) => {
+    if (records.some((r) => [...r.addedNodes].some((n) => n.classList?.contains("lt-card")))) follow("close");
+    state();
+  }).observe(document.body, { childList: true });
+  var url = URL.createObjectURL(new Blob(['(() => {\n  // language.mjs\n  var LINK = "<seg/>";\n  var list = (s) => s.trim().split(/\\s+/);\n  var WORDS = {\n    de: list(`der die das den dem des ein eine einen einem einer und oder aber auch noch nur nicht ist sind sein ihre haben hatte\nwird wurde werden mit von zu zum zur auf f\\xFCr aus bei nach \\xFCber unter vor durch gegen ohne um im beim vom als dass weil\nwenn dann sich ich er sie es wir uns ihr mir mich kann k\\xF6nnen muss sehr wie wo hier dort diese dieser dieses jede alle\nalles heute immer wieder zwischen bis dabei damit dazu doch schon seit sowie`),\n    en: list(`the of and to a is it that for on are as with be at this have from or by not but what all were we when there can which\nhow out about many then them some would like into has more see people than been who find down did come made over only\nvery after our just think where much before too any same well must because here why my you your his her him she its\nthey i`)\n  };\n  var NO_END = {\n    en: /(?:^|[\\s(])(?:e\\.g|i\\.e|vs|cf|Dr|Mr|Mrs|Ms|Prof|St|No|Fig|approx|\\p{Lu})\\.$/u,\n    de: /(?:^|[\\s(])(?:z\\.\\s?B|d\\.\\s?h|u\\.\\s?a|z|d|u|o|i|bzw|ca|ggf|evtl|inkl|vgl|Dr|Prof|Nr|Str|Hr|Fr|St|Abs|Art|Mio|Mrd|\\d{1,2}|\\p{Lu})\\.$/u\n  };\n  var of = new Map(Object.entries(WORDS).flatMap(([l, ws]) => ws.map((w) => [w, l])));\n  var W = "A-Za-z0-9_\\\\u00C0-\\\\u00D6\\\\u00D8-\\\\u00F6\\\\u00F8-\\\\u024F";\n  var latin = (s) => {\n    let out = "", set = false;\n    for (let i = 0; i < s.length; i++) {\n      const c = s[i], two = s.slice(i, i + 2);\n      if (c === "\\\\") {\n        i++;\n        if (two === "\\\\W" && set) throw new SyntaxError("\\\\W inside brackets");\n        out += two === "\\\\b" && !set ? `(?:(?<=[${W}])(?![${W}])|(?<![${W}])(?=[${W}]))` : two === "\\\\w" ? set ? W : `[${W}]` : two === "\\\\W" ? `[^${W}]` : two;\n        continue;\n      }\n      if (c === "[") set = true;\n      if (c === "]") set = false;\n      out += c;\n    }\n    return out;\n  };\n\n  // engine.mjs\n  var TOKEN = /<seg\\/>|[\\p{L}\\p{N}\\p{M}_]+(?:[-\u2011][\\p{L}\\p{N}\\p{M}_]+)*|\\s+|[^\\s]/gu;\n  var START = { text: "", low: "", at: 0, space: false };\n  function tokens(s, language) {\n    let out = [];\n    let space = false;\n    for (const m of s.matchAll(TOKEN)) {\n      if (/^\\s/.test(m[0])) {\n        space = true;\n        continue;\n      }\n      out.push({ text: m[0], low: m[0].toLowerCase(), at: m.index, space });\n      space = false;\n    }\n    for (const t of out) if (t.text === "\\u2019") t.key = t.low = "\'";\n    if (language === "en") {\n      const o = [];\n      for (let i = 0; i < out.length; i++) {\n        const [a, b, c] = [out[i], out[i + 1], out[i + 2]];\n        if (b && c && /^[\'\u2019]$/.test(b.text) && !b.space && !c.space && /\\p{L}$/u.test(a.text)) {\n          const nt = /^t$/i.test(c.text) && /n$/i.test(a.text) && a.text.length > 1;\n          if (nt || /^(s|m|re|ll|ve|d)$/i.test(c.text)) {\n            const head = nt ? a.text.slice(0, -1) : a.text, tail = (nt ? a.text.slice(-1) : "") + b.text + c.text, key = tail.replace("\\u2019", "\'");\n            o.push({ ...a, text: head, low: head.toLowerCase() }, { text: tail, key, low: key.toLowerCase(), at: a.at + head.length, space: false });\n            i += 2;\n            continue;\n          }\n        }\n        o.push(a);\n      }\n      out = o;\n    }\n    return out;\n  }\n  function sentences(line, language) {\n    const out = [];\n    let from = 0;\n    const no = NO_END[language];\n    for (const m of line.matchAll(/[.!?\u2026]+["\u201C\u201D\xBB\')\\]]*\\s+(?=[\\p{Lu}"\u201E\u201C\xAB(\\d])/gu)) {\n      const e = m.index + m[0].length;\n      if (no?.test(line.slice(Math.max(from, m.index - 8), m.index + 1))) continue;\n      out.push([from, line.slice(from, e)]);\n      from = e;\n    }\n    if (from < line.length) out.push([from, line.slice(from)]);\n    return out;\n  }\n  var regex = (src, flags) => new RegExp(latin(src), `${flags}u`);\n  var LETTER = "[\\\\p{L}\\\\p{N}\\\\p{M}]";\n  var phrase = (text, language) => text.trim().split(/\\s+/).flatMap((w) => w.includes("*") ? [{ word: [{ re: w.split("*").map((s) => s.replace(/[\\\\^$.*+?()[\\]{}|/-]/g, "\\\\$&")).join(`${LETTER}*`) }] }] : tokens(w, language).map((t) => t.key ?? t.text));\n  var matcher = (list2) => {\n    if (!list2) return null;\n    const m = { low: /* @__PURE__ */ new Set(), exact: /* @__PURE__ */ new Set(), re: [], start: false, end: false };\n    for (const t of list2) {\n      if (typeof t === "string") m.low.add(t.toLowerCase());\n      else if (t.at) m[t.at] = true;\n      else if (t.is) for (const w of t.is) m.exact.add(w);\n      else m.re.push(regex(`^(?:${t.re})$`, t.case ? "" : "i"));\n    }\n    return m;\n  };\n  var hits = (m, t) => m.start && t === START || m.end && t.last || m.low.has(t.low) || m.exact.has(t.key ?? t.text) || m.re.some((r) => r.test(t.key ?? t.text));\n  var compile = (p) => {\n    if (typeof p === "string") p = { word: [p] };\n    const min = p.min ?? 1;\n    return { word: matcher(p.word), but: matcher(p.but), before: matcher(p.before), after: matcher(p.after), min, max: p.max === -1 ? 99 : p.max ?? Math.max(1, min), gap: p.gap ?? 0, space: p.space };\n  };\n  function fits(p, ts, i) {\n    const t = ts[i];\n    if (i === 0) return Boolean(p.word?.start);\n    if (t.text === LINK) return false;\n    if (p.space !== void 0 && p.space !== t.space) return false;\n    if (p.word && !hits(p.word, t)) return false;\n    if (p.but && hits(p.but, t)) return false;\n    return !(p.before && hits(p.before, ts[i - 1]));\n  }\n  function match(ps, ts, k, i, pos, failed2) {\n    if (k === ps.length) return i;\n    if (failed2?.has(k * ts.length + i)) return -1;\n    const p = ps[k];\n    let n = 0;\n    while (n < p.max && i + n < ts.length && fits(p, ts, i + n)) n++;\n    for (let c = n; c >= p.min; c--) {\n      pos[k] = c ? [i, i + c - 1] : null;\n      const e = i + c, gap = c ? p.gap === -1 ? ts.length : p.gap : 0;\n      for (let g = 0; g <= gap && e + g <= ts.length; g++) {\n        if (c && p.after && ts[e + g] && hits(p.after, ts[e + g])) break;\n        const r = match(ps, ts, k + 1, e + g, pos, failed2);\n        if (r >= 0) return r;\n        if (k + 1 === ps.length) break;\n      }\n    }\n    failed2?.add(k * ts.length + i);\n    return -1;\n  }\n  var memo = (ps) => ps.some((p) => p.gap === -1) ? /* @__PURE__ */ new Set() : void 0;\n  var like = (old, t) => {\n    const w = t.split(/\\s/)[0];\n    if (w !== w.toLowerCase() || t === old.toLowerCase() || !/^\\p{Lu}/u.test(old)) return t;\n    return /\\p{L}.*\\p{L}/u.test(old) && old === old.toUpperCase() ? t.toUpperCase() : LETTERS.startupper(t);\n  };\n  function resolve(found) {\n    const better = (a, b) => (b.own ?? 0) - (a.own ?? 0) || Boolean(b.replacements.length) - Boolean(a.replacements.length) || b.length - a.length || a.offset - b.offset || (a.at ?? 0) - (b.at ?? 0);\n    const out = [];\n    for (const f of [...found].sort(better)) if (!out.some((o) => f.offset < o.offset + o.length && o.offset < f.offset + f.length)) out.push(f);\n    return out.sort((a, b) => a.offset - b.offset);\n  }\n  var wordBefore = new RegExp(`(?:${LETTER}|${LINK})\\\\s*$`, "u");\n  var wordAfter = new RegExp(`^\\\\s*(?:${LETTER}|${LINK})`, "u");\n  var deletable = (before, after) => wordAfter.test(after) || wordBefore.test(before) && !/^\\s*[,;:]/.test(after);\n  var vowel = (s) => /^(?:hour|honest|honou?r|heir|(?!eu|uni(?![nm])|us[aeiu]|ut[ei]|ur[aeio]|ubi|one(?![a-z])|once)[aeiou])/i.test(s);\n  var safe = (text, from, to, value, language) => {\n    const before = text.slice(Math.max(0, from - 20), from), after = text.slice(to);\n    if (value === "" && !deletable(before, after)) return false;\n    return language !== "en" || !/(?:^|[^\\p{L}\\p{N}])an?\\s+$/iu.test(before) || vowel(text.slice(from)) === vowel((value + after).trimStart());\n  };\n  var LETTERS = { startupper: (t) => t.charAt(0).toUpperCase() + t.slice(1), startlower: (t) => t.charAt(0).toLowerCase() + t.slice(1), alllower: (t) => t.toLowerCase(), allupper: (t) => t.toUpperCase(), firstupper: (t) => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase(), preserve: (t, old) => like(old, t) };\n  var ownFix = (fix, m) => {\n    const value = (fix ?? "").replace(/\\$([1-9])/g, (s, n) => n < m.length ? m[n] ?? "" : s);\n    return value && value !== m[0] ? [{ value }] : [];\n  };\n  function createEngine({ rules, language, own: patterns = [], onRun = () => {\n  }, onFail = () => {\n  }, capital = true }) {\n    const byWord = /* @__PURE__ */ new Map(), byRe = [], always = [], line = [], vocab = /* @__PURE__ */ new Map(), dead = /* @__PURE__ */ new Set();\n    const own = [], phrases = patterns.filter((o) => o.regex === false).map((o) => ({ id: o.id, pattern: phrase(o.text, language), fix: o.fix ? [o.fix] : [], message: o.message, group: "own", own: 1 }));\n    for (const o of patterns) if (o.regex !== false) try {\n      own.push({ ...o, re: regex(o.text, "gi") });\n    } catch {\n      onFail(o.id);\n    }\n    const parts = (f) => (typeof f === "string" ? [f] : f).map((x) => x.find ? { ...x, find: regex(x.find, x.case ? "g" : "gi") } : x);\n    const index = (w, r) => {\n      const k = w.toLowerCase();\n      const a = byWord.get(k);\n      if (a) a.push(r);\n      else byWord.set(k, [r]);\n    };\n    for (const [at, rule] of [...rules, ...phrases].entries()) {\n      const fix = rule.fix.map(parts), message = parts(rule.message);\n      if (rule.line !== void 0) {\n        const flags = rule.case ? "g" : "gi";\n        line.push({ at, rule, fix, message, re: regex(rule.line, flags), not: (rule.not ?? []).map((x) => regex(x, flags)) });\n        continue;\n      }\n      const r = { at, rule, fix, message, ps: rule.pattern.map(compile), not: (rule.not ?? []).map((a) => a.map(compile)) };\n      let best = null, re = null;\n      for (const p of r.ps) {\n        if (p.min < 1 || !p.word || p.word.start || p.word.end) continue;\n        if (p.word.re.length) {\n          if (!p.word.re.some((x) => /^\\^\\(\\?:\\.[*+]\\)\\$$/.test(x.source))) re ??= p.word;\n          continue;\n        }\n        const list2 = [...p.word.low, ...p.word.exact];\n        const cost = list2.length + (list2.some((w) => w.length < 4) ? 50 : 0);\n        if (!best || cost < best.cost) best = { cost, list: list2 };\n      }\n      if (best) for (const w of best.list) index(w, r);\n      else if (re) byRe.push([re, r]);\n      else always.push(r);\n    }\n    const candidates = (t) => {\n      let c = vocab.get(t.key ?? t.text);\n      if (!c) {\n        c = [...byWord.get(t.low) ?? []];\n        for (const [m, r] of byRe) if (hits(m, t)) c.push(r);\n        vocab.set(t.key ?? t.text, c);\n      }\n      return c;\n    };\n    const reach = (r, ts) => {\n      const to = new Array(ts.length).fill(-1);\n      for (const p of r.not) {\n        const failed2 = memo(p);\n        for (let i = 0; i < ts.length; i++) {\n          const e = match(p, ts, 0, i, [], failed2);\n          if (e > i) to[i] = Math.max(to[i], e);\n        }\n      }\n      for (let i = 1; i < to.length; i++) to[i] = Math.max(to[i], to[i - 1]);\n      return to;\n    };\n    const words = (ts, pos) => (n) => {\n      const q = pos[n - 1];\n      let t = "";\n      if (q) for (let i = q[0]; i <= q[1]; i++) t += (i > q[0] && ts[i].space ? " " : "") + ts[i].text;\n      return t;\n    };\n    const render = (parts2, get) => parts2.map((x) => {\n      if (typeof x === "string") return x;\n      const old = get(x.n);\n      let t = old;\n      if (x.find) t = (x.case ? t : t.toLowerCase()).replace(x.find, x.put);\n      return x.letters ? LETTERS[x.letters](t, old) : t;\n    }).join("");\n    const finding = (rule, message, text, from, to, fixes, first) => {\n      const old = text.slice(from, to);\n      const copy = capital && (first || language !== "de" || old === old.toUpperCase());\n      const changed = [...new Set(fixes.map((f) => copy ? like(old, f) : f))].filter((f) => f !== old);\n      if (fixes.some(Boolean) && !changed.length && capital && !rule.own) return null;\n      const values = changed.filter((f) => safe(text, from, to, f, language));\n      return { ...rule.own && { own: 1 }, offset: from, length: to - from, message, replacements: values.map((value) => ({ value })), rule: { id: rule.id, category: { id: rule.group ?? "", name: rule.group ?? "" } } };\n    };\n    const spans = (text, list2) => list2.flatMap((re) => [...text.matchAll(re)].map((m) => [m.index, m.index + m[0].length]));\n    const touches = (list2, m) => list2.some(([a, b]) => m.index < b && a < m.index + m[0].length);\n    function bundled(text, links) {\n      const out = [];\n      for (const [base, s] of sentences(text, language)) {\n        const ts = [START, ...tokens(s, language)];\n        if (ts.length === 1) continue;\n        ts.at(-1).last = true;\n        const set = new Set(always);\n        for (let i = 1; i < ts.length; i++) for (const r of candidates(ts[i])) set.add(r);\n        for (const r of set) {\n          if (dead.has(r.rule.id)) continue;\n          try {\n            const failed2 = memo(r.ps);\n            let not = null;\n            for (let i = 0; i < ts.length; i++) {\n              const pos = [];\n              const e = match(r.ps, ts, 0, i, pos, failed2);\n              if (e < 0 || e === i) continue;\n              let a = i, b = e - 1;\n              if (r.rule.mark) {\n                const used = pos.slice(r.rule.mark[0] - 1, r.rule.mark[1]).filter(Boolean);\n                if (!used.length) continue;\n                a = used[0][0];\n                b = used.at(-1)[1];\n              }\n              while (b > a && !ts[b]) b--;\n              if (r.not.length && (not ??= reach(r, ts))[Math.min(e, ts.length) - 1] > i) continue;\n              const A = ts[a || Math.min(1, ts.length - 1)], B = ts[b];\n              const f = finding(r.rule, render(r.message, words(ts, pos)), text, base + A.at, base + B.at + B.text.length, r.fix.map((x) => render(x, words(ts, pos))), !/[\\p{L}\\p{N}]/u.test(s.slice(0, A.at)));\n              if (f) out.push({ ...f, at: r.at });\n              i = e - 1;\n            }\n          } catch (err) {\n            dead.add(r.rule.id);\n            onFail(r.rule.id);\n          }\n        }\n      }\n      for (const r of line) {\n        let not = null;\n        for (const m of text.matchAll(r.re)) {\n          if (!m[0] || touches(links, m) || touches(not ??= spans(text, r.not), m)) continue;\n          const f = finding(r.rule, render(r.message, (n) => m[n] ?? ""), text, m.index, m.index + m[0].length, r.fix.map((x) => render(x, (n) => m[n] ?? "")), !/[\\p{L}\\p{N}]/u.test(text.slice(sentences(text, language).findLast(([at]) => at <= m.index)[0], m.index)));\n          if (f) out.push({ ...f, at: r.at });\n        }\n      }\n      return out;\n    }\n    return {\n      /** A batch of lines. Each expression of the user runs once over the batch, between two signals. */\n      lines(texts) {\n        const out = texts.map(() => []), links = texts.map((t) => t.includes(LINK) ? spans(t, [/<seg\\/>/g]) : []);\n        for (const o of own) {\n          onRun(o.id);\n          texts.forEach((t, k) => {\n            for (const m of t.matchAll(o.re)) if (m[0] && !touches(links[k], m)) out[k].push({ offset: m.index, length: m[0].length, message: o.message, replacements: ownFix(o.fix, m).filter((f) => safe(t, m.index, m.index + m[0].length, f.value, language)), own: 1, rule: { id: o.id, category: { id: "own", name: "My patterns" } } });\n          });\n          onRun(null);\n        }\n        texts.forEach((t, k) => out[k].push(...bundled(t, links[k])));\n        return out;\n      },\n      stats: { byWord: rules.length - byRe.length - always.length - line.length, byRe: byRe.length, always: always.length, line: line.length }\n    };\n  }\n\n  // worker.mjs\n  var engine;\n  var failed = [];\n  self.onmessage = ({ data }) => {\n    if (data.rules) {\n      failed = [];\n      engine = createEngine({ language: "en", ...data, onRun: (id) => postMessage({ running: id }), onFail: (id) => failed.push(id) });\n      return;\n    }\n    const answers = engine.lines(data.lines.map((l) => l.text)).map(resolve);\n    postMessage({ n: data.n, matches: Object.fromEntries(data.lines.map((l, i) => [l.id, answers[i]])), failed });\n  };\n})();\n'], { type: "text/javascript" }));
+  var deaf = () => ({ postMessage() {
+  }, terminate() {
+  } });
+  var client = createWorkerClient({
+    start: () => broken ? deaf() : new Worker(url),
+    limit: 1e3,
+    onOff: (id) => {
+      own.find((o) => o.id === id).off = true;
+      say(`Own pattern ${id} hung. It is off, and a new worker runs.`);
+    }
+  });
+  var configure = () => {
+    skipped.clear();
+    checked.clear();
+    client.configure({ rules: RULES, own: own.filter((o) => !o.off) });
+  };
+  var withAdvice = (list) => list.flatMap((m) => [{ ...m, message: "Advice on the same words.", replacements: [], rule: { ...m.rule, id: `${m.rule.id}.advice` } }, m]);
+  var equal = (a, b) => a.ruleId === b.ruleId && a.id === b.id && a.lineText === b.lineText && a.message === b.message && a.replacements.join("\n") === b.replacements.join("\n");
+  var turn = 0;
+  var extra = false;
+  async function check() {
+    const mine = ++turn;
+    status = "checking";
+    kept = made = sentLines = 0;
+    state();
+    const sent = new Map([...lines.keys()].filter((id) => lines.get(id)).map((id) => [id, chunkOf(id)]));
+    const changed = [...sent].filter(([id, c]) => checked.get(id) !== c.plainText);
+    sentLines = changed.length;
+    const result = await checkLines({ lines: changed.map(([id, c]) => ({ id, text: c.plainText })), sizes: [20, 200], check: client.check, skipped, current: () => mine === turn, onAnswer: ({ matches }) => {
+      for (const id in matches) {
+        checked.set(id, sent.get(id).plainText);
+        const old = findings.get(id) ?? [];
+        findings.set(id, mapMatches(sent.get(id), extra ? withAdvice(matches[id]) : matches[id], "note").map((f) => {
+          const same2 = old.find((o) => equal(o, f));
+          same2 ? kept++ : made++;
+          return same2 ?? f;
+        }));
+      }
+      marks.set(/* @__PURE__ */ new Map([[note, all()]]));
+    } });
+    if (result === "old") return;
+    if (result === "broken") {
+      status = "stopped";
+      say("The worker does not answer. Checking stopped.");
+      return;
+    }
+    for (const [id, c] of sent) if (skipped.has(c.plainText)) findings.delete(id);
+    marks.set(/* @__PURE__ */ new Map([[note, all()]]));
+    status = "done";
+    ltShow();
+    state();
+  }
+  var actions = {
+    editOther() {
+      lines.set("l5", `Plain line 6, edited ${Date.now() % 1e3}. We utilize it.`);
+      draw("l5");
+      check();
+    },
+    editThis() {
+      lines.set("l20", "In the middle we use a second tool.");
+      draw("l20");
+      check();
+    },
+    hang() {
+      lines.set("l10", HANG);
+      draw("l10");
+      own.push({ id: `own.${own.length + 1}`, text: "(a+)+$", message: "My pattern" });
+      configure();
+      check();
+    },
+    goodOwn() {
+      own.push({ id: `own.${own.length + 1}`, text: "plain (line)", fix: "simple $1", message: "My pattern" });
+      configure();
+      check();
+    },
+    slowLine() {
+      lines.set("l12", SLOW);
+      draw("l12");
+      lines.set("l13", SLOW);
+      draw("l13");
+      check();
+    },
+    breakWorker() {
+      broken = true;
+      configure();
+      check();
+    },
+    repair() {
+      broken = false;
+      configure();
+      check();
+    },
+    crash() {
+      say("Worker crashed (simulated).");
+      client.crash();
+    },
+    again() {
+      configure();
+      check();
+    },
+    sameWord() {
+      extra = true;
+      checked.clear();
+      check();
+    },
+    scroll(id) {
+      note.querySelector(`[data-guid="${id}"]`).scrollIntoView({ block: id === "l0" ? "start" : id === "l39" ? "end" : "center" });
+    }
+  };
+  var WALKS = {
+    "A. Open card during a check": [["Go to line 21", () => actions.scroll("l20")], 'Point at "utilize". Two cards open.', ["Edit another line", actions.editOther], 'Both cards stay open: "findingsKeptAtLastCheck" is above 0.', ["Edit line 21 itself", actions.editThis], "The cards close, because the word is gone."],
+    "B. A pattern that hangs": [["Add a pattern that works", actions.goodOwn], ["Add the pattern (a+)+$ and a line that makes it hang", actions.hang], "After 1 second here (5 in the plugin), the pattern is off. The other findings, also from the first pattern, are back."],
+    "C. The worker fails": [["Crash once", actions.crash], ["Check again", actions.again], ["A line on which a built-in rule hangs", actions.slowLine], '"skippedLines" is 1. All other lines have their findings.', ["A worker that never answers", actions.breakWorker], "Checking stops and says so.", ["Check this note", actions.repair]],
+    "D. Two cards on one word": [["Middle of the window", () => actions.scroll("l20")], ["Top", () => actions.scroll("l0")], ["Bottom", () => actions.scroll("l39")], 'Point at "utilize" each time. The cards must never cover each other or the word.', 'In line 1, point at "in" until our card opens, then move to "order". Ours closes and opens again on the other side.']
+  };
+  var tabs = $("tabs");
+  var steps = $("steps");
+  for (const [name, list] of Object.entries(WALKS)) button(tabs, name, () => {
+    steps.replaceChildren();
+    list.forEach((s) => {
+      const li = document.createElement("li");
+      if (typeof s === "string") li.textContent = s;
+      else button(li, s[0], s[1]);
+      steps.append(li);
+    });
+  });
+  tabs.querySelector("button").click();
+  $("lt").onchange = () => {
+    ltShow();
+    state();
+  };
+  window.demo = { actions, lines, draw, check, all, own: () => own, status: () => status, skipped, client, state, panelRoot, sent: () => sentLines, configure };
+  configure();
+  check();
+})();
+</script></html>

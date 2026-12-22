@@ -1,0 +1,11 @@
+node_modules/
+.beads/
+.beads.gate.lock
+.claude/
+tasks/
+.env
+rules/cache/
+test/live/results/
+/*.md
+!/README.md
+!/NOTICE.md

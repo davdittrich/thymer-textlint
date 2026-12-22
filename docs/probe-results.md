@@ -1,0 +1,312 @@
+# Probe results
+
+## T3, part 1: trial engine outside Thymer (2026-12-22)
+
+**Setup:** Node 26.15.1, one core of an AMD Ryzen 9 9950X3D. LanguageTool rules at commit `d094dda29d76a4e557c3f9c36bbcc9704eaedea0`. The code of this first trial was not kept. Its successor is in `docs/trial/`.
+
+**Text:** 500 lines of Wikipedia articles per language, up to two sentences per line, about 110,000 characters. A second text used 500 wrong example sentences of LanguageTool.
+
+**Phrase rules:** 6,000 simulated phrases of one to three words, taken from the same articles. They match far more often than real style rules would.
+
+### Conversion of LanguageTool rules
+
+| File | Converted | Wrong examples found | Same place and same fix | Correct examples with a false finding |
+| --- | --- | --- | --- | --- |
+| German grammar | 2,372 of 4,718 | 96.6% | 92.8% | 3.1% |
+| German style | 365 of 512 | 95.9% | 85.6% | 7.4% |
+| English grammar | 1,740 of 5,572 | 92.4% | 91.0% | 6.4% |
+| English style | 280 of 535 | 95.5% | 94.3% | 2.1% |
+
+Most rules that did not convert need word-class data. The converted rules include some that LanguageTool has off by default. All four files together take 1.2 MB as JSON.
+
+### Speed and memory
+
+| Measure | German, phrases only | German, with LanguageTool rules | English, phrases only | English, with LanguageTool rules |
+| --- | --- | --- | --- | --- |
+| Rules | 6,000 | 8,737 | 6,000 | 8,020 |
+| Read rules (ms) | 2.6 | 5.6 | 2.7 | 5.8 |
+| Build index (ms) | 12.7 | 19.6 | 12.8 | 25.2 |
+| First check of 500 lines (ms) | 53 | 493 | 67 | 400 |
+| Second check, warm (ms) | 23 | 228 | 36 | 233 |
+| Longest line in the first check (ms) | 7.6 | 26.1 | 11.8 | 29.0 |
+| One edited line, median (ms) | 0.04 | 0.46 | 0.06 | 0.38 |
+| Memory (MB) | 8.0 | 17.9 | 7.9 | 13.4 |
+
+### Language detection
+
+Method: count about 80 common short words per language. Text: LanguageTool's example sentences, joined in groups.
+
+| Sentences | German right | German undecided | German wrong | English right | English undecided | English wrong |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 92.0% | 7.2% | 0.8% | 94.6% | 5.4% | 0.0% |
+| 3 | 97.1% | 2.3% | 0.6% | 99.2% | 0.8% | 0.0% |
+| 5 | 98.0% | 1.2% | 0.8% | 99.8% | 0.2% | 0.0% |
+
+### Not measured
+
+- Any value inside Thymer, on a slow computer, or with `thymer-languagetool` active.
+- The real phrase lists, and rules written as code.
+- Detection of languages other than English and German.
+
+## Reuse of the released code of thymer-languagetool 0.2.0 (2026-12-22)
+
+Run in Node with the test stand-ins of that plugin. Nothing ran inside Thymer.
+
+| Case | Result |
+| --- | --- |
+| `text.js` with a small local engine | One segment and text after a link: underline and fix. Across segments and in the title: finding without a fix |
+| Install as a Git dependency at `v0.2.0` | Imports run. The type check needs `maxNodeModuleJsDepth: 1` |
+| `marks.js` with an own highlight list | The highlight is `prose-issue`. `lt-issue` stays unchanged, also after the stop |
+| `card.js` with an own class and position | Class `prose-card`. Below the word without LT, above it with LT, and below it near the top edge. The card stays open after a redraw |
+
+## Prototype for revision 5 (2026-12-22)
+
+Code and commands: `docs/trial/`. Browser: Chromium 159 without a window. Nothing ran inside Thymer.
+
+### Can one small rule format hold the LanguageTool rules?
+
+Yes. It holds 4,744 of the 4,757 converted rules. The other 13 are: 5 with a mark inside a line expression, 3 with an exception to an exception, and 5 with an expression that JavaScript cannot read in Unicode mode.
+
+| File | In the format | Wrong examples found | Same place and same fix | Correct examples with a false finding | Pass all own examples | Of these, on by default in LanguageTool |
+| --- | --- | --- | --- | --- | --- | --- |
+| German grammar | 2,364 of 2,372 | 96.1% | 94.5% | 1.4% | 2,218 | 2,181 |
+| German style | 365 of 365 | 98.4% | 91.4% | 2.0% | 328 | 310 |
+| English grammar | 1,735 of 1,740 | 96.3% | 94.9% | 3.4% | 1,649 | 1,640 |
+| English style | 280 of 280 | 98.8% | 96.7% | 0.5% | 271 | 163 |
+| Sum | 4,744 of 4,757 | | | | 4,466 | 4,294 |
+
+"Same place and same fix" now compares capital letters too. The first trial did not. The passing rules take 1.36 MB as JSON.
+
+### Which LanguageTool behaviour matters?
+
+`research-2026-12-22.md` lists how LanguageTool reads a pattern. Each behaviour was measured alone. The number is the count of rules that pass all own examples, from 4,369 without any of them.
+
+| Behaviour | Rules | Used |
+| --- | --- | --- |
+| English contractions are two words: do + n't, it + 's | 4,445 | Yes, for English only. German lost 3 rules |
+| `after` also tests the word that would fit the next position | 4,386, and about half the false findings | Yes |
+| `\b` and `\w` know letters such as "ä" | 4,370 | Yes. Words such as "über" need it |
+| A curly apostrophe counts as a straight one | 4,369 | Yes. The examples hold only straight ones |
+| An optional position is skipped if possible | 4,365 | No |
+
+`\p{L}` in the line expressions made the first German line take 320 ms. A fixed range of Latin letters gives the same results in 26 ms.
+
+### Speed of the new engine
+
+500 lines, only LanguageTool rules, one processor core, fresh process, three runs:
+
+| Measure | German | English |
+| --- | --- | --- |
+| Rules | 2,729 | 2,015 |
+| Build the index (ms) | 11 to 14 | 13 to 14 |
+| First check (ms) | 302 to 328 | 166 to 205 |
+| One line, median (ms) | 0.28 | 0.10 |
+| Longest line (ms) | 26 to 31 | 19 to 20 |
+| First check with the first trial's engine (ms) | 373 | 187 to 202 |
+
+### Can a bundled expression hang?
+
+`stress.mjs` ran each of the 764 expressions against texts of 5,000 characters, made from the characters of the expression. None needed 100 ms. Two controls, such as `(a+)+$`, hung and were stopped. The run took 5 seconds.
+
+### Worker, open card, two cards
+
+`drive.mjs` ran 23 checks. All passed.
+
+| Question | Answer |
+| --- | --- |
+| Does a worker from a Blob URL answer? | Yes, in a page from a local file |
+| Does a card stay open during a check? | Yes, if the checker keeps the old finding object. In a control run without this, the card closed |
+| Does a hanging expression stop the checks? | No. After the time limit, the expression is off. The other findings, also those of a second own expression, are back |
+| Two crashes without an answer in between? | Checking stops with an error. "Check this note" starts it again |
+| Can two cards on one word cover each other? | No, at the middle, top and bottom of a window of 800, 420 and 260 pixels. Without 120 pixels of room, our card stays closed |
+| Does a click in our card work beside LT's card? | Yes. LT's card closes when the pointer reaches ours |
+
+## Prototype for revision 6 (2026-12-22)
+
+Code and commands: `docs/trial/`. These numbers replace the ones for revision 5. Browser: Chromium without a window. Nothing ran inside Thymer.
+
+### LanguageTool rules
+
+| File | In the format | Wrong examples found | Same place and same fix | Correct examples with a false finding | Pass all own examples | Of these, on by default in LanguageTool |
+| --- | --- | --- | --- | --- | --- | --- |
+| German grammar | 2,364 of 2,372 | 97.2% | 95.9% | 0.5% | 2,258 | 2,189 |
+| German style | 365 of 365 | 98.9% | 95.3% | 2.0% | 342 | 289 |
+| English grammar | 1,735 of 1,740 | 96.4% | 95.5% | 0.6% | 1,668 | 1,637 |
+| English style | 280 of 280 | 98.8% | 96.7% | 0.0% | 272 | 145 |
+| Sum | 4,744 of 4,757 | | | | 4,540 | 4,260 |
+
+The passing rules take 1,451,893 bytes as JSON. The number "on by default" fell, because the converter now counts `picky` rules as off.
+
+**Capital letters:** a replacement copies the form of the matched text. The table shows how many rules failed an example, with and without this. It was measured before the German exception existed:
+
+| Replacement | German grammar | German style | English grammar | English style |
+| --- | --- | --- | --- | --- |
+| Written as in the rule | 201 | 48 | 176 | 40 |
+| Copies the form | 163 | 25 | 71 | 8 |
+
+In German, a replacement now copies the capital letter only at the start of a sentence, or if the whole text is in capitals. Copying it everywhere turned adjectives into nouns.
+
+### Speed
+
+500 lines, only LanguageTool rules, one processor core, fresh process, several runs:
+
+| Measure | German | English |
+| --- | --- | --- |
+| Rules | 2,600 | 1,940 |
+| Build the index (ms) | 2 to 5 | 2 to 5 |
+| First check (ms) | 114 to 161 | 43 to 55 |
+| One line, median (ms) | 0.21 to 0.30 | 0.08 to 0.10 |
+| Longest line (ms) | 1.6 to 3.9 | 1.1 to 1.8 |
+
+### Slow rules
+
+`stress.mjs` runs each expression alone and each complete rule through the engine, on lines of 5,000 characters. The first run found about 40 rules that needed 0.1 to over 2 seconds. The cause was the engine: it tested the exceptions again for each match, and repeated failed attempts in gaps without a limit. After the change, none of 792 expressions and 4,429 word rules needed 100 ms. Both controls, which must be slow, were caught. The run takes about 8 seconds.
+
+### Lines that hang, cards, fixes
+
+`cases.mjs` passed. `drive.mjs` ran 33 checks, and all passed.
+
+| Question | Answer |
+| --- | --- |
+| Does a line that always hangs stop the checks? | No. The line is skipped, and the other lines keep their findings. With a time limit of 1,000 ms this took 2,017 ms once, and 25 ms at the next check |
+| Does a hanging expression of the user stop the checks? | No. It is off after 1,021 ms, with the same limit |
+| What if the worker itself is broken? | An empty request gets no answer either, and checking stops |
+| Can two cards cover each other if the underlines are nested, or if LT's finding arrives late? | No. Ours closes and opens again on the other side. It keeps its side after a check |
+| Does deleting a word leave correct text? | "Actually this works." becomes "This works." Before a comma there is no fix |
+
+### Note language
+
+Text: LanguageTool's examples, joined in groups, and Wikipedia text in six other languages. Each cell shows "right, wrong". For the six other languages, each answer is wrong, so there is one number.
+
+| Text | Sentences | Majority | At least 2, twice as many | At least 5, twice as many | Majority and 15% of all words |
+| --- | --- | --- | --- | --- | --- |
+| German | 1 | 92.0%, 0.8% | 72.8%, 0.1% | 8.8%, 0.0% | 90.0%, 0.8% |
+| German | 2 | 95.8%, 0.9% | 93.1%, 0.6% | 53.5%, 0.0% | 93.3%, 0.9% |
+| German | 3 | 97.1%, 0.6% | 95.4%, 0.2% | 81.1%, 0.0% | 94.5%, 0.6% |
+| German | 20 | 100.0%, 0.0% | 100.0%, 0.0% | 99.0%, 0.0% | 98.6%, 0.0% |
+| English | 1 | 94.6%, 0.0% | 80.5%, 0.0% | 21.2%, 0.0% | 91.5%, 0.0% |
+| English | 2 | 98.6%, 0.0% | 95.9%, 0.0% | 67.9%, 0.0% | 96.0%, 0.0% |
+| English | 3 | 99.2%, 0.0% | 98.4%, 0.0% | 90.4%, 0.0% | 97.0%, 0.0% |
+| English | 20 | 100.0%, 0.0% | 100.0%, 0.0% | 100.0%, 0.0% | 100.0%, 0.0% |
+| French | 1 | 35.6% | 10.2% | 0.0% | 5.5% |
+| French | 20 | 91.3% | 73.9% | 65.2% | 0.0% |
+| Spanish | 1 | 39.1% | 10.8% | 0.4% | 0.5% |
+| Spanish | 20 | 94.6% | 75.7% | 70.3% | 0.0% |
+| Dutch | 1 | 37.8% | 8.3% | 0.0% | 5.4% |
+| Dutch | 20 | 100.0% | 55.6% | 50.0% | 0.0% |
+| Italian | 1 | 42.2% | 14.2% | 0.7% | 2.1% |
+| Italian | 20 | 100.0% | 85.7% | 71.4% | 0.0% |
+| Portuguese | 1 | 58.4% | 25.3% | 2.6% | 5.4% |
+| Portuguese | 20 | 100.0% | 94.7% | 94.7% | 0.0% |
+| Swedish | 1 | 49.1% | 16.6% | 0.2% | 5.6% |
+| Swedish | 20 | 87.5% | 58.3% | 58.3% | 0.0% |
+
+The design uses the last column.
+
+### Key for the live tests
+
+LT 0.2.0 sent its request with the key "placeholder", and sent none with an empty key. The test ran in Node with a local answer. So the live tests need no real key if the runner answers the requests itself.
+
+## Prototype for revision 7 (2026-12-22)
+
+Code and commands: `docs/trial/`. Nothing ran inside Thymer. Each new case failed before the change.
+
+| Question | Answer |
+| --- | --- |
+| Do exceptions work in a `line` rule? | Yes, as a list of expressions. A match that overlaps a hit gives no finding |
+| Can a rule match inside `<seg/>`? | Not any more. Before, "see <" and "seg" matched there, also in own expressions |
+| Do own expressions know German letters? | Yes. `\büber\b` finds "über", and `\w+heit` finds "Schönheit" |
+| Which of two equal findings wins? | The first rule. Before, it depended on the position of the index word |
+| Does a short English heading decide the language of a German note? | No. The checker keeps a decision only from 80 characters on |
+| What if two expressions of the user hang? | Both go off after one time limit each. The checker blames no line, and the client reports each expression once |
+| How many lines does a check send after one edit? | 1 of 40. New settings send all 40, and both open cards stay open |
+| Can a revert lose its list? | No. If the note closes during the revert, the other lines stay on the list. A closed note blocks no older list. A double-click reverts one list |
+
+`cases.mjs` ran 48 cases and `drive.mjs` ran 34 checks. All passed. `run.sh` gave the same number of rules as for revision 6: 4,744 in the format, 4,540 that pass all own examples, 4,260 of them on by default, and 1,451,893 bytes. The first check of 500 lines took 128 ms in German and 48 ms in English. No rule needed 100 ms in the stress test, and it caught both controls.
+
+## Prototype for revision 8 (2026-12-22)
+
+Code and commands: `docs/trial/`. Nothing ran inside Thymer. Each new case failed before the change. For the panel and the card, a control run with the old forms failed three checks.
+
+| Question | Answer |
+| --- | --- |
+| Does the panel get the styles of the page inside its shadow root? | No. It needs its own `<style>` element. Its styles do not reach the page either |
+| Does a redraw keep the focus there? | Yes, if the code reads `activeElement` of the shadow root. `document.activeElement` is only the host |
+| Can the panel start twice on one element? | Yes, if it uses the existing shadow root. A second `attachShadow` throws `NotSupportedError` |
+| Can a deleted line block older revert lists? | Not any more. The writer asks whether the note is open. Before, a deleted line came back to the list after each click |
+| Does the fix of an own expression work with a look at its neighbours? | Yes. `(?<=foo )bar` with the fix "baz" gives "baz". Before, it offered "bar" |
+| Can a changed setting look like a broken worker? | Not any more. The checker tests after each answer whether the check is still current |
+| Which finding does the card show if two have equal length? | The one with a fix, because it comes first |
+
+`cases.mjs` ran 58 cases and `drive.mjs` ran 39 checks. All passed. After a line that hangs, the next check took 27 ms (26 ms in the run for revision 7). `run.sh` gave the same number of rules as before: 4,744 in the format, 4,540 that pass all own examples, 4,260 of them on by default, and 1,451,893 bytes. The first check of 500 lines took 134 ms in German and 46 ms in English. The stress test found no slow rule and caught both controls.
+
+### Templates of `slopless` 0.2.42
+
+| File | Templates | Phrases if expanded | Rules without expansion |
+| --- | --- | --- | --- |
+| `academic-formula-frames` | 17 | 3,610 | 93 |
+| `cliche-templates` | 16 | 37,104 | 16 |
+| `corporate-abstraction-patterns` | 20 | 11,774 | 36 |
+| `narrative-cliches` | 49 | 417 | 60 |
+| **Sum** | 102 | 52,905 | 205 (47 KB) |
+
+`template.mjs` gives a pattern to values of a slot that differ in only one word. One word list per position for all values of equal length would need fewer rules, but it would also accept mixtures: "in terms of" and "as part of" would give "in part of". A test with 40 phrases per template, 4,080 in all, found each phrase.
+
+### Many underlines
+
+One redraw with `marks.js` of LT, a note of 500 lines in a test page in Chromium, median:
+
+| Findings | Full speed | A quarter of the speed |
+| --- | --- | --- |
+| 25 | 0.2 ms | Not measured |
+| 500 | 0.9 ms | 2.8 ms |
+| 2,000 | 2.2 ms | 7.8 ms |
+| 5,000 | 4.9 ms | 18.9 ms, longest 21.0 ms |
+
+### Tools
+
+- GNU tar 1.35 refuses a `.zip` file.
+- In Node, a test with its own limit of 60 seconds ran 4 seconds under `--test-timeout=2000` and passed.
+
+## Prototype for revision 9 (2026-12-22)
+
+Code and commands: `docs/trial/`. Nothing ran inside Thymer. Before the change, 14 of the 20 new cases and one of the two new browser checks failed. The other seven describe behaviour that must stay.
+
+| Question | Answer |
+| --- | --- |
+| Do the styles of the panel stay after a redraw? | Yes, if the redraw changes only an inner `<div>`. Before, the first redraw removed the `<style>` element |
+| Is the note visible again if Thymer uses the same element for it? | Yes, because the shadow root is on a `<div>` of our own |
+| When is a deletion safe? | If a word follows directly, or if a word stands before and no comma, semicolon or colon follows. Before, the prototype wrote "It works,." |
+| How often can "a" or "an" become wrong? | The first letter changes between vowel and consonant in 128 of 313 entries of `retext-simplify`. The engine now leaves out the replacement if "a" or "an" stands before the word and does not fit |
+| Can a worker that fails at its start loop? | Not any more. Before, it started 200 times in 0.6 seconds without a request. Now it starts only for a request |
+| What does a note full of lines that hang cost? | About 20 seconds per check. The search stops after three lines |
+| Does the writer see text that the editor replaced after a write? | Yes, at the second reading 500 ms later. It counts the change as unknown |
+
+`cases.mjs` ran 78 cases and `drive.mjs` ran 41 checks. All passed.
+
+`run.sh` gave 4,744 rules in the format, 4,539 that pass all own examples, 4,260 of them on by default, and 1,406,814 bytes. For revision 8, 4,540 passed. The difference is the English style rule `PROFANITY_XML` for one word: LanguageTool's own replacement gives "a African American", and the new check for "a" and "an" leaves it out. The bundle is smaller, because it holds the short form of `\b` and `\w`.
+
+**Speed.** Another program used 29 of the 32 processor threads during this run. The first check of 500 lines took 175 ms in German and 67 ms in English. So these two numbers do not count. A second test ran the old and the new engine in turn, nine times each, with 2,364 German grammar rules on 500 lines. The old engine took at least 101 ms and the new one 100 ms, with the same 12 findings.
+
+**Stress test.** It caught both controls. Two forms of the rule `ANFUEHRUNG_VERSCHACHTELT` needed 134 and 130 ms, above the limit of 100 ms. The old and the new engine take the same time for them, and earlier runs without the other program found no slow rule. So the load is the likely cause. A line of 5,000 opening quotation marks without spaces takes 0.4 seconds with this rule. The stress test does not contain this line. It is far below the time limit of 5 seconds.
+
+## GNU Diction against the other sources
+
+Measured on 2026-12-22 with the 660 active entries of the English list of Diction 1.11. Each entry stood in a neutral sentence, and the other rule sets checked it. proselint and the textlint versions of `write-good`, `rousseau`, `stop-words`, `terminology` and `slopless` ran as programs. The other word lists were matched as text. The code was not kept.
+
+| Rule sets | Whole entry flagged | Only its base form flagged | Only part flagged | Not flagged |
+| --- | --- | --- | --- | --- |
+| Named linters | 145 (22%) | 29 | 77 | 409 |
+| Plus `retext-simplify`, `hedges`, `fillers`, plainlanguage.gov, and Vale Microsoft, Google and Joblint | 187 (28%) | 39 | 115 | 319 |
+| Plus Vale Red Hat, Elastic, Openly and PlainLanguage | 202 (31%) | 42 | 118 | 298 (45%) |
+
+"Base form" means that Diction lists an inflected word and the other source flags only its base word. proselint ran without its check that names GNU Diction as its source. Generic patterns of the Vale packages were left out, so their numbers are a lower bound.
+
+## Empty section in the source
+
+The rule `no-empty-section` 1.1.0 ran in textlint on 2026-12-22, during review round 2.
+
+| Headings | The rule reports |
+| --- | --- |
+| `# A`, `## B`, `# C`, text | A |
+| `## A`, `# B`, text | Nothing |
