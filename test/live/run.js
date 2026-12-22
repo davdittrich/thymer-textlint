@@ -589,6 +589,8 @@ export async function runClients({ clients, files, env, log = console.log, ...op
   if (!passed) throw new Error('no client was tested');
 }
 
+const webOff = () => { throw notTested('the web test runs only with PROSE_WEB=1'); };
+
 async function main(args, env) {
   const files = args.length ? args : readdirSync(import.meta.dirname).filter((f) => f.endsWith('.live.js')).map((f) => join(import.meta.dirname, f));
   const web = hiddenWeb();
@@ -612,7 +614,8 @@ async function main(args, env) {
     env,
     signal: stop.signal,
     files: files.map((f) => pathToFileURL(resolve(f)).href),
-    clients: [['web', web.connect, web.close], ['desktop', desktop.connect, desktop.close]],
+    // The web test takes over the owner's own browser: while it runs, a browser the owner starts opens on the hidden screen.
+    clients: [['web', env.PROSE_WEB === '1' ? web.connect : webOff, web.close], ['desktop', desktop.connect, desktop.close]],
   });
 }
 
