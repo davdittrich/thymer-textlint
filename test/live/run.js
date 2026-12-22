@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import CDP from 'chrome-remote-interface';
+import { removePlugin } from './plugin.js';
 
 const VARIABLES = ['PROSE_WORKSPACE_LT', 'PROSE_WORKSPACE_ALONE', 'PROSE_DESKTOP_APP'];
 const LT_SERVER = 'https://api.languagetoolplus.com/*';
@@ -63,12 +64,14 @@ const trashScratch = (key, guid) => {
   const notes = JSON.parse(localStorage.getItem(key) ?? '[]');
   if (!notes.includes(guid)) throw new Error('the runner did not create this note');
   const record = window.proseHelper.data.getRecord(guid);
-  if (!record) return;
+  if (!record) return false;
   record.trash();
   localStorage.setItem(key, JSON.stringify(notes.filter((n) => n !== guid)));
+  return true;
 };
 const savePlaceholder = (key) => {
-  if (JSON.parse(localStorage.getItem(key) ?? 'null')?.apiKey) return;
+  const stored = JSON.parse(localStorage.getItem(key) ?? 'null');
+  if (stored?.apiKey || stored?.username) return;
   localStorage.setItem(key, JSON.stringify({ username: 'placeholder', apiKey: 'placeholder', savedAt: Date.now() }));
 };
 const switchLt = async (key, on) => {
@@ -161,6 +164,7 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
       async close() {
         try {
           await session.sweep();
+          await removePlugin(session);
           await answered();
         } finally {
           await client.close();

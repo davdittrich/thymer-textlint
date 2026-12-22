@@ -133,6 +133,22 @@ test('the scratch-note test creates one note and trashes it', async () => {
   assert.equal(page.records.get('note-1').trashed, true);
 });
 
+test('the scratch-note test fails when nothing was trashed', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  page.records.get = () => undefined;
+  await assert.rejects(scratch(session));
+});
+
+test('closing the session trashes "Prose (test)"', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  await loadPlugin(session, { conf: {}, code: 'class Plugin {}', css: '' });
+  await session.close();
+  assert.equal(page.plugins.find((p) => p.name === 'Prose (test)').trashed, true);
+  assert.equal(page.plugins[0].trashed, false);
+});
+
 test('answers a request of LT locally after 200 ms and never passes it on', async (t) => {
   const page = fakePage();
   await openOn(page);
@@ -164,9 +180,11 @@ test('saves the placeholder key only in the LT workspace and only if no key is s
   const { username, apiKey } = JSON.parse(page.storage.get(key));
   assert.deepEqual([username, apiKey], ['placeholder', 'placeholder']);
 
-  page.storage.set(key, '{"username":"u","apiKey":"stored"}');
-  await openOn(page, { workspace: 'LT' });
-  assert.equal(page.storage.get(key), '{"username":"u","apiKey":"stored"}');
+  for (const stored of ['{"username":"u","apiKey":"stored"}', '{"username":"u","apiKey":""}']) {
+    page.storage.set(key, stored);
+    await openOn(page, { workspace: 'LT' });
+    assert.equal(page.storage.get(key), stored);
+  }
 });
 
 test('stops and starts LT, also after a run that left it stopped', async () => {

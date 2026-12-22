@@ -26,7 +26,7 @@ Use two test workspaces only, one with LanguageTool and one without. The tests c
 
 1. Set `PROSE_WORKSPACE_LT`, `PROSE_WORKSPACE_ALONE` (the workspace names) and `PROSE_DESKTOP_APP` (the path of the desktop app).
 2. Sign in once in the test browser (profile `~/.local/share/thymer-textlint/chromium`) and in the desktop app.
-3. In each test workspace, enable hot reload once on an empty plugin.
+3. In each test workspace, in the test browser and in the desktop app, enable hot reload once on an empty plugin.
 4. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`.
 
 The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. Close both programs after the tests.
