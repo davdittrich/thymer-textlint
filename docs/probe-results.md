@@ -367,3 +367,57 @@ Chrome's code refuses a debugger port on the default profile, and Thorium 159.0.
 | Another directory (control) | Answers, 200 |
 
 This Thorium accepts the port on its default profile. Not tried: a start with the owner's profile, and whether it restores a Thymer tab. Without such a tab the run fails after 60 seconds with "no Thymer page on port 9222", before it tests the desktop app.
+
+## T2: sources and licences (ttl-zjn.3, 2026-12-22)
+
+`rules/sources.json` names 36 entries and 153 files. `node rules/fetch.js` downloads them into `rules/cache/`, which Git ignores. The licence column comes from a read of the licence file, or of the file header, at the fixed version. This is not legal advice.
+
+| Entry | Licence | Copyright lines | Where it was read | Result |
+| --- | --- | --- | --- | --- |
+| `write-good` (with 6 word lists) | MIT | Brian Ford 2014-2019; Matt Blair 2014 (`adverb-where`, `too-wordy`), 2021 (`no-cliches`); Paul J. Miller 2015 (`e-prime`) | `LICENSE` in each archive | `weasel-words` and `passive-voice` have no licence file and no copyright line. Only `package.json` says MIT. Decision list |
+| `weasel-words-german` | MIT | Timotheus Kampik 2016 | `LICENSE` in the archive | OK. The npm year is 2016, the research file says 2017 |
+| `max-comma`, `no-empty-section`, `no-unmatched-pair` | MIT | azu 2016, 2016, 2018 | `LICENSE` in each archive | OK |
+| `retext-simplify` | MIT | Titus Wormer 2016 | `license` in the archive | OK |
+| `writing-style` | MIT | Per Larsen 2012-2015 | `LICENSE.md` | OK |
+| `alex` (`retext-equality`, `cuss`) | MIT | Titus Wormer 2015, 2015, 2016 | `license` of each | The readme of `cuss` names outside sources of the English list. Decision list |
+| `hedges`, `fillers` | MIT | Titus Wormer 2014 | `license` in each archive | OK |
+| `plainlanguage` | US public domain, CC0-1.0 | None required | `LICENSE.md` | OK |
+| `diction-en`, `diction-de` | GPL-3.0-or-later | Michael Haardt 1997-2017 | `COPYING` and `diction.c` | OK. The list files have no header |
+| `terminology`, `stop-words` | MIT | Artem Sapegin 2019, 2018 | `License.md` in each archive | OK. `NOTICE.md` names the sources of the word list |
+| `rousseau`, `rousseau-notice` | MIT (textlint rule), Apache-2.0 (`rousseau`) | azu 2016; FriendCode Inc. 2014 | `LICENSE` in each archive | OK |
+| `proselint`, `proselint-notice` | BSD-3-Clause | Jordan Suchow, Michael Pacer, Lara A. Ross 2014-2015 | `LICENSE.md` | OK. After the Deadline list: see the section above |
+| `vale-microsoft`, `vale-google` | MIT | Joseph Kato 2018-2019 | `LICENSE` in the ZIP file | OK |
+| `vale-redhat` | MIT | Rolfe Dlugy-Hegwer 2021 | `LICENSE` of the repository. The ZIP files hold none | OK |
+| `vale-elastic` | Apache-2.0 | Elasticsearch B.V. 2025 | `LICENSE`, `NOTICE.txt` of the repository. The ZIP file holds none | OK |
+| `vale-joblint` | MIT | errata.ai 2019; Rowan Manning 2015 | `LICENSE` of both repositories. The ZIP file holds none | OK. The origin repository has no fixed commit in the research file. Decision list |
+| `vale-openly` | MIT | TestTheDocs - Incubator 2019 | `LICENSE` of the repository. The ZIP file holds none | OK |
+| `vale-plainlanguage` (with `Std`) | MIT | errata.ai 2020; Joseph Kato 2026 | `LICENSE` and `NOTICE` in both ZIP files | OK |
+| `text-cli` | MIT | KLIXPERT 2026 | `LICENSE` | OK |
+| `remove-slop-skill-de`, `-en` | MIT with credit lines | Christopher Thanisch 2026; awnist | `LICENSE` | OK |
+| `humanizer-de` | MIT (scripts), CC BY-SA 4.0 (catalogue) | Martin Moeller 2026; Siqi Chen 2025 | `LICENSE`, `NOTICE` | OK as the owner decided: GPL version 3 only for the bundle |
+| `klartext` | MIT | Severin Schweiger 2026 | `LICENSE` | OK |
+| `slopless` | MIT; CC BY 4.0 and WordNet licence (scene words) | websmasher 2026; Open English WordNet 2025; Princeton University 2011 | `LICENSE`, `WORDNET-LICENSE` | OK |
+| `languagetool-de`, `languagetool-en`, `languagetool-notice` | LGPL-2.1-or-later | In `rules/sources.json`, from the header of each file; Daniel Naber 2009 (German double words) | `COPYING.txt` and the four headers | OK. `en/grammar.xml` names After the Deadline: see the section above |
+| `thymer-languagetool` | MIT | davdittrich 2026 | `LICENSE` at `38e48033` (tag `v0.2.0`) | OK |
+
+**Must the notices be in the bundle?** Yes. An installed plugin is a copy that holds only the bundle. MIT demands the notice "in all copies or substantial portions of the Software". BSD-3-Clause demands it for binary forms, "in the documentation and/or other materials provided with the distribution". GPL, LGPL and Apache-2.0 demand that each recipient gets the licence. So the text of `NOTICE.md`, with the licence texts, goes into `dist/plugin.js`. The size of that text was not measured. The bundle ticket counts it against the limit of 5 MiB.
+
+**Format of `rules/sources.json`, beyond the design:**
+
+- An entry for a notice only also has `files`, so the compiler has the licence text.
+- A notice has the key `archive` if the entry has several archives.
+- `count` holds the first values of the design. The reader tickets correct them. For `vale-redhat`, the 1,524 do not include the AsciiDoc files.
+
+**Not downloaded**, because no reader of the design takes data from them: `segment.srx`, the eight YAML files of `retext-equality` (the reader takes `lib/en.js`), `retext-profanities` and `textlint-rule-write-good` (wrappers).
+
+**Verification.** Of the 153 files, 136 have a checksum in `research-sources-counts.md`. All 136 match. The other 17 are licence files, recorded with `--record`.
+
+```
+== run 1, empty cache
+153 files checked, 153 downloaded
+== run 2, full cache
+153 files checked, 0 downloaded
+== one changed checksum
+checksum differs for .../rules/cache/registry.npmjs.org/write-good/-/write-good-1.0.8.tgz: expected 054db3db..., got f54db3db...
+exit 1
+```

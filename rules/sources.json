@@ -1,0 +1,2056 @@
+[
+  {
+    "name": "write-good",
+    "reader": "lists",
+    "stage": "1",
+    "version": "write-good 1.0.8; weasel-words 0.1.1, passive-voice 0.1.0, adverb-where 0.2.6, too-wordy 0.3.6, no-cliches 0.3.6, e-prime 0.10.4",
+    "count": 1191,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/write-good/-/write-good-1.0.8.tgz",
+        "sha256": "f54db3db8db0076fd1c05411c7f3923f055176632c51dc4046ab216e51130221",
+        "paths": [
+          "package/write-good.js",
+          "package/lib/starts-with-so.js",
+          "package/lib/there-is.js",
+          "package/lib/lexical-illusions.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/weasel-words/-/weasel-words-0.1.1.tgz",
+        "sha256": "e733a3257e64716220ba1a58a9fad82135488f8278aed9543569476ae514b03d",
+        "paths": [
+          "package/weasel.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/passive-voice/-/passive-voice-0.1.0.tgz",
+        "sha256": "dd4cb61d1ac7a44308214e2e6b78f608217ccefb6984f80a3d0e09da4130ee95",
+        "paths": [
+          "package/passive.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/adverb-where/-/adverb-where-0.2.6.tgz",
+        "sha256": "8431b147f87f0a038d51b96e9a41299558b9cddcd2d0ed570091ff8085c94754",
+        "paths": [
+          "package/adverbs.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/too-wordy/-/too-wordy-0.3.6.tgz",
+        "sha256": "fa789ec6e653a5bf4238de629146cdf28cc11053bf381c89da5db08f2520b2f1",
+        "paths": [
+          "package/too-wordy.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/no-cliches/-/no-cliches-0.3.6.tgz",
+        "sha256": "5c9013c53c9d1a20cca15459ff60cf8e94ccd0c96fc0c27ba34696b78336d484",
+        "paths": [
+          "package/cliches.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/e-prime/-/e-prime-0.10.4.tgz",
+        "sha256": "35d663ffbcacaf8a6f20da60eabf4042b932214789f8ca9482058dc8974b9785",
+        "paths": [
+          "package/e-prime.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2014-2019 Brian Ford",
+        "archive": "write-good-1.0.8.tgz"
+      },
+      {
+        "licence": "MIT",
+        "file": "package/package.json",
+        "copyright": "Brian Ford (author of weasel-words)",
+        "archive": "weasel-words-0.1.1.tgz",
+        "note": "The package has no licence file and no copyright line. The line names the author of package.json."
+      },
+      {
+        "licence": "MIT",
+        "file": "package/package.json",
+        "copyright": "Brian Ford (author of passive-voice)",
+        "archive": "passive-voice-0.1.0.tgz",
+        "note": "The package has no licence file and no copyright line. The line names the author of package.json."
+      },
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2014 Matt Blair",
+        "archive": "adverb-where-0.2.6.tgz"
+      },
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2014 Matt Blair",
+        "archive": "too-wordy-0.3.6.tgz"
+      },
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2021 Matt Blair",
+        "archive": "no-cliches-0.3.6.tgz"
+      },
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2015 Paul J. Miller",
+        "archive": "e-prime-0.10.4.tgz"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "weasel-words-german",
+    "reader": "lists",
+    "stage": "1",
+    "version": "0.1.0",
+    "count": 28,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/weasel-words-german/-/weasel-words-german-0.1.0.tgz",
+        "sha256": "66219520dcc19841a93472acd8fe1db92259954b22369ba903367bb6d4432c93",
+        "paths": [
+          "package/weasel.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2016 Timotheus Kampik"
+      }
+    ],
+    "language": "de",
+    "company": false
+  },
+  {
+    "name": "max-comma",
+    "reader": "lists",
+    "stage": "1",
+    "version": "4.0.0",
+    "count": 1,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/textlint-rule-max-comma/-/textlint-rule-max-comma-4.0.0.tgz",
+        "sha256": "96b517bc365a7119bcd702a06c3a01bd0d27af55d6a5c31ec71247843ebed220",
+        "paths": [
+          "package/src/textlint-rule-max-comma.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2016 azu"
+      }
+    ],
+    "language": "any",
+    "company": false
+  },
+  {
+    "name": "no-empty-section",
+    "reader": "lists",
+    "stage": "1",
+    "version": "1.1.0",
+    "count": 1,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/textlint-rule-no-empty-section/-/textlint-rule-no-empty-section-1.1.0.tgz",
+        "sha256": "e6bc4e28990c9f1a45007172f4104a9021d459abab43ee8c34fbf4fcc66334d1",
+        "paths": [
+          "package/src/textlint-rule-no-empty-section.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2016 azu"
+      }
+    ],
+    "language": "any",
+    "company": false
+  },
+  {
+    "name": "no-unmatched-pair",
+    "reader": "lists",
+    "stage": "1",
+    "version": "2.0.4",
+    "count": 1,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/@textlint-rule/textlint-rule-no-unmatched-pair/-/textlint-rule-no-unmatched-pair-2.0.4.tgz",
+        "sha256": "50b8938e4515a85165e218b09c96165bb83561237a90f5ebb2caae9004c5ee2b",
+        "paths": [
+          "package/src/textlint-rule-no-unmatched-pair.js",
+          "package/src/parser/PairMaker.js",
+          "package/src/parser/SourceCode.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2018 azu"
+      }
+    ],
+    "language": "any",
+    "company": false
+  },
+  {
+    "name": "retext-simplify",
+    "reader": "lists",
+    "stage": "1",
+    "version": "8.0.0",
+    "count": 327,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/retext-simplify/-/retext-simplify-8.0.0.tgz",
+        "sha256": "f41fd1f992e0a3ace267699a8705d333c8742f6a36149f132c7d989b5e9ced6c",
+        "paths": [
+          "package/lib/patterns.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/license",
+        "copyright": "Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "thymer-languagetool",
+    "stage": "1",
+    "version": "v0.2.0 (38e48033fc1b3253fa9c88b18a6f1140181d2cf7)",
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/davdittrich/thymer-languagetool/38e48033fc1b3253fa9c88b18a6f1140181d2cf7/LICENSE",
+        "sha256": "5f5a573f863732c0804cc2b2467f907e13dee593aa55c800642d110d77eb38fa"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 davdittrich"
+      }
+    ]
+  },
+  {
+    "name": "rousseau-notice",
+    "stage": "1",
+    "version": "@textlint-rule/rousseau 2.0.4",
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/@textlint-rule/rousseau/-/rousseau-2.0.4.tgz",
+        "sha256": "c6e4838a3fd7ab3a0f9cc633ee8f2d78ab06a8e189e2413c5635ac4b56e2c753"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "Apache-2.0",
+        "file": "package/LICENSE",
+        "copyright": "Copyright 2014 FriendCode Inc.",
+        "note": "Stage 1 takes four participles. Ship the full licence text."
+      }
+    ]
+  },
+  {
+    "name": "proselint-notice",
+    "stage": "1",
+    "version": "0.16.0 (a83a6164999803909f69eb3274d783c7070e73c1)",
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/LICENSE.md",
+        "sha256": "ec9310a5464e1669610c7d7a6160100258a0e5133a02a9de0138efdc964647a3"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "BSD-3-Clause",
+        "file": "LICENSE.md",
+        "copyright": "Copyright \u00a9 2014\u20132015, Jordan Suchow, Michael Pacer, and Lara A. Ross",
+        "note": "Stage 1 takes two word pairs."
+      }
+    ]
+  },
+  {
+    "name": "languagetool-notice",
+    "stage": "1",
+    "version": "d094dda29d76a4e557c3f9c36bbcc9704eaedea0",
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/COPYING.txt",
+        "sha256": "95a62130965bddc821631fcec03abe97246f9130f11a8be6f47579f8bc016fc8"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "COPYING.txt",
+        "copyright": "Copyright (C) 2009 Daniel Naber",
+        "note": "Stage 1 takes the German double words of GermanWordRepeatRule.java."
+      }
+    ]
+  },
+  {
+    "name": "writing-style",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "a8771565bfca721b60db145399399fe9b109e5e6",
+    "count": 36,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/thedataking/SublimeWritingStyle/a8771565bfca721b60db145399399fe9b109e5e6/SublimeWritingStyle.sublime-settings",
+        "sha256": "340de9cdb90f4e192c5a0fdef7e420279ecc365757bfa00b3963aab2e17d8547"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/thedataking/SublimeWritingStyle/a8771565bfca721b60db145399399fe9b109e5e6/SublimeWritingStyle.py",
+        "sha256": "1d099194fb846c5a0a89d4daf88491eeddeedc6f2bf45ac91641a1087d658b4c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/thedataking/SublimeWritingStyle/a8771565bfca721b60db145399399fe9b109e5e6/LICENSE.md",
+        "sha256": "77a7426201c91010b89e6dd6f3d3c3a45850d776f54c43cfc82ff9c879d722e1"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE.md",
+        "copyright": "Copyright (c) 2012-2015 Per Larsen"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "alex",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "alex 11.0.1; retext-equality 6.6.0, cuss 2.2.0",
+    "count": 2220,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/retext-equality/-/retext-equality-6.6.0.tgz",
+        "sha256": "286c3d0008e0eb21bf2de668da78b44219226b8e0c7c698fa1c138adf706ce42",
+        "paths": [
+          "package/lib/en.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/cuss/-/cuss-2.2.0.tgz",
+        "sha256": "66b19c6086d3fb3eac3769daf97dd695290ecc24b0fddbc30688418c629b776f",
+        "paths": [
+          "package/index.js"
+        ]
+      },
+      {
+        "url": "https://raw.githubusercontent.com/get-alex/alex/a3616a67a129f7f2248ea8e57d7f696387d7bd04/license",
+        "sha256": "05811400116ed61f1a7693b78fe8ca6598c155a12f3978e609db4df648a4cb3d"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "license",
+        "copyright": "Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>",
+        "note": "alex"
+      },
+      {
+        "licence": "MIT",
+        "file": "package/license",
+        "copyright": "Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>",
+        "archive": "retext-equality-6.6.0.tgz",
+        "note": "retext-equality"
+      },
+      {
+        "licence": "MIT",
+        "file": "package/license",
+        "copyright": "Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>",
+        "archive": "cuss-2.2.0.tgz",
+        "note": "cuss. Its readme names outside sources of the English list: Luis von Ahn's research group (Carnegie Mellon) and the Wikipedia list of ethnic slurs."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "hedges",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "2.0.1",
+    "count": 162,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/hedges/-/hedges-2.0.1.tgz",
+        "sha256": "5042a5e130372a18a0d5a71d34f0f2f2980475c600e5794fc7d58178abcf0a28",
+        "paths": [
+          "package/index.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/license",
+        "copyright": "Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "fillers",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "2.0.1",
+    "count": 83,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/fillers/-/fillers-2.0.1.tgz",
+        "sha256": "5766b141625647eaa4f7feb48310dfac5148961210b2f777d3750041c4caa75e",
+        "paths": [
+          "package/index.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/license",
+        "copyright": "Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "plainlanguage",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "fd7694740f19c0ed20ed71c2dd1dc92699e920fa",
+    "count": 237,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/GSA/plainlanguage.gov/fd7694740f19c0ed20ed71c2dd1dc92699e920fa/_pages/guidelines/words/use-simple-words-phrases.md",
+        "sha256": "cede672a89387c9041ad755e8b1241ec769388103fe012a2d40abc1cd341c452"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/GSA/plainlanguage.gov/fd7694740f19c0ed20ed71c2dd1dc92699e920fa/LICENSE.md",
+        "sha256": "30fd3d756ccb4bd0a88297a597f747a8430adde7d413847ae3446ba80fe3d8e0"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "US public domain and CC0-1.0",
+        "file": "LICENSE.md",
+        "copyright": "A work of the United States Government",
+        "note": "No notice required. Do not imply endorsement."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "diction-en",
+    "reader": "diction",
+    "stage": "5b",
+    "version": "1.14",
+    "count": 702,
+    "files": [
+      {
+        "url": "http://deb.debian.org/debian/pool/main/d/diction/diction_1.14.orig.tar.gz",
+        "sha256": "da012fb3a5cba6566d238cda869b0cecdbef0452780c4d368100a840472fd7fc",
+        "paths": [
+          "diction-1.14/de"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "GPL-3.0-or-later",
+        "file": "diction-1.14/COPYING",
+        "copyright": "copyright 1997-2017 Michael Haardt",
+        "note": "The list files have no header. diction.c states 'or (at your option) any later version'."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "diction-de",
+    "reader": "diction",
+    "stage": "5b",
+    "version": "1.14",
+    "count": 78,
+    "files": [
+      {
+        "url": "http://deb.debian.org/debian/pool/main/d/diction/diction_1.14.orig.tar.gz",
+        "sha256": "da012fb3a5cba6566d238cda869b0cecdbef0452780c4d368100a840472fd7fc",
+        "paths": [
+          "diction-1.14/de"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "GPL-3.0-or-later",
+        "file": "diction-1.14/COPYING",
+        "copyright": "copyright 1997-2017 Michael Haardt",
+        "note": "The list files have no header. diction.c states 'or (at your option) any later version'."
+      }
+    ],
+    "language": "de",
+    "company": false
+  },
+  {
+    "name": "terminology",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "5.2.16",
+    "count": 343,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/textlint-rule-terminology/-/textlint-rule-terminology-5.2.16.tgz",
+        "sha256": "dce0b56ac048963b6ba7f229fc402600aab237928f16e2883dbe048c4fde19b6",
+        "paths": [
+          "package/terms.jsonc"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/License.md",
+        "copyright": "Copyright 2019 Artem Sapegin, contributors"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "stop-words",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "5.2.0",
+    "count": 2015,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/textlint-rule-stop-words/-/textlint-rule-stop-words-5.2.0.tgz",
+        "sha256": "3cc1ad7f0a6d8a2c0a2026f9fc778840aa6540a49c502588061f1cce33a715a3",
+        "paths": [
+          "package/dict.txt"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/License.md",
+        "copyright": "Copyright 2018 Artem Sapegin, contributors",
+        "note": "The readme names the sources of the list: Grammar & Writing for Creators; 297 Flabby Words and Phrases (smartblogger.com/weak-writing); no-cliches; fillers; hedges; weasels; buzzwords."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "rousseau",
+    "reader": "lists",
+    "stage": "5b",
+    "version": "textlint-rule-rousseau 1.4.8; @textlint-rule/rousseau 2.0.4",
+    "count": 516,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/textlint-rule-rousseau/-/textlint-rule-rousseau-1.4.8.tgz",
+        "sha256": "41818e508019f67f96b5156013a8a128063f8eb7e1fa89c3c760d79af46b4e99",
+        "paths": [
+          "package/src/textlint-rule-rousseau.js"
+        ]
+      },
+      {
+        "url": "https://registry.npmjs.org/@textlint-rule/rousseau/-/rousseau-2.0.4.tgz",
+        "sha256": "c6e4838a3fd7ab3a0f9cc633ee8f2d78ab06a8e189e2413c5635ac4b56e2c753",
+        "paths": [
+          "package/lib/cache.js",
+          "package/lib/en/adverbs.js",
+          "package/lib/en/data/adverbs.js",
+          "package/lib/en/data/passive.js",
+          "package/lib/en/data/simpler.js",
+          "package/lib/en/data/weasel.js",
+          "package/lib/en/index.js",
+          "package/lib/en/lexical-illusion.js",
+          "package/lib/en/passive.js",
+          "package/lib/en/readibility.js",
+          "package/lib/en/sentence-end.js",
+          "package/lib/en/sentence-start.js",
+          "package/lib/en/sentence-uppercase.js",
+          "package/lib/en/simplicity.js",
+          "package/lib/en/so.js",
+          "package/lib/en/weasel.js",
+          "package/lib/index.js",
+          "package/lib/languages.js",
+          "package/lib/levels.js",
+          "package/lib/tokenize.js",
+          "package/lib/utils/html.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2016 azu",
+        "archive": "textlint-rule-rousseau-1.4.8.tgz",
+        "note": "textlint-rule-rousseau"
+      },
+      {
+        "licence": "Apache-2.0",
+        "file": "package/LICENSE",
+        "copyright": "Copyright 2014 FriendCode Inc.",
+        "archive": "rousseau-2.0.4.tgz",
+        "note": "@textlint-rule/rousseau. Ship the full licence text."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "proselint",
+    "reader": "proselint",
+    "stage": "5c",
+    "version": "0.16.0 (a83a6164999803909f69eb3274d783c7070e73c1)",
+    "count": 3534,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/config/default.json",
+        "sha256": "3da37d1a9f4b9de3cbaac9af73c0b59a772cb1374e19be56636a15eed88ac4f2"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/registry/checks/types.py",
+        "sha256": "b1d308f6a2c3db97ba3377b6dab3d8419101e70863f41b655615105407007225"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/registry/checks/__init__.py",
+        "sha256": "bea54a81bbc48f4e81b26e444450a5d5c9a2cdb925a1926a6ee8dd57502e8731"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/annotations.py",
+        "sha256": "b7b77ea3f1a724484535e1f2097961792166679a362d2829ed536262f5b4b7dd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/archaism.py",
+        "sha256": "354bdba228227d0adc8b910fcfed3f4638a74659c1278606fd0c3fa4996b88a0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/diction",
+        "sha256": "a0c90a8267239fa17cc97621a66f896a2ebace9e12d72240ec8244208fbb5703"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/garner",
+        "sha256": "06108c9d775328b3ab98ef639ffa90659f8c0108d55091c2679d41aaff1e8a43"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/hell.py",
+        "sha256": "d3fd8566feef523b2782b49717480487321ffda480768b8fa417219ed54f11ab"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/misc.py",
+        "sha256": "fdf3da060780d7a1102e2d37cf451d21966fa15ff2e869570471c9699c77995f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/write-good",
+        "sha256": "998afd7672ed77a4deddfd9e74ee4932c12c08b49740a8d8e1b2960dc74c0df4"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/dates_times/am_pm.py",
+        "sha256": "841f7ac6b1432a5c63591424565494daec4b250524b0235e36db605d8c3684a8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/dates_times/dates.py",
+        "sha256": "344346112c46fed05e435a88ff310115ab2377de7e41cc3047e7226cedff6618"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/hedging.py",
+        "sha256": "65ec7d1d3cca8e7de49b1ce203b789b9fc3fd27918642348e57112bd379506e5"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/airlinese.py",
+        "sha256": "760e4b9ae756f00883fe307cf8c12656f74a1357960eac235f1cda400b36f06d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/bureaucratese.py",
+        "sha256": "9e729457f14dd0dbc52f322c48b137f7845864e9aa81cbff6b0c5cd60e956839"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/chatspeak.py",
+        "sha256": "71726541d65182c9abca4e8ff26a01a6f4898683565f5c3db314e51e643ccd30"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/commercialese.py",
+        "sha256": "584e4c172d6057910ef59a0dcb38eb7f441762b822b8049ae935a1cb180bf5fa"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/corporate_speak.py",
+        "sha256": "0abb1552208a69fea21492b06a3beab507485ef679f6c0a9c08f8e055436ee29"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/jargon.py",
+        "sha256": "8569650002fc42b68a93cd6a5ca734fde3df1a57a5de267abae0ea4f8835a19c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/lexical_illusions.py",
+        "sha256": "3064e8b0497cac8bdbe701b47a8525dea7d00f2917f06cd0fc5f8f13290b4831"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/malapropisms.py",
+        "sha256": "35af1384024767ed27f2c7fb33f312c2e86cdf86d10b8986b87024b1e4b90ccc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/apologizing.py",
+        "sha256": "593c2547d6cbaa0f9f5c5e2926dd230edd8706793c2ac3bfa9432efd39a11c7e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/back_formations.py",
+        "sha256": "49a799a5a940fde2181ab0b6dcc5168cc75035d91c459304147effe1839cd92b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/but.py",
+        "sha256": "043300f6f32ee8c70a53cd8fc521615090c79fc94f05465d903c5dfe1c0f9620"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/capitalization.py",
+        "sha256": "f0a82e12f90dc43d97ab0dfac6af0551bfe7d3b88727b1df99740aadb91ae980"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/composition.py",
+        "sha256": "4ec07030155d12cd047f4df88a6d4f90e4c92256dcbfd552f94698c39442d241"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/currency.py",
+        "sha256": "0a959cc2c851cfafb8633fb7f170e5b9b466598cf8100f1658dc6df50185ec36"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/debased.py",
+        "sha256": "aefad68b9a7bd56d6d5c2c306cc0574471054029402901f7bdaf5790219da4d0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/false_plurals.py",
+        "sha256": "7bd86ba10b40911e59342c6497704a166cd973fc6d013044c3a39571fe2633d9"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/greylist.py",
+        "sha256": "81ef7591b28277b98983b271e7bbfc30e19ff35fecf606c58e4272de8c7c66f7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/illogic.py",
+        "sha256": "5cd0984fe752ced525c3a6dd6b9cfff4a55107b5b02b2b55d34cd771a4c6f86d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/inferior_superior.py",
+        "sha256": "1fd822788a56cf995871a5e5c4a1747c98b6147cafe559278033c83b7d010f2a"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/institution_name.py",
+        "sha256": "acd64f68690a7032356886ec1e3929ae26e992a1c59092bccf14b24e83e4a619"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/latin.py",
+        "sha256": "4b6152dac1ab8f5b4f51b6f73f10d8d6196a1b3ef216aa8d0bbe948f97c60d11"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/many_a.py",
+        "sha256": "b73b5208651117d59cd788639ca818562530571f484f95a39c570554541c1f7e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/metadiscourse.py",
+        "sha256": "dafb106dd70ef51e15f1da5843f81637b89760b65197f753a0fbebc56472ba76"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/narcissism.py",
+        "sha256": "216e705bfa5d9dc6d7971e0e627dc266bd76dddfa93143c52f7a411aeb27ce23"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/not_guilty.py",
+        "sha256": "670d261df9897965f9967e4f9dba97a60fa2e11626db1a3ec7e94af610e57407"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/phrasal_adjectives.py",
+        "sha256": "01f338dac1566f964d578031c78addc3eb3de854d18385ba027cf36e231d89fc"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/preferred_forms.py",
+        "sha256": "fefea51f8bf915b9ef8c4463d54e8fe83ea29d167d42410490a217167c526e2b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/pretension.py",
+        "sha256": "968b514b8a754090637e85b22c8e549cfce47a23ad189463b8103ca029398a7b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/professions.py",
+        "sha256": "aaacf3046ba6c72849698acbba3024064b3bb9755491f24a309d29489a0ca24d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/scare_quotes.py",
+        "sha256": "1ac11bd1b35d88cb2eb7620b3ef605189604fb16e2a3e342d43e0cbd700b3d4b"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/suddenly.py",
+        "sha256": "bddb81cc0a18524787cd3634532afe784fad80fc8c0725d6f3e0284470b9ef89"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/tense_present.py",
+        "sha256": "a9c9b317c5423834b9673604f59ef1b30b6824686e6d98a94f1fbf4936e819bf"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/waxed.py",
+        "sha256": "142bbcf67cf0ea1975f625deb546382f7c76ba60bb043634951c64618f059420"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/whence.py",
+        "sha256": "ae33b9efb8bc91a0d2bfa422dc9d0665ebbcdd9b1e1cad3cfef19d7ad3c43424"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/mixed_metaphors.py",
+        "sha256": "6d48ef76b7fb2293f5fb8000287f3734443aeb1b3caa6aae98994f27670d0825"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/mondegreens.py",
+        "sha256": "e9e30efead06f5044df9a56190963ab9e43760ee92b055cb4be345131f39d2b0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/needless-variants",
+        "sha256": "3148f8a2f3ba09eee6a6a8284a2d709611d2f51b228afab74db37160adae3316"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/needless_variants.py",
+        "sha256": "62917b81d08024ba7fe8566756cfaf8f167537eb4d9f8faf9415cfdc64a63910"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/nonwords.py",
+        "sha256": "997f1834b3b2b9aa83e7f1f3891d7445698894eec0355665e0b52c9c1834773d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/oxymorons.py",
+        "sha256": "7c29cae2eff122ea7711f7b1fe803ee95c855c5a31cd81ecdb91f5a7fcedc068"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/psychology.py",
+        "sha256": "f64989cc9866273b082f5173d93063ced284ca6050952c046b500b05fb9b3e78"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/after-the-deadline",
+        "sha256": "283b47da43f477e8f7457b66e5f065d40516f1e668a69bd1446f28fb3a0353e3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/garner",
+        "sha256": "226db81fbdd7361b2ba08096d72670b69cd7ebe952c27c12f389a24809735d53"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/misc.py",
+        "sha256": "2c5ee65541f0e43a021b7a4d457cd0ed59a1f2bfde53289e28c90df1a31acf92"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/ras_syndrome.py",
+        "sha256": "110ecf450cf88ab3e6cd7647dd56016c65b00ea99307260433fc1bf196d24399"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/elementary",
+        "sha256": "7e793e661ec22f7f345254a5fbd6e16d4309f94a26673587f068594d681b340e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/elementary.py",
+        "sha256": "7d7b49f39fd8afc4e01ce66b20d8d5d59889d6b7f4e08d3038a0b14b828bf8c0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/top1000",
+        "sha256": "d9e05490d10f0426e5e3ce0a720892fbeb6b8c6c6df90432f8fb4b461b5f398f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/top1000.py",
+        "sha256": "84d32b89cfe250e10cb278e923681a8b17e28ebe22ad60e10ab85730ad02a140"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/skunked_terms.py",
+        "sha256": "e7c17d92ab29d7ec6d2bba7a818fb11b2724150f514886d48b50f1b72093178d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/social_awareness/lgbtq.py",
+        "sha256": "f7243e6b14bfac628dc1ab75e11152cd56ac493f426ba9f5c2bd69ee2fd80ae7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/social_awareness/nword.py",
+        "sha256": "8881cc975e5fb043a4b3a62e890cc39299e274bd36e398b380dd8df61a835e5c"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/social_awareness/sexism.py",
+        "sha256": "c74ec0ce707f07c472a90bd3d6a90945a3ca517cd555d3277a61c6c3c163a3f3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/able_atable.py",
+        "sha256": "a13cb4045f35993421f423968c65efe4f666d3e6b4fbbedd509ae84841b9aae4"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/able_ible.py",
+        "sha256": "15f2531a8156ec27c6a363a63fe042cd08277c7e5033b135cb8ed499b5749f92"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ally_ly.py",
+        "sha256": "457e6c18084676027a4a80bdda942181a722b2804fd9b925354e49f5f6197ea2"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ance_ence.py",
+        "sha256": "2c5bd357297dcbbdda6bde5eeb6b6a5f331121a0ef7c7f11fafae0119615cf68"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/athletes.py",
+        "sha256": "8c9f057dba6e0f3e9f2f268e893a6cb34cde36112266b0ced15431688d8b037f"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/consistency.py",
+        "sha256": "0b6ab3f4cdb53be07ced653ec2791208e5f45ba4ff82b66984c30b643b00ad49"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ely_ly.py",
+        "sha256": "c7ad0b2f4cfefe272b7d5f4a8ca4c7bfcccbad98f8c3632fe32633f48dd7e174"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/em_im_en_in.py",
+        "sha256": "8251d4e1a37d179a6384b881a17e49d9a591ee9c86029c968bf22b6276adb8a3"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/er_or.py",
+        "sha256": "8fc90295dd76dd5c397b9f2be9fa40efc6149b7b51eaf0ac49e2a43766901590"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/in_un.py",
+        "sha256": "bcc59b5da875558b8e87cb8cd843e7e8d49c1a5b1402005fd2700224b84514f0"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/misc.py",
+        "sha256": "05f0777984407bdc6c98549bab59629293af01ff00ff24ccf1d2cd90a4ea85ab"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ve_of.py",
+        "sha256": "691b5cc1d4fdd4c585dd0c98827e3f5f3e92a0a51d83ce33c61fd91a29e970a6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/animal_adjectives.py",
+        "sha256": "b5fc1decf6e8b73636255a2a3148caf270018c803be30265fec95035f29c2f86"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/denizen_labels.py",
+        "sha256": "e99fccff2bf84ea5b34420c05433f6cdf26b8ebc1169e775de07eba5ec582534"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/eponymous_adjectives.py",
+        "sha256": "7746b8f3795f94dc1205ea88e04dadadeccfcaa0d1246295d8d903a8e421f3c6"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/venery.py",
+        "sha256": "1b85842d38173b4f39f79e7a1e3691da025c9412b9f9a2c102b8f7afce9012ec"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/typography/diacritical_marks.py",
+        "sha256": "a1243bbde51eadbac62acde0c99b547d611cf2f058a8efb18ac77faf162ee7d2"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/typography/punctuation.py",
+        "sha256": "48c271c00f14769ee8318201650e0d9860353cf6ae63b98ef6d86a8d9258cfec"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/typography/symbols.py",
+        "sha256": "180b993040fe71a33579c284022bef7aa80a32c7a1a7c3ffab730889bb75a9e1"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/uncomparables.py",
+        "sha256": "e6842c6cf15f2ee47782fa9d48d04ad3a9e5b5f29b6d3c89db6d02cedfd61582"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/weasel_words.py",
+        "sha256": "8abd95ac8337c59d2a9ea18c3b5dcf51eab9dc488ef99781e86e5ad11910a600"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/LICENSE.md",
+        "sha256": "ec9310a5464e1669610c7d7a6160100258a0e5133a02a9de0138efdc964647a3"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "BSD-3-Clause",
+        "file": "LICENSE.md",
+        "copyright": "Copyright \u00a9 2014\u20132015, Jordan Suchow, Michael Pacer, and Lara A. Ross",
+        "note": "The list redundancy/after-the-deadline comes from After the Deadline (GNU GPL version 2). See docs/decision-list.md."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "vale-microsoft",
+    "reader": "vale",
+    "stage": "5c",
+    "version": "v0.16.0",
+    "count": 1067,
+    "files": [
+      {
+        "url": "https://github.com/vale-cli/Microsoft/releases/download/v0.16.0/Microsoft.zip",
+        "sha256": "ea6d6cea67410996754ac856df365568c0c2f069eef8fb57e25a7d0be7919123",
+        "paths": [
+          "Microsoft/AMPM.yml",
+          "Microsoft/Accessibility.yml",
+          "Microsoft/AcronymArticles.yml",
+          "Microsoft/AcronymPossessive.yml",
+          "Microsoft/Acronyms.yml",
+          "Microsoft/Adverbs.yml",
+          "Microsoft/AltText.yml",
+          "Microsoft/Auto.yml",
+          "Microsoft/Avoid.yml",
+          "Microsoft/BiasFree.yml",
+          "Microsoft/Color.yml",
+          "Microsoft/Contractions.yml",
+          "Microsoft/Dashes.yml",
+          "Microsoft/DateFormat.yml",
+          "Microsoft/DateNumbers.yml",
+          "Microsoft/DateOrder.yml",
+          "Microsoft/Discouraged.yml",
+          "Microsoft/Ellipses.yml",
+          "Microsoft/ExclamationPoints.yml",
+          "Microsoft/FirstPerson.yml",
+          "Microsoft/Foreign.yml",
+          "Microsoft/Gender.yml",
+          "Microsoft/GenderBias.yml",
+          "Microsoft/GeneralURL.yml",
+          "Microsoft/HeadingAcronyms.yml",
+          "Microsoft/HeadingColons.yml",
+          "Microsoft/HeadingPunctuation.yml",
+          "Microsoft/Headings.yml",
+          "Microsoft/Hyphens.yml",
+          "Microsoft/Jargon.yml",
+          "Microsoft/Militaristic.yml",
+          "Microsoft/Negative.yml",
+          "Microsoft/NumberCommas.yml",
+          "Microsoft/Ordinal.yml",
+          "Microsoft/OxfordComma.yml",
+          "Microsoft/Passive.yml",
+          "Microsoft/Percentages.yml",
+          "Microsoft/Plurals.yml",
+          "Microsoft/QuestionMarks.yml",
+          "Microsoft/Quotes.yml",
+          "Microsoft/RangeTime.yml",
+          "Microsoft/Semicolon.yml",
+          "Microsoft/SentenceCase.yml",
+          "Microsoft/SentenceLength.yml",
+          "Microsoft/Slashes.yml",
+          "Microsoft/Spacing.yml",
+          "Microsoft/SpelledNumbers.yml",
+          "Microsoft/Suspended.yml",
+          "Microsoft/Terms.yml",
+          "Microsoft/UIVerbs.yml",
+          "Microsoft/URLFormat.yml",
+          "Microsoft/Units.yml",
+          "Microsoft/Uppercase.yml",
+          "Microsoft/Vocab.yml",
+          "Microsoft/We.yml",
+          "Microsoft/Wordiness.yml"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "Microsoft/LICENSE",
+        "copyright": "Copyright (c) 2018 - 2019 Joseph Kato"
+      }
+    ],
+    "language": "en",
+    "company": true
+  },
+  {
+    "name": "vale-google",
+    "reader": "vale",
+    "stage": "5c",
+    "version": "v0.8.0",
+    "count": 397,
+    "files": [
+      {
+        "url": "https://github.com/vale-cli/Google/releases/download/v0.8.0/Google.zip",
+        "sha256": "b30d78b6a574c998dacb96a42c67b7820160ec570d8ea19dc2d322b227ca78f1",
+        "paths": [
+          "Google/AMPM.yml",
+          "Google/Acronyms.yml",
+          "Google/AltText.yml",
+          "Google/AltTextLength.yml",
+          "Google/Anthropomorphism.yml",
+          "Google/CodeLineLength.yml",
+          "Google/CodeOmissions.yml",
+          "Google/Colons.yml",
+          "Google/Contractions.yml",
+          "Google/DateFormat.yml",
+          "Google/Ellipses.yml",
+          "Google/EmDash.yml",
+          "Google/ExcessiveClaims.yml",
+          "Google/Exclamation.yml",
+          "Google/FileTypes.yml",
+          "Google/FirstPerson.yml",
+          "Google/Gender.yml",
+          "Google/GenderBias.yml",
+          "Google/HeadingPunctuation.yml",
+          "Google/Headings.yml",
+          "Google/Jargon.yml",
+          "Google/Latin.yml",
+          "Google/LinkText.yml",
+          "Google/ListCapitalization.yml",
+          "Google/LyHyphens.yml",
+          "Google/OptionalPlurals.yml",
+          "Google/Ordinal.yml",
+          "Google/OxfordComma.yml",
+          "Google/Parens.yml",
+          "Google/Passive.yml",
+          "Google/Periods.yml",
+          "Google/PhoneNumbers.yml",
+          "Google/Placeholders.yml",
+          "Google/Quotes.yml",
+          "Google/Ranges.yml",
+          "Google/Semicolons.yml",
+          "Google/Slang.yml",
+          "Google/Slashes.yml",
+          "Google/Spacing.yml",
+          "Google/Spelling.yml",
+          "Google/TableHeadingPunctuation.yml",
+          "Google/TableHeadings.yml",
+          "Google/Timeless.yml",
+          "Google/UIElements.yml",
+          "Google/UILabels.yml",
+          "Google/Units.yml",
+          "Google/We.yml",
+          "Google/Will.yml",
+          "Google/WordList.yml",
+          "Google/WordListCase.yml"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "Google/LICENSE",
+        "copyright": "Copyright (c) 2018 - 2019 Joseph Kato"
+      }
+    ],
+    "language": "en",
+    "company": true
+  },
+  {
+    "name": "vale-redhat",
+    "reader": "vale",
+    "stage": "5c",
+    "version": "v688",
+    "count": 1524,
+    "files": [
+      {
+        "url": "https://github.com/redhat-documentation/vale-at-red-hat/releases/download/v688/RedHat.zip",
+        "sha256": "d22fe8c5440dc71dbd52d5758d3f8db705a9896f85f0a4c215e1fbfb05795f93",
+        "paths": [
+          "RedHat/Abbreviations.yml",
+          "RedHat/CaseSensitiveTerms.yml",
+          "RedHat/Conjunctions.yml",
+          "RedHat/ConsciousLanguage.yml",
+          "RedHat/Contractions.yml",
+          "RedHat/Definitions.yml",
+          "RedHat/DoNotUseTerms.yml",
+          "RedHat/Ellipses.yml",
+          "RedHat/EmDash.yml",
+          "RedHat/GitLinks.yml",
+          "RedHat/HeadingPunctuation.yml",
+          "RedHat/Headings.yml",
+          "RedHat/Hyphens.yml",
+          "RedHat/MergeConflictMarkers.yml",
+          "RedHat/NoGerundsInTitles.yml",
+          "RedHat/ObviousTerms.yml",
+          "RedHat/OxfordComma.yml",
+          "RedHat/PascalCamelCase.yml",
+          "RedHat/PassiveVoice.yml",
+          "RedHat/ProductCentricWriting.yml",
+          "RedHat/ReadabilityGrade.yml",
+          "RedHat/ReleaseNotes.yml",
+          "RedHat/RepeatedWords.yml",
+          "RedHat/SelfReferentialText.yml",
+          "RedHat/SentenceLength.yml",
+          "RedHat/SessionId.yml",
+          "RedHat/SimpleWords.yml",
+          "RedHat/Slash.yml",
+          "RedHat/SmartQuotes.yml",
+          "RedHat/Spacing.yml",
+          "RedHat/Spelling.yml",
+          "RedHat/Symbols.yml",
+          "RedHat/TermsErrors.yml",
+          "RedHat/TermsSuggestions.yml",
+          "RedHat/TermsWarnings.yml",
+          "RedHat/UserReplacedValues.yml",
+          "RedHat/Using.yml"
+        ]
+      },
+      {
+        "url": "https://github.com/redhat-documentation/vale-at-red-hat/releases/download/v688/AsciiDoc.zip",
+        "sha256": "ec2c9c8fe17d73acab9c33856d7ac35d6b20696da234d98ce96ad8cc2d09d7c4",
+        "paths": [
+          "AsciiDoc/ClosedAttributeBlocks.yml",
+          "AsciiDoc/ClosedIdQuotes.yml",
+          "AsciiDoc/CodeBlockSubsVerbatim.yml",
+          "AsciiDoc/ImageContainsAltText.yml",
+          "AsciiDoc/LinkContainsLinkText.yml",
+          "AsciiDoc/MatchingDotCallouts.yml",
+          "AsciiDoc/MatchingNumberedCallouts.yml",
+          "AsciiDoc/SequentialNumberedCallouts.yml",
+          "AsciiDoc/UnsetAttributes.yml",
+          "AsciiDoc/ValidAdmonitionBlocks.yml",
+          "AsciiDoc/ValidCodeBlocks.yml",
+          "AsciiDoc/ValidConditions.yml",
+          "AsciiDoc/ValidOpenBlocks.yml",
+          "AsciiDoc/ValidTableBlocks.yml"
+        ]
+      },
+      {
+        "url": "https://github.com/redhat-documentation/vale-at-red-hat/releases/download/v688/OpenShiftAsciiDoc.zip",
+        "sha256": "5bc5adae96b53abae260cf326a24ede2ec347da624e64cdde1d414bc50db848e",
+        "paths": [
+          "OpenShiftAsciiDoc/AdditionalResourcesHeadingHasRoleID.yml",
+          "OpenShiftAsciiDoc/CheckDollarSymbolInTerminalBlock.yml",
+          "OpenShiftAsciiDoc/HardWrappedLines.yml",
+          "OpenShiftAsciiDoc/IdHasContextVariable.yml",
+          "OpenShiftAsciiDoc/ModuleContainsContentType.yml",
+          "OpenShiftAsciiDoc/ModuleContainsParentAssemblyComment.yml",
+          "OpenShiftAsciiDoc/NoLineRanges.yml",
+          "OpenShiftAsciiDoc/NoNestingInModules.yml",
+          "OpenShiftAsciiDoc/NoOptionalTitles.yml",
+          "OpenShiftAsciiDoc/NoTocInModules.yml",
+          "OpenShiftAsciiDoc/NoXrefInModules.yml",
+          "OpenShiftAsciiDoc/SuggestAttribute.yml",
+          "OpenShiftAsciiDoc/TrailingBackslash.yml",
+          "OpenShiftAsciiDoc/XrefContainsAnchorID.yml",
+          "OpenShiftAsciiDoc/XrefContainsHTML.yml",
+          "OpenShiftAsciiDoc/XrefMustNotHaveNakedLabel.yml"
+        ]
+      },
+      {
+        "url": "https://raw.githubusercontent.com/redhat-documentation/vale-at-red-hat/7ca85eb26dac3179a656cd4182ac010bd828f81a/LICENSE",
+        "sha256": "7f8ae7549de044f0f338ecd8c9363f0f061c265f8be3c772044eed69fcc8a1f5"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2021 Rolfe Dlugy-Hegwer"
+      }
+    ],
+    "language": "en",
+    "company": true
+  },
+  {
+    "name": "vale-elastic",
+    "reader": "vale",
+    "stage": "5c",
+    "version": "v1.7.3",
+    "count": 398,
+    "files": [
+      {
+        "url": "https://github.com/elastic/vale-rules/releases/download/v1.7.3/elastic-vale.zip",
+        "sha256": "1641b49d6ed2f033039ac783286ae325e11616d821abe466cf6e834a1cd2156a",
+        "paths": [
+          "elastic-vale/styles/Elastic/Accessibility.yml",
+          "elastic-vale/styles/Elastic/Articles.yml",
+          "elastic-vale/styles/Elastic/BritishSpellings.yml",
+          "elastic-vale/styles/Elastic/Clone.yml",
+          "elastic-vale/styles/Elastic/ConflictMarkers.yml",
+          "elastic-vale/styles/Elastic/DeviceAgnosticism.yml",
+          "elastic-vale/styles/Elastic/Dimensions.yml",
+          "elastic-vale/styles/Elastic/DirectionalLanguage.yml",
+          "elastic-vale/styles/Elastic/DontUse.yml",
+          "elastic-vale/styles/Elastic/Ellipses.yml",
+          "elastic-vale/styles/Elastic/EndPuntuaction.yml",
+          "elastic-vale/styles/Elastic/Exclamation.yml",
+          "elastic-vale/styles/Elastic/FirstPerson.yml",
+          "elastic-vale/styles/Elastic/Gender.yml",
+          "elastic-vale/styles/Elastic/GenderBias.yml",
+          "elastic-vale/styles/Elastic/HeadingColons.yml",
+          "elastic-vale/styles/Elastic/KibanaChromeTerms.yml",
+          "elastic-vale/styles/Elastic/Latinisms.yml",
+          "elastic-vale/styles/Elastic/MappedPages.yml",
+          "elastic-vale/styles/Elastic/MeaningfulCTAs.yml",
+          "elastic-vale/styles/Elastic/MenuArrows.yml",
+          "elastic-vale/styles/Elastic/MenuArrowsBold.yml",
+          "elastic-vale/styles/Elastic/Negations.yml",
+          "elastic-vale/styles/Elastic/OxfordComma.yml",
+          "elastic-vale/styles/Elastic/PluralAbbreviations.yml",
+          "elastic-vale/styles/Elastic/QuotesPunctuation.yml",
+          "elastic-vale/styles/Elastic/Repetition.yml",
+          "elastic-vale/styles/Elastic/Semicolons.yml",
+          "elastic-vale/styles/Elastic/Spelling.yml",
+          "elastic-vale/styles/Elastic/Versions.yml",
+          "elastic-vale/styles/Elastic/WordChoice.yml",
+          "elastic-vale/styles/Elastic/Wordiness.yml"
+        ]
+      },
+      {
+        "url": "https://raw.githubusercontent.com/elastic/vale-rules/d884cd9447efa3b0e4143093299b50e2b106d220/LICENSE",
+        "sha256": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/elastic/vale-rules/d884cd9447efa3b0e4143093299b50e2b106d220/NOTICE.txt",
+        "sha256": "cc178cbe6d48b9b052c6cd769792705cccfacd5ffd32786ea9be7dc8ba0773c7"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "Apache-2.0",
+        "file": "LICENSE",
+        "copyright": "Copyright 2025 Elasticsearch B.V.",
+        "note": "Ship the full licence text."
+      },
+      {
+        "licence": "Apache-2.0",
+        "file": "NOTICE.txt",
+        "copyright": "Copyright 2025 Elasticsearch B.V.",
+        "note": "Elastic style guide for the Vale linter. Keep this NOTICE."
+      }
+    ],
+    "language": "en",
+    "company": true
+  },
+  {
+    "name": "vale-joblint",
+    "reader": "vale",
+    "stage": "5c",
+    "version": "v0.4.1",
+    "count": 142,
+    "files": [
+      {
+        "url": "https://github.com/vale-cli/Joblint/releases/download/v0.4.1/Joblint.zip",
+        "sha256": "a4322a76582dff1017a7d0965e6c50aacb5df95b28f0f31616ed09d41b1581e5",
+        "paths": [
+          "Joblint/Acronyms.yml",
+          "Joblint/Benefits.yml",
+          "Joblint/Bro.yml",
+          "Joblint/Competitive.yml",
+          "Joblint/Derogatory.yml",
+          "Joblint/DevEnv.yml",
+          "Joblint/DumbTitles.yml",
+          "Joblint/Gendered.yml",
+          "Joblint/Hair.yml",
+          "Joblint/LegacyTech.yml",
+          "Joblint/Meritocracy.yml",
+          "Joblint/Profanity.yml",
+          "Joblint/Reassure.yml",
+          "Joblint/Sexualised.yml",
+          "Joblint/Starter.yml",
+          "Joblint/TechTerms.yml",
+          "Joblint/Visionary.yml"
+        ]
+      },
+      {
+        "url": "https://raw.githubusercontent.com/vale-cli/Joblint/0be7f386e90ac7490663d7582754f0179a69d882/LICENSE",
+        "sha256": "b9bb0975e308708b97e4a30c7665c815fe4bd3a1de2ed04d35c0eef03d4eaa69"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/rowanmanning/joblint/3b3fbb4e4809831a3c6b507483ca9f52950c1175/LICENSE",
+        "sha256": "2489902ee9c8d6c856dd48dd0d0701e6bb6e669e7c8bc03b1daf23943eb8f684"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2019 errata.ai",
+        "note": "raw.githubusercontent.com/vale-cli/Joblint"
+      },
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2015, Rowan Manning",
+        "note": "Origin of the package: raw.githubusercontent.com/rowanmanning/joblint"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "vale-openly",
+    "reader": "vale",
+    "stage": "5c",
+    "version": "0.4.6",
+    "count": 133,
+    "files": [
+      {
+        "url": "https://github.com/ChrisChinchilla/Openly/releases/download/0.4.6/Openly.zip",
+        "sha256": "7a4aac73d570c648566f8b629ac7c8f1b697acb7cfef816ae1553c995d73a899",
+        "paths": [
+          "Openly/A11Y.yml",
+          "Openly/Anthropomorphism.yml",
+          "Openly/But.yml",
+          "Openly/Clarity.yml",
+          "Openly/E-Prime.yml",
+          "Openly/FutureTense.yml",
+          "Openly/GenderBias.yml",
+          "Openly/HeadingsPunctuation.yml",
+          "Openly/Hedging.yml",
+          "Openly/Hyphens.yml",
+          "Openly/Link.yml",
+          "Openly/QuoteType.yml",
+          "Openly/Readability.yml",
+          "Openly/SentenceLength.yml",
+          "Openly/So.yml",
+          "Openly/Spelling.yml",
+          "Openly/ThereIs.yml",
+          "Openly/Titles.yml",
+          "Openly/UnclearAntecedent.yml",
+          "Openly/VerbingNouns.yml"
+        ]
+      },
+      {
+        "url": "https://raw.githubusercontent.com/ChrisChinchilla/Openly/253fe2bd0464b1147f5cb77d6875bcf3555ddae3/LICENSE",
+        "sha256": "bb6609409175e7915b8206bcba184c5daa48096d6026704c19e15eb82190c962"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2019 TestTheDocs - Incubator"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "vale-plainlanguage",
+    "reader": "vale",
+    "stage": "5c",
+    "version": "v0.1.0 (with Std v0.2.2)",
+    "count": 725,
+    "files": [
+      {
+        "url": "https://github.com/vale-cli/PlainLanguage/releases/download/v0.1.0/PlainLanguage.zip",
+        "sha256": "64657de3e00f902a6e73ad66badb2da05bec62aa9cb1b7e7e5f0a9596bd071b2",
+        "paths": [
+          "PlainLanguage/styles/PlainLanguage/Acronyms.yml",
+          "PlainLanguage/styles/PlainLanguage/CrossReferences.yml",
+          "PlainLanguage/styles/PlainLanguage/Definitions.yml",
+          "PlainLanguage/styles/PlainLanguage/DoubleNegatives.yml",
+          "PlainLanguage/styles/PlainLanguage/ExceptionsFirst.yml",
+          "PlainLanguage/styles/PlainLanguage/FAQ.yml",
+          "PlainLanguage/styles/PlainLanguage/HiddenVerbs.yml",
+          "PlainLanguage/styles/PlainLanguage/HowToHeadings.yml",
+          "PlainLanguage/styles/PlainLanguage/Jargon.yml",
+          "PlainLanguage/styles/PlainLanguage/Legalese.yml",
+          "PlainLanguage/styles/PlainLanguage/LinkText.yml",
+          "PlainLanguage/styles/PlainLanguage/Modifiers.yml",
+          "PlainLanguage/styles/PlainLanguage/NounStack.yml",
+          "PlainLanguage/styles/PlainLanguage/Omit.yml",
+          "PlainLanguage/styles/PlainLanguage/Only.yml",
+          "PlainLanguage/styles/PlainLanguage/Openers.yml",
+          "PlainLanguage/styles/PlainLanguage/PDFLinks.yml",
+          "PlainLanguage/styles/PlainLanguage/ParagraphLength.yml",
+          "PlainLanguage/styles/PlainLanguage/PassiveVoice.yml",
+          "PlainLanguage/styles/PlainLanguage/Pronouns.yml",
+          "PlainLanguage/styles/PlainLanguage/SentenceLength.yml",
+          "PlainLanguage/styles/PlainLanguage/Shall.yml",
+          "PlainLanguage/styles/PlainLanguage/SimpleWords.yml",
+          "PlainLanguage/styles/PlainLanguage/Slashes.yml",
+          "PlainLanguage/styles/PlainLanguage/Will.yml",
+          "PlainLanguage/styles/PlainLanguage/Wordy.yml",
+          "PlainLanguage/styles/Strict/Words.yml"
+        ]
+      },
+      {
+        "url": "https://github.com/vale-cli/Std/releases/download/v0.2.2/Std.zip",
+        "sha256": "02897dd9d428b31aec77c587c6b689b164f77b8da3d3cffe0cb931f301820bf3",
+        "paths": [
+          "Std/Abbreviations/Acronyms.yml",
+          "Std/Abbreviations/Latin.yml",
+          "Std/DateTime/DateFormat.yml",
+          "Std/DateTime/TimeFormat.yml",
+          "Std/Grammar/Contractions.yml",
+          "Std/Grammar/PassiveVoice.yml",
+          "Std/Headings/Capitalization.yml",
+          "Std/Punctuation/Dashes.yml",
+          "Std/Punctuation/Ellipses.yml",
+          "Std/Punctuation/OxfordComma.yml",
+          "Std/Punctuation/QuotePlacement.yml",
+          "Std/Punctuation/Spacing.yml",
+          "Std/Readability/SentenceLength.yml",
+          "Std/Usage/FirstPersonPlural.yml",
+          "Std/Usage/FirstPersonSingular.yml",
+          "Std/Usage/GenderedPronouns.yml",
+          "Std/Usage/GenderedTerms.yml",
+          "Std/Usage/Units.yml"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "PlainLanguage/LICENSE",
+        "copyright": "Copyright (c) 2020 errata.ai",
+        "archive": "PlainLanguage.zip"
+      },
+      {
+        "licence": "MIT",
+        "file": "PlainLanguage/NOTICE",
+        "copyright": "Copyright (c) 2020 errata.ai",
+        "archive": "PlainLanguage.zip",
+        "note": "Keep this NOTICE."
+      },
+      {
+        "licence": "MIT",
+        "file": "Std/LICENSE",
+        "copyright": "Copyright (c) 2026 Joseph Kato",
+        "archive": "Std.zip"
+      },
+      {
+        "licence": "MIT",
+        "file": "Std/NOTICE",
+        "copyright": "Copyright (c) 2026 Joseph Kato and contributors",
+        "archive": "Std.zip",
+        "note": "Std names errata-ai/Google, errata-ai/Microsoft and errata-ai/IBM (MIT)."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "text-cli",
+    "reader": "german",
+    "stage": "5d",
+    "version": "0.7.0 (99e3c3843e9e71b37efe51af8402be512295d59d)",
+    "count": 30,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/KLIXPERT-io/text-cli/99e3c3843e9e71b37efe51af8402be512295d59d/internal/lint/rules_de.go",
+        "sha256": "3f5b3c284a5823d0a1db87aecb3ea884411b5438aa20c7f121bb1bc632f37738"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/KLIXPERT-io/text-cli/99e3c3843e9e71b37efe51af8402be512295d59d/internal/lint/lint.go",
+        "sha256": "bc09634ba6c6538d5ad39916e6dd07c58ea217135a45be68ccf084efb5e1aee2"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/KLIXPERT-io/text-cli/99e3c3843e9e71b37efe51af8402be512295d59d/internal/textproc/segment.go",
+        "sha256": "1a09191820d4e213898fbe571823b8e50d256fa615953d340d85d7d9b9f03d37"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/KLIXPERT-io/text-cli/99e3c3843e9e71b37efe51af8402be512295d59d/LICENSE",
+        "sha256": "4ff5544fc07c9b4ba6991af21385b58fe4c7ee472604dd7658910cf106d1f9d0"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 KLIXPERT"
+      }
+    ],
+    "language": "de",
+    "company": false
+  },
+  {
+    "name": "remove-slop-skill-de",
+    "reader": "german",
+    "stage": "5d",
+    "version": "3006c5d5836e3b909c45fe5416ad375b1329385b",
+    "count": 48,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/lexikon.json",
+        "sha256": "76f7c06062a11fc2bfc6a70f3da370a70d1851bc838f280e0dd9ace12272b1c8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/slop.py",
+        "sha256": "e432ccc67ec3cf9358da1a581dbf954516b827a29ca165ce93f0c510a3af43ad"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/LICENSE",
+        "sha256": "0ddbf0a504109fd022a07581c2802e1966b3e6b80121d0143e1b7623f6ce8d93"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 Christopher Thanisch",
+        "note": "Also credit awnist/slop-cop (Copyright (c) awnist, MIT) and yasyf/slop-cop (MIT)."
+      }
+    ],
+    "language": "de",
+    "company": false
+  },
+  {
+    "name": "remove-slop-skill-en",
+    "reader": "german",
+    "stage": "5d",
+    "version": "3006c5d5836e3b909c45fe5416ad375b1329385b",
+    "count": 31,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/lexikon.json",
+        "sha256": "76f7c06062a11fc2bfc6a70f3da370a70d1851bc838f280e0dd9ace12272b1c8"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/slop.py",
+        "sha256": "e432ccc67ec3cf9358da1a581dbf954516b827a29ca165ce93f0c510a3af43ad"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/LICENSE",
+        "sha256": "0ddbf0a504109fd022a07581c2802e1966b3e6b80121d0143e1b7623f6ce8d93"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 Christopher Thanisch",
+        "note": "Also credit awnist/slop-cop (Copyright (c) awnist, MIT) and yasyf/slop-cop (MIT)."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "humanizer-de",
+    "reader": "german",
+    "stage": "5d",
+    "version": "0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158",
+    "count": 72,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/references/patterns.md",
+        "sha256": "3bdad5f467d442472e4e095de6d9ab8fcb85a3221f8cb9d9c8eb32258d8ed70e"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/scripts/german_pattern_lint.py",
+        "sha256": "4f509490b57be213d34ad4fa7e50f3c4b64539b31e5b1a1918b4ad18a4586842"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/scripts/unicode_lint.py",
+        "sha256": "9ce4cddfc297c3d13d3726c12957aae3ca663decac9eb2cfda3a0130d12d4f27"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/scripts/rhythm_lint.py",
+        "sha256": "fa2f1dedd0ac3f7c4a5c1b355b5a9adee762537fe0633b9dd274104760f5a084"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/LICENSE",
+        "sha256": "14314a437530c5bf40d03cf69c8f0f92e0afc6e2a992e5c8cb98fe6d6126e002"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/NOTICE",
+        "sha256": "7405962ddb1c06312bd4656ba8ad9924fba4c85279240969ae8369b2efb028f6"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "CC-BY-SA-4.0",
+        "file": "NOTICE",
+        "copyright": "Copyright (c) 2026 Martin Moeller; Copyright (c) 2025 Siqi Chen",
+        "note": "references/patterns.md adapts the Wikipedia pages on signs of AI writing (German and English). With it, the bundle as a whole is GPL version 3 only."
+      },
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 Martin Moeller; Copyright (c) 2025 Siqi Chen",
+        "note": "Scripts."
+      }
+    ],
+    "language": "de",
+    "company": false
+  },
+  {
+    "name": "klartext",
+    "reader": "german",
+    "stage": "5d",
+    "version": "d000b739f74e6c90f966353d93816a5326b15661",
+    "count": 36,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/severinschweiger/klartext/d000b739f74e6c90f966353d93816a5326b15661/SKILL.md",
+        "sha256": "86f109e55a59869f456f3303b846fb2f5163b819d403a6c34a8956f4b6f52229"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/severinschweiger/klartext/d000b739f74e6c90f966353d93816a5326b15661/LICENSE",
+        "sha256": "03f6b14b1f1a5ef90befc0859dfedad4a9eddfe3293af4f9cea836e4aaeba008"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 Severin Schweiger"
+      }
+    ],
+    "language": "de",
+    "company": false
+  },
+  {
+    "name": "slopless",
+    "reader": "slopless",
+    "stage": "5e",
+    "version": "0.2.42",
+    "count": 1893,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/slopless/-/slopless-0.2.42.tgz",
+        "sha256": "b2b811f5d319308bab7ea315362a467d1dd65245863cef258513ef4f263b9677",
+        "paths": [
+          "package/dist/presets/everything.js",
+          "package/dist/presets/standard.js",
+          "package/dist/registries/academic-slop.js",
+          "package/dist/registries/metrics.js",
+          "package/dist/registries/narrative-slop.js",
+          "package/dist/registries/orthography.js",
+          "package/dist/registries/phrases.js",
+          "package/dist/registries/phrases/builtin.js",
+          "package/dist/registries/phrases/families.js",
+          "package/dist/registries/semantic-thinness.js",
+          "package/dist/registries/syntactic-patterns.js",
+          "package/dist/registries/syntactic-patterns/authority.js",
+          "package/dist/registries/syntactic-patterns/closers.js",
+          "package/dist/registries/syntactic-patterns/contrast.js",
+          "package/dist/registries/syntactic-patterns/generalization.js",
+          "package/dist/registries/syntactic-patterns/lead-ins.js",
+          "package/dist/registries/syntactic-patterns/llm-artifacts.js",
+          "package/dist/registries/syntactic-patterns/repetition.js",
+          "package/dist/registries/term-policy.js",
+          "package/dist/registries/words.js",
+          "package/dist/rules/academic-slop/academic-boilerplate.js",
+          "package/dist/rules/academic-slop/academic-formula-frames.js",
+          "package/dist/rules/academic-slop/data/academic-boilerplate.json",
+          "package/dist/rules/academic-slop/data/academic-formula-frames.json",
+          "package/dist/rules/academic-slop/data/tortured-phrases.json",
+          "package/dist/rules/academic-slop/tortured-phrases.js",
+          "package/dist/rules/metrics/coleman-liau.js",
+          "package/dist/rules/metrics/flesch-kincaid.js",
+          "package/dist/rules/metrics/gunning-fog.js",
+          "package/dist/rules/metrics/paragraph-length.js",
+          "package/dist/rules/metrics/word-repetition.js",
+          "package/dist/rules/narrative-slop/body-action-density.js",
+          "package/dist/rules/narrative-slop/data/narrative-cliches.json",
+          "package/dist/rules/narrative-slop/data/scene-words.json",
+          "package/dist/rules/narrative-slop/emotion-telling.js",
+          "package/dist/rules/narrative-slop/empty-beat.js",
+          "package/dist/rules/narrative-slop/flat-action-cadence.js",
+          "package/dist/rules/narrative-slop/low-information-beat-density.js",
+          "package/dist/rules/narrative-slop/narrative-cliches.js",
+          "package/dist/rules/narrative-slop/perception-verb-density.js",
+          "package/dist/rules/narrative-slop/private/scene-words.js",
+          "package/dist/rules/narrative-slop/private/subject-action-cadence.js",
+          "package/dist/rules/narrative-slop/private/weak-action.js",
+          "package/dist/rules/orthography/artifact-placeholders.js",
+          "package/dist/rules/orthography/colon-dramatic.js",
+          "package/dist/rules/orthography/em-dashes.js",
+          "package/dist/rules/orthography/exclamation-density.js",
+          "package/dist/rules/orthography/fake-timestamps.js",
+          "package/dist/rules/orthography/hidden-unicode-controls.js",
+          "package/dist/rules/orthography/sentence-case.js",
+          "package/dist/rules/orthography/smart-quotes.js",
+          "package/dist/rules/phrases/cliches.js",
+          "package/dist/rules/phrases/corporate-speak.js",
+          "package/dist/rules/phrases/data/cliche-templates.json",
+          "package/dist/rules/phrases/data/cliches.json",
+          "package/dist/rules/phrases/data/corporate-abstraction-patterns.json",
+          "package/dist/rules/phrases/data/corporate-speak.json",
+          "package/dist/rules/phrases/data/genre-cliches.json",
+          "package/dist/rules/phrases/data/llm-disclaimer-expansions.json",
+          "package/dist/rules/phrases/data/prohibited-phrases.json",
+          "package/dist/rules/phrases/data/redundancy-patterns.json",
+          "package/dist/rules/phrases/data/self-help-cliches.json",
+          "package/dist/rules/phrases/data/seo-filler.json",
+          "package/dist/rules/phrases/data/skunked-terms.json",
+          "package/dist/rules/phrases/data/uncomparables.json",
+          "package/dist/rules/phrases/data/weasel-attribution.json",
+          "package/dist/rules/phrases/data/wordiness-patterns.json",
+          "package/dist/rules/phrases/genre-cliches.js",
+          "package/dist/rules/phrases/humble-bragger.js",
+          "package/dist/rules/phrases/jargon-faker.js",
+          "package/dist/rules/phrases/llm-disclaimer.js",
+          "package/dist/rules/phrases/prohibited-phrases.js",
+          "package/dist/rules/phrases/redundancy.js",
+          "package/dist/rules/phrases/self-help-cliches.js",
+          "package/dist/rules/phrases/seo-filler.js",
+          "package/dist/rules/phrases/skunked-terms.js",
+          "package/dist/rules/phrases/uncomparables.js",
+          "package/dist/rules/phrases/weasel-attribution.js",
+          "package/dist/rules/phrases/wordiness.js",
+          "package/dist/rules/private/textlint-rule-builders.js",
+          "package/dist/rules/semantic-thinness/patterns/abstract-agency-personification.json",
+          "package/dist/rules/semantic-thinness/patterns/abstract-contrast.json",
+          "package/dist/rules/semantic-thinness/patterns/abstract-metaphor-claim.json",
+          "package/dist/rules/semantic-thinness/patterns/abstract-personification-line.json",
+          "package/dist/rules/semantic-thinness/patterns/body-emotion-shorthand.json",
+          "package/dist/rules/semantic-thinness/patterns/body-knows.json",
+          "package/dist/rules/semantic-thinness/patterns/deictic-summary.json",
+          "package/dist/rules/semantic-thinness/patterns/different-job-summary.json",
+          "package/dist/rules/semantic-thinness/patterns/emotion-as-substance.json",
+          "package/dist/rules/semantic-thinness/patterns/empty-atmosphere-shift.json",
+          "package/dist/rules/semantic-thinness/patterns/empty-emotional-weather.json",
+          "package/dist/rules/semantic-thinness/patterns/empty-quantification.json",
+          "package/dist/rules/semantic-thinness/patterns/empty-scene-state.json",
+          "package/dist/rules/semantic-thinness/patterns/empty-scene-transition.json",
+          "package/dist/rules/semantic-thinness/patterns/empty-significance-occasion.json",
+          "package/dist/rules/semantic-thinness/patterns/fixed-metaphor-frame.json",
+          "package/dist/rules/semantic-thinness/patterns/gaze-choreography.json",
+          "package/dist/rules/semantic-thinness/patterns/generic-lesson-extraction.json",
+          "package/dist/rules/semantic-thinness/patterns/generic-pressure-or-stakes.json",
+          "package/dist/rules/semantic-thinness/patterns/generic-realization.json",
+          "package/dist/rules/semantic-thinness/patterns/hollow-significance.json",
+          "package/dist/rules/semantic-thinness/patterns/low-information-physical-blocking.json",
+          "package/dist/rules/semantic-thinness/patterns/missing-conversation-plan.json",
+          "package/dist/rules/semantic-thinness/patterns/point-is-frame.json",
+          "package/dist/rules/semantic-thinness/patterns/puffery-evaluative-claim.json",
+          "package/dist/rules/semantic-thinness/patterns/real-work-begins.json",
+          "package/dist/rules/semantic-thinness/patterns/recursive-meaning-frame.json",
+          "package/dist/rules/semantic-thinness/patterns/sensory-instead-of-frame.json",
+          "package/dist/rules/semantic-thinness/patterns/silence-as-actor.json",
+          "package/dist/rules/semantic-thinness/patterns/solution-boring-frame.json",
+          "package/dist/rules/semantic-thinness/patterns/something-shifted.json",
+          "package/dist/rules/semantic-thinness/patterns/summary-fog-transition.json",
+          "package/dist/rules/semantic-thinness/patterns/truth-answer-moves.json",
+          "package/dist/rules/semantic-thinness/patterns/vague-connective-payoff.json",
+          "package/dist/rules/semantic-thinness/patterns/vague-summary-cost.json",
+          "package/dist/rules/semantic-thinness/patterns/vague-threshold-change.json",
+          "package/dist/rules/semantic-thinness/private/broad-significance.js",
+          "package/dist/rules/semantic-thinness/private/concrete-guards.js",
+          "package/dist/rules/semantic-thinness/private/expanded-solution-boring-frame.js",
+          "package/dist/rules/semantic-thinness/private/pattern-data-a.js",
+          "package/dist/rules/semantic-thinness/private/pattern-data-b.js",
+          "package/dist/rules/semantic-thinness/private/pattern-data-c.js",
+          "package/dist/rules/semantic-thinness/private/pattern-data-d.js",
+          "package/dist/rules/semantic-thinness/private/pattern-data-e.js",
+          "package/dist/rules/semantic-thinness/private/pattern-data.js",
+          "package/dist/rules/semantic-thinness/private/pattern-matcher.js",
+          "package/dist/rules/semantic-thinness/semantic-thinness.js",
+          "package/dist/rules/semantic-thinness/superficial-analysis.js",
+          "package/dist/rules/syntactic-patterns/authority/authority-padding.js",
+          "package/dist/rules/syntactic-patterns/authority/uncited-authority.js",
+          "package/dist/rules/syntactic-patterns/closers/affirmation-closers.js",
+          "package/dist/rules/syntactic-patterns/closers/boilerplate-conclusion.js",
+          "package/dist/rules/syntactic-patterns/closers/false-question.js",
+          "package/dist/rules/syntactic-patterns/closers/formulaic-challenges.js",
+          "package/dist/rules/syntactic-patterns/closers/summative-closer.js",
+          "package/dist/rules/syntactic-patterns/contrast/blame-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/contrastive-aphorism.js",
+          "package/dist/rules/syntactic-patterns/contrast/negation-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/abstract-pair-gates.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/action-reframe-vocabulary.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/audience-replacement.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/block-negation-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/copular-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/emphatic-do-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/evidence-limitation-pair.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/evidence-limitation-vocabulary.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/inline-contrast-connector.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/inline-not-because-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/inline-semicolon-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/inline-short-negation.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/meaning-reframe.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/negation-context-gates.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/negation-reframe-matcher.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/negation-reframe-parts.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/negation-vocabulary.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/negative-consequence.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/negative-slop-frames.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/parallel-comma-contrast.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/policy-object.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/reframe-classification.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/same-sentence-contrast.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/sequence-reframes.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/single-sentence-aphorism.js",
+          "package/dist/rules/syntactic-patterns/contrast/private/temporal-reframe.js",
+          "package/dist/rules/syntactic-patterns/generalization/softening-language.js",
+          "package/dist/rules/syntactic-patterns/generalization/universalizing-claims.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/boilerplate-framing.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/formal-transition-density.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/generic-signposting.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/lesson-framing.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/llm-openers.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/observer-guidance.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/abstract-cost-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/component-assignment-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/discourse-evaluation.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/discourse-vocabulary.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/evaluative-colon-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/evaluative-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/evaluative-object-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/frame-matches.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/importance-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/narrow-frame-constraints.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/narrow-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/reaction-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/private/relative-discourse-frame.js",
+          "package/dist/rules/syntactic-patterns/lead-ins/significance-density.js",
+          "package/dist/rules/syntactic-patterns/llm-artifacts/data/response-wrapper-patterns.json",
+          "package/dist/rules/syntactic-patterns/llm-artifacts/response-wrapper.js",
+          "package/dist/rules/syntactic-patterns/repetition/demonstrative-emphasis.js",
+          "package/dist/rules/syntactic-patterns/repetition/empty-emphasis.js",
+          "package/dist/rules/syntactic-patterns/repetition/fragment-stacking.js",
+          "package/dist/rules/syntactic-patterns/repetition/private/definite-copular.js",
+          "package/dist/rules/syntactic-patterns/repetition/private/elliptical-action-guards.js",
+          "package/dist/rules/syntactic-patterns/repetition/private/elliptical-action-stack.js",
+          "package/dist/rules/syntactic-patterns/repetition/private/fragment-stack-detector.js",
+          "package/dist/rules/syntactic-patterns/repetition/private/repeated-internal-frame.js",
+          "package/dist/rules/syntactic-patterns/repetition/private/triple-word-repeat-matcher.js",
+          "package/dist/rules/syntactic-patterns/repetition/repeated-predicate-end.js",
+          "package/dist/rules/syntactic-patterns/repetition/repeated-sentence-starts.js",
+          "package/dist/rules/syntactic-patterns/repetition/triple-sentence-repeat.js",
+          "package/dist/rules/syntactic-patterns/repetition/triple-word-repeat.js",
+          "package/dist/rules/term-policy/recommended-terms.js",
+          "package/dist/rules/term-policy/required-terms.js",
+          "package/dist/rules/types.js",
+          "package/dist/rules/words/actually-overuse.js",
+          "package/dist/rules/words/data/hidden-significance-context.json",
+          "package/dist/rules/words/data/prohibited-words.json",
+          "package/dist/rules/words/data/simplicity-pairs.json",
+          "package/dist/rules/words/hedge-stacking.js",
+          "package/dist/rules/words/llm-vocabulary-density.js",
+          "package/dist/rules/words/llm-vocabulary.js",
+          "package/dist/rules/words/private/contextual-vocabulary-rule.js",
+          "package/dist/rules/words/private/hidden-significance-clause.js",
+          "package/dist/rules/words/private/hidden-significance-context.js",
+          "package/dist/rules/words/private/hidden-significance-evaluation.js",
+          "package/dist/rules/words/private/hidden-significance-evidence.js",
+          "package/dist/rules/words/private/hidden-significance-targets.js",
+          "package/dist/rules/words/private/token-density-rule.js",
+          "package/dist/rules/words/private/vocabulary-context.js",
+          "package/dist/rules/words/prohibited-words.js",
+          "package/dist/rules/words/quietly-filler.js",
+          "package/dist/rules/words/quietly-overuse.js",
+          "package/dist/rules/words/silently-filler.js",
+          "package/dist/rules/words/simplicity.js",
+          "package/dist/shared/matchers/concrete-evidence.js",
+          "package/dist/shared/matchers/phrases.js",
+          "package/dist/shared/matchers/prose-patterns.js",
+          "package/dist/shared/text/document.js",
+          "package/dist/shared/text/normalize.js",
+          "package/dist/shared/text/quotes.js",
+          "package/dist/shared/text/sections.js",
+          "package/dist/shared/text/sentences.js",
+          "package/dist/shared/text/subject-before.js",
+          "package/dist/shared/text/tokens.js",
+          "package/dist/shared/text/traverse.js",
+          "package/dist/shared/text/whitespace.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/LICENSE",
+        "copyright": "Copyright (c) 2026 websmasher"
+      },
+      {
+        "licence": "CC-BY-4.0 and WordNet licence",
+        "file": "package/WORDNET-LICENSE",
+        "copyright": "Open English WordNet 2025; WordNet 3.1 Copyright 2011 by Princeton University",
+        "note": "Credit both and keep the WordNet notice."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "languagetool-de",
+    "reader": "languagetool",
+    "stage": "6",
+    "version": "d094dda29d76a4e557c3f9c36bbcc9704eaedea0",
+    "count": 5230,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/de/src/main/resources/org/languagetool/rules/de/grammar.xml",
+        "sha256": "8401c612261b1334b1693083e003b3cc584050ad1d91d64263ddd934a477cb2d"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/de/src/main/resources/org/languagetool/rules/de/style.xml",
+        "sha256": "9dbcecc685bba8537fdec49b28ad78200bc07b10c757d291892f6018970ca780"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/COPYING.txt",
+        "sha256": "95a62130965bddc821631fcec03abe97246f9130f11a8be6f47579f8bc016fc8"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "COPYING.txt",
+        "copyright": "see the header lines of the two rule files"
+      },
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "languagetool-language-modules/de/src/main/resources/org/languagetool/rules/de/grammar.xml",
+        "copyright": "Copyright \u00a9 2001\u20132022 Markus Brenneis, Daniel Naber, Jan Schreiber, and the LanguageTool contributors (https://www.languagetool.org)"
+      },
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "languagetool-language-modules/de/src/main/resources/org/languagetool/rules/de/style.xml",
+        "copyright": "Copyright (C) 2001-2023 Daniel Naber (http://www.danielnaber.de), Marcin Mi\u0142kowski, and the LanguageTool contributors"
+      }
+    ],
+    "language": "de",
+    "company": false
+  },
+  {
+    "name": "languagetool-en",
+    "reader": "languagetool",
+    "stage": "6",
+    "version": "d094dda29d76a4e557c3f9c36bbcc9704eaedea0",
+    "count": 6107,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/grammar.xml",
+        "sha256": "bad38929a31d4e180086d7adc50e8e1d04d347a6766ad61cb0dc93b406da99f7"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/style.xml",
+        "sha256": "8ce7467ecb838255ede0be6e0fe32040b1598e96c2a0c8003ce1b8fcf26638cd"
+      },
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/COPYING.txt",
+        "sha256": "95a62130965bddc821631fcec03abe97246f9130f11a8be6f47579f8bc016fc8"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "COPYING.txt",
+        "copyright": "see the header lines of the two rule files"
+      },
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/grammar.xml",
+        "copyright": "Copyright (C) 2001-2021 Daniel Naber (http://www.danielnaber.de), Marcin Mi\u0142kowski, and the LanguageTool contributors",
+        "note": "Portions of rules are converted from After The Deadline grammar checker, available at http://open.afterthedeadline.com/, licensed under GNU GPL."
+      },
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/style.xml",
+        "copyright": "Copyright (C) 2001-2023 Daniel Naber (http://www.danielnaber.de), Marcin Mi\u0142kowski, and the LanguageTool contributors"
+      }
+    ],
+    "language": "en",
+    "company": false
+  }
+]
