@@ -118,6 +118,7 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
       enable: async (a) => { calls.push(['enable', a]); },
       requestPaused: (handler) => { paused = handler; },
       fulfillRequest: async (a) => { calls.push(['fulfill', a]); },
+      failRequest: async (a) => { calls.push(['fail', a]); },
       continueRequest: async (a) => { calls.push(['continue', a]); },
     },
     close: async () => {},
@@ -335,7 +336,7 @@ test('answers a request of LT locally after 200 ms and never passes it on', asyn
   const page = fakePage();
   await openOn(page);
   assert.deepEqual(page.calls[0], ['bypass', { bypass: true }]);
-  assert.deepEqual(page.calls[1], ['enable', { patterns: [{ urlPattern: 'https://api.languagetoolplus.com/*' }] }]);
+  assert.deepEqual(page.calls[1], ['enable', { patterns: [{ urlPattern: 'https://api.languagetoolplus.com/*' }, { urlPattern: 'https://raw.githubusercontent.com/*' }] }]);
   t.mock.timers.enable({ apis: ['setTimeout'] });
   page.pause({ requestId: 'r1', request: { url: 'https://api.languagetoolplus.com/v2/check' } });
   t.mock.timers.tick(199);
@@ -349,6 +350,18 @@ test('answers a request of LT locally after 200 ms and never passes it on', asyn
   assert.equal(answer.requestId, 'r1');
   assert.equal(answer.responseCode, 200);
   assert.deepEqual(JSON.parse(Buffer.from(answer.body, 'base64')), { language: { code: 'en-US' }, matches: [] });
+});
+
+test('answers the update notice itself, and without a version as if there were no network', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  const url = 'https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json';
+  const ask = async () => { page.pause({ requestId: 'r1', request: { url, method: 'GET', headers: { Accept: '*/*' } } }); await flush(); return page.calls.at(-1); };
+  assert.deepEqual(await ask(), ['fail', { requestId: 'r1', errorReason: 'InternetDisconnected' }]);
+  session.publish('1.2.3');
+  const [kind, answer] = await ask();
+  assert.deepEqual([kind, answer.responseCode, JSON.parse(Buffer.from(answer.body, 'base64'))], ['fulfill', 200, { version: '1.2.3' }]);
+  assert.deepEqual(session.asked(), Array(2).fill({ url, method: 'GET', headers: { Accept: '*/*' } }));
 });
 
 test('answers LT with one finding for each made-up word "mistaek", at its offset in the text', async (t) => {

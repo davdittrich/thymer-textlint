@@ -10,6 +10,7 @@ import { removePlugin } from './plugin.js';
 
 const VARIABLES = ['PROSE_WORKSPACE_LT', 'PROSE_WORKSPACE_ALONE', 'PROSE_DESKTOP_APP'];
 const LT_SERVER = 'https://api.languagetoolplus.com/*';
+const GITHUB = 'https://raw.githubusercontent.com/*';
 // The SDK has no call for the workspace name, so the runner reads the workspace button (seen in Thymer 1.0.20).
 // A wrong selector finds nothing, and the runner refuses to run.
 const WORKSPACE_NAME = '.id--workspace-button .overflow-ellipsis';
@@ -198,20 +199,31 @@ function ltMatches(postData) {
   }));
 }
 
-/** Answers each request of LT after `delay.ms`. None is ever continued, so no text leaves the computer. */
-async function answerLt({ Network, Fetch }, delay) {
+/**
+ * Answers each request of LT after `net.ms`, and the one of the update notice. None is ever continued, so nothing leaves the computer.
+ * newest: the version that the public file names. Without it, that request fails. asked: collects those requests.
+ * @param {any} client @param {{ ms: number, newest?: string | null, asked?: object[] }} net
+ */
+async function answerLt({ Network, Fetch }, net) {
   const pending = new Set();
+  const send = (requestId, body) => Fetch.fulfillRequest({
+    requestId,
+    responseCode: 200,
+    responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }],
+    body: Buffer.from(JSON.stringify(body)).toString('base64'),
+  });
   Fetch.requestPaused(({ requestId, request }) => {
+    if (request.url.startsWith(GITHUB.slice(0, -1))) {
+      net.asked?.push(request);
+      (net.newest ? send(requestId, { version: net.newest }) : Fetch.failRequest({ requestId, errorReason: 'InternetDisconnected' }))
+        .catch((error) => console.error(`a request for the newest version was not answered (${error.name})`));
+      return;
+    }
     const { pathname } = new URL(request.url);
     const body = pathname.endsWith('/languages') ? []
       : pathname.endsWith('/words/add') ? { added: false }
         : { language: { code: 'en-US' }, matches: ltMatches(request.postData) };
-    const job = new Promise((done) => setTimeout(done, delay.ms)).then(() => Fetch.fulfillRequest({
-      requestId,
-      responseCode: 200,
-      responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }],
-      body: Buffer.from(JSON.stringify(body)).toString('base64'),
-    }))
+    const job = new Promise((done) => setTimeout(done, net.ms)).then(() => send(requestId, body))
       // A reload drops the request. It stays unsent.
       .catch((error) => console.error(`a request of LT was not answered (${error.name})`))
       .finally(() => pending.delete(job));
@@ -220,7 +232,7 @@ async function answerLt({ Network, Fetch }, delay) {
   // A service worker of Thymer would send the request from a target that this session does not intercept.
   await Network.enable();
   await Network.setBypassServiceWorker({ bypass: true });
-  await Fetch.enable({ patterns: [{ urlPattern: LT_SERVER }] });
+  await Fetch.enable({ patterns: [{ urlPattern: LT_SERVER }, { urlPattern: GITHUB }] });
   return () => Promise.all(pending);
 }
 
@@ -278,7 +290,7 @@ const openWindow = async () => {
  * A second client of the same account and workspace, without a sign-in. Thymer reports its edits as those of another device.
  * It has `evaluate`, `window.proseHelper` and no other member of a session.
  */
-async function openSecond(first, { cdp, expected, delay, timeoutMs }) {
+async function openSecond(first, { cdp, expected, net, timeoutMs }) {
   const { port } = first;
   const pages = async () => (await cdp.List({ port })).filter((t) => t.type === 'page');
   const known = new Set((await pages()).map((t) => t.id));
@@ -295,7 +307,7 @@ async function openSecond(first, { cdp, expected, delay, timeoutMs }) {
     await first.Page.bringToFront();
   }
   // The plugins of this window run too, so no request of LT may leave it either.
-  const answered = await answerLt(client, delay);
+  const answered = await answerLt(client, net);
   const close = async () => {
     await answered();
     await client.close();
@@ -337,8 +349,8 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
     const name = account?.name;
     // The name that was found is not printed: it can be private.
     if (name !== expected) throw new Error(`the open workspace ${name ? 'is not' : 'shows no name, so it cannot be'} PROSE_WORKSPACE_${workspace}`);
-    const delay = { ms: 200 };
-    const answered = await answerLt(client, delay);
+    const net = { ms: 200, newest: null, asked: [] };
+    const answered = await answerLt(client, net);
 
     await enableHotReload(client, evaluate, { timeoutMs, settleMs });
     const helper = readFileSync(new URL('./helper.js', import.meta.url), 'utf8');
@@ -392,7 +404,7 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
         await client.DOM.setFileInputFiles({ files: [file], backendNodeId: node });
       },
       /** Opens a second client of the workspace. The test closes it. */
-      second: () => openSecond(client, { cdp, expected, delay, timeoutMs }),
+      second: () => openSecond(client, { cdp, expected, net, timeoutMs }),
       /** Taps on a point with a finger. @param {number} x @param {number} y */
       async tap(x, y) {
         await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [{ x, y }] });
@@ -408,7 +420,11 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
       },
       trash: async (guid) => await until(() => evaluate(trashScratch, notes, guid), timeoutMs) === true,
       /** The time until LT gets an answer to its next requests. @param {number} ms */
-      delayLt: (ms) => { delay.ms = ms; },
+      delayLt: (ms) => { net.ms = ms; },
+      /** The version that the update notice finds, or null for no network. @param {string | null} version */
+      publish: (version) => { net.newest = version; },
+      /** The requests of the update notice, from the first one. */
+      asked: () => [...net.asked],
       setLt: (on) => evaluate(switchLt, stoppedLt, on),
       /** Removes what this run or a stopped one left, except the panels. */
       async sweep() {

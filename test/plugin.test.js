@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 import { fakeEditorDom, fakeTarget } from 'thymer-languagetool/test/fakes.js';
 import { createCard } from 'thymer-languagetool/src/card.js';
 import { build } from '../dev.js';
@@ -21,8 +22,8 @@ const only = (target, seen, name = 'SDK') => new Proxy(target, {
   },
 });
 
-/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. `rules` can change the rules on their way to the worker. `page`: the globals of a browser that draws underlines. `writes`: the notes can change, and it collects each write. */
-function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage(), rules = (built) => built, page = {}, noteElement, writes } = {}) {
+/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. `rules` can change the rules on their way to the worker. `page`: the globals of a browser that draws underlines. `writes`: the notes can change, and it collects each write. `fetch`: the network answers. */
+function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage(), rules = (built) => built, page = {}, noteElement, writes, fetch, bundle = code } = {}) {
   const clock = fakeClock();
   const doc = fakeDocument();
   const seen = [];
@@ -91,14 +92,14 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   }
   const window = page.window ?? fakeTarget();
   const globals = vm.createContext({
-    window, Date: { now: clock.now }, ...page, ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker,
+    window, Date: { now: clock.now }, ...page, ...blocked, ...(fetch && { fetch }), setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker,
     requestAnimationFrame: (fn) => clock.setTimeout(fn, 0), cancelAnimationFrame: clock.clearTimeout, localStorage: storage, navigator: only({}, seen, 'navigator'),
     AppPlugin: class { data = sdk.data; ui = sdk.ui; events = sdk.events; getWorkspaceGuid() { return 'ws1'; } getGuid() { return 'plugin1'; } },
     Blob: class { constructor(parts) { this.text = parts.join(''); } },
     URL: { createObjectURL: (blob) => { urls.set(`blob:${++ids}`, blob.text); return `blob:${ids}`; }, revokeObjectURL: (url) => urls.delete(url) },
   });
   const load = () => {
-    const plugin = vm.runInContext(`${code}\nnew plugins.Plugin()`, globals);
+    const plugin = vm.runInContext(`${bundle}\nnew plugins.Plugin()`, globals);
     plugin.onLoad();
     return plugin;
   };
@@ -453,7 +454,7 @@ test('CUJ 5: a damaged entry is reset alone, and the panel says so until the rel
     await thymer.plugin.open();
     await thymer.check();
     assert.equal(thymer.shows(), `Prose could not read ${label}, so it reset them. | ${FINDING}`, label);
-    assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask"}' : '{"checking":true,"undecided":"de"}');
+    assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask","updateNotice":false}' : '{"checking":true,"undecided":"de"}');
     assert.equal(storage.getItem(languages), damaged === languages ? '{}' : '{"n1":"en"}');
     thymer.restart();
     await thymer.check();
@@ -1214,7 +1215,7 @@ test('the language for undecided notes changes the note, without a message about
   assert.match(thymer.shows(), /^My note \| Undecided language/);
   await press(thymer, 'Settings');
   await enter(thymer, 'Language for undecided notes', 'de');
-  assert.equal(storedAs(thymer, 'general'), '{"checking":true,"undecided":"de"}');
+  assert.equal(storedAs(thymer, 'general'), '{"checking":true,"undecided":"de","updateNotice":false}');
   await press(thymer, 'Findings');
   assert.match(thymer.shows(), /^My note \| German: 0 findings/);
   assert.deepEqual([thymer.toasts, thymer.workers.length], [[], 1]);
@@ -1426,7 +1427,7 @@ const importText = async (thymer, words) => {
 };
 /** The settings of the user, as in the file. */
 const USED = {
-  general: { checking: true, undecided: 'de' }, languages: { n1: 'en' }, rules: { state: { 'en.in-order-to': false } },
+  general: { checking: true, undecided: 'de', updateNotice: false }, languages: { n1: 'en' }, rules: { state: { 'en.in-order-to': false } },
   own: [{ id: 'own.00000000', text: 'plain', regex: false, fix: '', message: '<img src=x onerror=alert(1)>', language: 'any', off: false }], allowed: ['<b>very</b>'], dismissed: ['n1:l9:own.00000000:plain'],
 };
 
@@ -1500,4 +1501,111 @@ test('a file that arrives after the plugin ended changes nothing', async () => {
   input.files = [{ size: 9, text: async () => JSON.stringify(USED) }];
   await input.listeners.change();
   assert.deepEqual([...thymer.storage.items], []);
+});
+
+const ADDRESS = 'https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json';
+const NOTICE_ON = '{"checking":true,"undecided":"ask","updateNotice":true}';
+/** Starts Prose with this installed version while the public file has `published`. Gives the messages and the requests. */
+async function startWith(published, { installed, general = NOTICE_ON, answer = async () => ({ ok: true, json: async () => ({ version: published }) }) } = {}) {
+  const requests = [];
+  const thymer = start(NOTE, {
+    storage: fakeStorage(general ? [['thymer-prose:ws1:general', general]] : []),
+    bundle: installed && (await build(installed)).code,
+    fetch: (...args) => { requests.push(structuredClone(args)); return answer(); },
+  });
+  await thymer.check(60000);
+  assert.deepEqual(thymer.seen, []);
+  return { thymer, toasts: thymer.toasts, requests };
+}
+
+test('with the update notice on, a newer version gives a message after one request that names no page', async () => {
+  const { toasts, requests } = await startWith('1.3.0', { installed: '1.2.3' });
+  assert.deepEqual(toasts, ['Version 1.3.0 of Prose exists. You have 1.2.3. "Plugins → Check for updates" in Thymer installs it.']);
+  assert.deepEqual(requests, [[ADDRESS, { referrerPolicy: 'no-referrer' }]]);
+});
+
+for (const [name, published, installed, expected] of [
+  ['an equal version', '1.2.3', '1.2.3', 0],
+  ['an older version', '1.2.3', '1.3.0', 0],
+  ['an older version with larger numbers further right', '1.9.9', '2.0.0', 0],
+  ['a newer version with two digits in one part', '1.10.0', '1.9.0', 1],
+  ['an older version with one digit where the installed one has two', '1.9.0', '1.10.0', 0],
+  ['a newer last number', '1.2.10', '1.2.9', 1],
+]) test(`the update notice with ${name}: ${expected ? 'a message' : 'no message'}`, async () => {
+  const { toasts, requests } = await startWith(published, { installed });
+  assert.deepEqual([toasts.length, requests.length], [expected, 1]);
+});
+
+test('the update notice ignores a version that is not three numbers with dots', async () => {
+  for (const version of ['9.9', '9.9.9.9', 'v9.9.9', '9.9.9-beta', ' 9.9.9', '9.9.9\n', '9..9', '<b>9.9.9</b>', '', 9, null, undefined, ['9.9.9'], { toString: '9.9.9' }]) {
+    assert.deepEqual((await startWith(version)).toasts, [], JSON.stringify(version));
+  }
+});
+
+test('the update notice compares with the version in package.json', async () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal((await startWith(version)).toasts.length, 0);
+  assert.match((await startWith('999.0.0')).toasts[0], new RegExp(`You have ${version.replaceAll('.', '\\.')}\\.`));
+});
+
+test('with the update notice off, also at first and after damaged settings, Prose makes no request', async () => {
+  for (const general of [null, '{"checking":true,"undecided":"ask"}', NOTICE_ON.replace(/true}$/, 'false}'), NOTICE_ON.replace(/true}$/, '"yes"}'), '{']) {
+    const { toasts, requests, thymer } = await startWith('999.0.0', { general });
+    thymer.restart();
+    await thymer.check(60000);
+    assert.deepEqual([toasts, requests], [[], []], String(general));
+  }
+});
+
+test('if the request for the newest version fails, nothing happens and the checks go on', async () => {
+  const failures = {
+    'no network': async () => { throw new TypeError('Failed to fetch'); },
+    'a blocked call': () => { throw new Error('blocked'); },
+    'no such file': async () => ({ ok: false, status: 404, json: async () => { throw new SyntaxError('no JSON'); } }),
+    'an error with a version': async () => ({ ok: false, status: 500, json: async () => ({ version: '999.0.0' }) }),
+    'other JSON': async () => ({ ok: true, json: async () => null }),
+    'no answer': () => new Promise(() => {}),
+  };
+  for (const [name, answer] of Object.entries(failures)) {
+    const { thymer, toasts, requests } = await startWith('', { answer });
+    assert.deepEqual([toasts, requests.length, ids(thymer)], [[], 1, ['l1']], name);
+    await thymer.plugin.open();
+    assert.equal(thymer.shows(), FINDING, name);
+  }
+});
+
+test('each start makes one request, and an answer after the unload shows nothing', async () => {
+  const answers = [];
+  const { thymer, toasts, requests } = await startWith('', { answer: () => new Promise((resolve) => { answers.push(() => resolve({ ok: true, json: async () => ({ version: '999.0.0' }) })); }) });
+  thymer.fire('reload');
+  await thymer.command('Prose: Check this note');
+  await thymer.check(600000);
+  assert.equal(requests.length, 1);
+  thymer.restart();
+  answers[0]();
+  await thymer.check();
+  assert.deepEqual([requests.length, toasts], [2, []]);
+  answers[1]();
+  await thymer.check();
+  assert.equal(toasts.length, 1);
+});
+
+test('the settings turn the update notice on for the next start, without a request, a check or a message now', async () => {
+  const { thymer, toasts, requests } = await startWith('999.0.0', { general: null });
+  await thymer.plugin.open();
+  await press(thymer, 'Settings');
+  const LABEL = 'Look for a newer version at each start';
+  assert.equal(fieldOf(thymer, LABEL).value, 'off');
+  const checks = thymer.workers.map((w) => w.ended);
+  await enter(thymer, LABEL, 'on');
+  assert.equal(storedAs(thymer, 'general'), NOTICE_ON);
+  assert.deepEqual([requests, toasts, thymer.workers.map((w) => w.ended)], [[], [], checks]);
+  thymer.restart();
+  await thymer.check();
+  assert.deepEqual([requests.length, toasts.length], [1, 1]);
+  await press(thymer, 'Settings');
+  await enter(thymer, LABEL, 'off');
+  thymer.restart();
+  await thymer.check();
+  assert.deepEqual([requests.length, storedAs(thymer, 'general')], [1, NOTICE_ON.replace(/true}$/, 'false}')]);
 });

@@ -354,7 +354,7 @@ const RULES = [
 ];
 const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
 const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask' }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask', updateNotice: false }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
   return root;
 };
 const focusOf = (root) => root.getRootNode().activeElement;
@@ -473,7 +473,7 @@ test('a redraw of the settings keeps the field itself, so its focus, unsaved inp
   const root = drawSettings();
   const labelsOf = () => all(root).filter((e) => e.tagName === 'LABEL');
   const before = labelsOf();
-  assert.equal(before.length, 10);
+  assert.equal(before.length, 11);
   const [query, first, second] = before.map((e) => e.children[0]);
   const moved = [];
   const { insertBefore } = root;
@@ -508,6 +508,20 @@ test('the language for undecided notes is a list with three choices', () => {
   select.value = 'de';
   select.listeners.change();
   assert.deepEqual(calls, [{ undecided: 'de' }]);
+});
+
+test('the update notice is off or on, and the text beside it says what the request holds', () => {
+  const calls = [];
+  const root = drawSettings({}, { ...none, onGeneral: (change) => calls.push(change) });
+  const select = field(root, 'Look for a newer version at each start');
+  assert.deepEqual([select.value, select.children.map((o) => [o.value, o.textContent])], ['off', [['off', 'Off'], ['on', 'On']]]);
+  assert.ok(text(root).includes('asks GitHub') && text(root).includes('holds nothing from your notes or settings'));
+  for (const value of ['on', 'off']) {
+    select.value = value;
+    select.listeners.change();
+  }
+  assert.deepEqual(calls, [{ updateNotice: true }, { updateNotice: false }]);
+  assert.equal(field(drawSettings({ general: { undecided: 'ask', updateNotice: true } }), 'Look for a newer version at each start').value, 'on');
 });
 
 test('each allowed word can go, the next one gets the focus, and the ignored findings can come back', () => {

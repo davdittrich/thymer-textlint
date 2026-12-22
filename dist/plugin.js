@@ -2107,7 +2107,7 @@ they i`)
   __name(refusal, "refusal");
 
   // src/store.js
-  var FIRST2 = { general: { checking: true, undecided: "ask" }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
+  var FIRST2 = { general: { checking: true, undecided: "ask", updateNotice: false }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
   var NAMES = (
     /** @type {(keyof Entries)[]} */
     Object.keys(FIRST2)
@@ -2125,7 +2125,7 @@ they i`)
   var named = /* @__PURE__ */ __name((key) => key === void 0 ? null : `"${key}"`, "named");
   var isText = /* @__PURE__ */ __name((value) => typeof value === "string", "isText");
   var DAMAGE = {
-    general: /* @__PURE__ */ __name(({ checking, undecided }) => damaged({ checking, undecided }, (value, key) => key === "checking" ? typeof value === "boolean" : ["ask", "en", "de"].includes(value)), "general"),
+    general: /* @__PURE__ */ __name(({ checking, undecided, updateNotice }) => damaged({ checking, undecided, updateNotice }, (value, key) => key === "undecided" ? ["ask", "en", "de"].includes(value) : typeof value === "boolean"), "general"),
     languages: /* @__PURE__ */ __name((value) => damaged(value, (language) => language === "en" || language === "de"), "languages"),
     rules: /* @__PURE__ */ __name(({ state, limits = {} }) => damaged({ state, limits }, isMap) ?? damaged(state, (on) => typeof on === "boolean") ?? damaged(limits, (value, name) => !Object.hasOwn(LIMITS, name) || isLimit(value)), "rules"),
     own: /* @__PURE__ */ __name((value) => damaged(value, isOwn), "own"),
@@ -2588,6 +2588,11 @@ they i`)
       ) }));
       return input;
     });
+    const update = field("Look for a newer version at each start", model.general.updateNotice ? "on" : "off", () => {
+      const input = select(doc, { off: "Off", on: "On" });
+      input.addEventListener("change", () => actions.onGeneral({ updateNotice: input.value === "on" }));
+      return input;
+    });
     const file = field("Import settings from a file", "", () => {
       const input = (
         /** @type {HTMLInputElement} */
@@ -2647,6 +2652,11 @@ they i`)
       ...limits,
       ...part("language", "", () => [el(doc, "h3", "Language")]),
       undecided.label,
+      ...part("update", "", () => [
+        el(doc, "h3", "Updates"),
+        el(doc, "p", "If this is on, Prose asks GitHub for the number of the newest version at each start, and a message says if it is newer than yours. The request holds nothing from your notes or settings.")
+      ]),
+      update.label,
       ...part("own", [own, ownState], () => [
         el(doc, "h3", `My patterns (${own.length})`),
         states(doc, { id: "own", title: "My patterns", state: ownState }, actions),
@@ -2816,6 +2826,7 @@ they i`)
   var KEPT = 20;
   var DOUBLE_CLICK_MS = 500;
   var SDK_TIMEOUT_MS = 15e3;
+  var NEWEST = "https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json";
   var SETTINGS = { general: "the general settings", languages: "the languages that you chose for notes", rules: "the rules, groups and limits that you changed", own: "your own patterns", allowed: "the words that you allowed", dismissed: "the findings that you ignored" };
   function within(promise) {
     let id;
@@ -2835,6 +2846,12 @@ they i`)
     return value;
   }
   __name(sdk, "sdk");
+  function isNewer(version, installed) {
+    const [a, b] = [version, installed].map((v) => typeof v === "string" && /^\d+\.\d+\.\d+$/.test(v) ? v.split(".").map(Number) : null);
+    const i = a && b ? a.findIndex((n, at) => n !== b[at]) : -1;
+    return Boolean(a && b && a[i] > b[i]);
+  }
+  __name(isNewer, "isNewer");
   var groupState = /* @__PURE__ */ __name((on) => on === void 0 ? "recommended" : on ? "all" : "off", "groupState");
   function createUnderlines(actions) {
     let card = null;
@@ -3121,6 +3138,7 @@ they i`)
       window.addEventListener("keydown", this.onKey, true);
       this.focus(this.ui.getActivePanel());
       this.sync();
+      this.lookForUpdate();
     }
     onUnload() {
       this.unloaded = true;
@@ -3137,6 +3155,17 @@ they i`)
         /** @type {string} */
         this.workerUrl
       );
+    }
+    /** Says that a newer version exists. This is the only request of Prose. */
+    async lookForUpdate() {
+      if (!this.store?.get("general").updateNotice) return;
+      let version;
+      try {
+        const answer = await fetch(NEWEST, { referrerPolicy: "no-referrer" });
+        if (answer.ok) ({ version } = await answer.json());
+      } catch {
+      }
+      if (isNewer(version, "0.0.0")) this.toast(`Version ${version} of Prose exists. You have ${"0.0.0"}. "Plugins → Check for updates" in Thymer installs it.`);
     }
     /** Gives the worker its settings. This ends it, and the next request starts a new one. */
     configure() {
@@ -3159,7 +3188,8 @@ they i`)
     /** Saves a general setting. @param {Partial<Entries['general']>} change */
     general(change) {
       this.save("general", (old) => ({ ...old, ...change }));
-      if (!("checking" in change)) return this.checker?.refresh();
+      if ("undecided" in change) this.checker?.refresh();
+      if (!("checking" in change)) return;
       this.toast(`Checking is ${change.checking ? "on" : "off"} in this browser.`);
       this.checkNow();
     }

@@ -4,12 +4,12 @@ import { isLimit, LIMITS } from './limits.js';
 import { refusal } from './own.js';
 
 /**
- * undecided: the language of a note that has too few common words. languages: what the user chose, by note ID.
+ * undecided: the language of a note that has too few common words. updateNotice: look for a newer version at each start. languages: what the user chose, by note ID.
  * state: what the user chose for a rule or a group, by its ID. An absent one is as delivered. limits: those that the user changed. allowed: a finding on exactly this text is hidden.
  * own: the patterns of the user.
  * dismissed: the keys of hidden findings, from `dismissalKey` in checker.js.
  * @typedef {{
- *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de' },
+ *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de', updateNotice: boolean },
  *   languages: Record<string, 'en' | 'de'>,
  *   rules: { state: Record<string, boolean>, limits?: Partial<import('./limits.js').Limits> },
  *   own: import('./own.js').Own[],
@@ -19,7 +19,7 @@ import { refusal } from './own.js';
  */
 
 /** @type {Entries} */
-const FIRST = { general: { checking: true, undecided: 'ask' }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
+const FIRST = { general: { checking: true, undecided: 'ask', updateNotice: false }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
 const NAMES = /** @type {(keyof Entries)[]} */ (Object.keys(FIRST));
 /** So many dismissals stay. The oldest goes first. */
 const DISMISSALS = 5000;
@@ -42,7 +42,7 @@ const named = (key) => (key === undefined ? null : `"${key}"`);
 const isText = (/** @type {unknown} */ value) => typeof value === 'string';
 /** The name of the first damaged item of a stored list, or of a stored object together with the first values, or null. @type {{ [K in keyof Entries]: (value: any) => string | null }} */
 const DAMAGE = {
-  general: ({ checking, undecided }) => damaged({ checking, undecided }, (value, key) => (key === 'checking' ? typeof value === 'boolean' : ['ask', 'en', 'de'].includes(value))),
+  general: ({ checking, undecided, updateNotice }) => damaged({ checking, undecided, updateNotice }, (value, key) => (key === 'undecided' ? ['ask', 'en', 'de'].includes(value) : typeof value === 'boolean')),
   languages: (value) => damaged(value, (language) => language === 'en' || language === 'de'),
   rules: ({ state, limits = {} }) => damaged({ state, limits }, isMap) ?? damaged(state, (on) => typeof on === 'boolean')
     // A later version can have more limits, also other than numbers.

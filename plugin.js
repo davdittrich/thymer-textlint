@@ -23,6 +23,8 @@ const KEPT = 20;
 /** The revert button stays off this long after a revert, so a double-click reverts one action. */
 const DOUBLE_CLICK_MS = 500;
 const SDK_TIMEOUT_MS = 15000;
+/** The public file that names the newest version. */
+const NEWEST = 'https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json';
 /** What the notices call the entries of the store. */
 const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes', rules: 'the rules, groups and limits that you changed', own: 'your own patterns', allowed: 'the words that you allowed', dismissed: 'the findings that you ignored' };
 
@@ -46,6 +48,13 @@ async function sdk(promise) {
   const value = await within(promise);
   if (value === 'timeout') throw new Error('Thymer did not answer');
   return value;
+}
+
+/** Whether both are three numbers with dots, and `version` is the later one. @param {unknown} version @param {string} installed */
+function isNewer(version, installed) {
+  const [a, b] = [version, installed].map((v) => (typeof v === 'string' && /^\d+\.\d+\.\d+$/.test(v) ? v.split('.').map(Number) : null));
+  const i = a && b ? a.findIndex((n, at) => n !== b[at]) : -1;
+  return Boolean(a && b && a[i] > b[i]);
 }
 
 /** The state of a group in the panel, from its entry in the settings. @param {boolean | undefined} on @returns {import('./src/view.js').GroupState} */
@@ -270,6 +279,7 @@ export class Plugin extends AppPlugin {
     window.addEventListener('keydown', this.onKey, true);
     this.focus(this.ui.getActivePanel());
     this.sync();
+    this.lookForUpdate();
   }
 
   onUnload() {
@@ -285,6 +295,20 @@ export class Plugin extends AppPlugin {
     // An element keeps its shadow root for ever, so the next start takes it again. Only its content goes.
     this.panel?.getElement()?.querySelector(':scope > .prose-host')?.shadowRoot?.replaceChildren();
     URL.revokeObjectURL(/** @type {string} */ (this.workerUrl));
+  }
+
+  /** Says that a newer version exists. This is the only request of Prose. */
+  async lookForUpdate() {
+    if (!this.store?.get('general').updateNotice) return;
+    // The address of a page can hold the ID of a note, so the request does not name it.
+    let version;
+    try {
+      const answer = await fetch(NEWEST, { referrerPolicy: 'no-referrer' });
+      if (answer.ok) ({ version } = await answer.json());
+    } catch {
+      // Without a network, the next start asks again.
+    }
+    if (isNewer(version, PROSE_VERSION)) this.toast(`Version ${version} of Prose exists. You have ${PROSE_VERSION}. "Plugins → Check for updates" in Thymer installs it.`);
   }
 
   /** Gives the worker its settings. This ends it, and the next request starts a new one. */
@@ -312,7 +336,8 @@ export class Plugin extends AppPlugin {
   /** Saves a general setting. @param {Partial<Entries['general']>} change */
   general(change) {
     this.save('general', (old) => ({ ...old, ...change }));
-    if (!('checking' in change)) return this.checker?.refresh();
+    if ('undecided' in change) this.checker?.refresh();
+    if (!('checking' in change)) return;
     this.toast(`Checking is ${change.checking ? 'on' : 'off'} in this browser.`);
     this.checkNow();
   }

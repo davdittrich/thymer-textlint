@@ -451,7 +451,7 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
 ### Updates and privacy
 
 - Rules change only with a plugin update. Thymer's "Plugins → Check for updates" installs it on request.
-- An optional notice at startup reads the version in `https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json` and shows a message if it is newer than the installed one. A version is three numbers with dots. The plugin compares them as numbers, from left to right, and ignores any other form. The notice is off at first and sends no note data. If the request fails, nothing happens.
+- An optional notice at startup reads the version in `https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json` and shows a message if it is newer than the installed one. A version is three numbers with dots. The plugin compares them as numbers, from left to right, and ignores any other form. The notice is off at first and sends no note data. If the request fails, nothing happens. The setting counts from the next start. The request names no page, because the address of a page can hold the ID of a note. The browser still adds the origin of the page, so GitHub sees the address of the account.
 
 ### Licences
 
@@ -1290,7 +1290,7 @@ All files are new, except `docs/probe-results.md`. `docs/trial/` stays as a reco
 2. It creates the empty plugin "Prose helper" once per workspace and enables hot reload on it, without a person. If another plugin has hot reload in this client, that plugin gets it back at the end. The runner puts the helper of [Bundle](#bundle) there, which gives the test access to `data` of the SDK.
 3. `test/live/plugin.js` looks for the plugin "Prose (test)". Only if it is missing, it creates the plugin with `createGlobalPlugin()`. It fills it with `savePlugin` (configuration and code) and `saveCSS`.
 4. It stops and starts LT with `trashPlugin()` and `untrashPlugin()`. These calls return nothing, so the runner waits until the highlight `lt-issue` is gone or back.
-5. It answers all requests of LT to its server locally through the Chrome debugger (`Fetch`), after a fixed 200 ms. The tests therefore send no text to a server and need no real key. If none is stored, the runner saves the word "placeholder" as the user name and the key of LT in the test workspace, and removes it at the end. In a test in Node, LT 0.2.0 sent its request with this key.
+5. It answers all requests of LT to its server locally through the Chrome debugger (`Fetch`), after a fixed 200 ms. The tests therefore send no text to a server and need no real key. If none is stored, the runner saves the word "placeholder" as the user name and the key of LT in the test workspace, and removes it at the end. In a test in Node, LT 0.2.0 sent its request with this key. It also answers the request of the update notice. Without a version from the test, that request fails, as without a network.
 
 These calls are in the SDK types. Stage 0 confirms that they work this way.
 

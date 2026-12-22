@@ -321,7 +321,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 /**
  * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''.
  * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number }[],
- *   general: Pick<import('./store.js').Entries['general'], 'undecided'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
+ *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
  */
 
 /**
@@ -415,6 +415,11 @@ export function renderSettings(root, model, actions) {
     input.addEventListener('change', () => actions.onGeneral({ undecided: /** @type {'ask' | 'en' | 'de'} */ (input.value) }));
     return input;
   });
+  const update = field('Look for a newer version at each start', model.general.updateNotice ? 'on' : 'off', () => {
+    const input = select(doc, { off: 'Off', on: 'On' });
+    input.addEventListener('change', () => actions.onGeneral({ updateNotice: input.value === 'on' }));
+    return input;
+  });
   // Not `free`: a browser throws if a script gives such a field the name of a file, also its own.
   const file = field('Import settings from a file', '', () => {
     const input = /** @type {HTMLInputElement} */ (el(doc, 'input'));
@@ -464,6 +469,11 @@ export function renderSettings(root, model, actions) {
     ...limits,
     ...part('language', '', () => [el(doc, 'h3', 'Language')]),
     undecided.label,
+    ...part('update', '', () => [
+      el(doc, 'h3', 'Updates'),
+      el(doc, 'p', 'If this is on, Prose asks GitHub for the number of the newest version at each start, and a message says if it is newer than yours. The request holds nothing from your notes or settings.'),
+    ]),
+    update.label,
     ...part('own', [own, ownState], () => [
       el(doc, 'h3', `My patterns (${own.length})`),
       states(doc, { id: 'own', title: 'My patterns', state: ownState }, actions),

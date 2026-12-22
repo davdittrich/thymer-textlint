@@ -1015,3 +1015,28 @@ In Node, an import with 1,000 own patterns takes 15 ms, one with 10,000 takes 0.
 - The save dialog of the desktop app, and the place where the file lands.
 - An import in a second real workspace. The owner has only one. `test/store.test.js` moves an export from one workspace ID to another.
 - The web client did not run this test, because it needs the owner's browser.
+
+## Update notice (ttl-zjn.19, 2026-12-22, Thymer 1.0.20)
+
+`test/live/update.live.js` ran in the desktop app. The runner answered each request in the place of GitHub, so none left the computer. The test loaded Prose with other version numbers:
+
+| Installed | Public | Setting | Requests | Message |
+| --- | --- | --- | --- | --- |
+| 1.9.0 | 1.10.0 | Off, as at first | 0 | None |
+| 1.9.0 | 1.10.0 | Turned on with the keyboard, before the next start | 0 | None |
+| 1.9.0 | 1.10.0 | On, after a reload of the page | 1 | `Version 1.10.0 of Prose exists. You have 1.9.0. "Plugins → Check for updates" in Thymer installs it.` |
+| 1.10.0 | 1.10.0 | On | 1 for each start | None |
+| 1.11.0 | 1.10.0 | On | 1 for each start | None |
+| 1.8.0 | No network | On | 1 for each start | None, and the check finds the phrase as before |
+
+- Thymer lets the page read an answer from `raw.githubusercontent.com`: its rules for the page do not block the request.
+- The request has no body, no cookie and no `Referer`. It has the header `Origin`, which the browser adds.
+- Thymer started the plugin twice while the test loaded it with `savePlugin` and `saveCSS`. Each start made one request. After a reload of the page, there was one start.
+
+**Not proven:**
+
+- The real answer of GitHub. The repository is not public, so the address gives no file before version 1.0.
+- That "Plugins → Check for updates" finds the version that the message names.
+- The web client did not run this test, because it needs the owner's browser.
+
+The runner changed for this test, so some of the other files ran again. `settings.live.js`, `export.live.js`, `two-plugins.live.js` and `scratch.live.js` pass. `quiet.live.js` failed once with "waited 15 seconds: the page and both plugins start again" and passed in the next run. Ticket ttl-zjn.55 describes the same failure from before this change. Its cause is still unknown. `own.live.js`, `panel.live.js`, `speed.live.js`, `start.live.js` and `writer.live.js` did not run again.

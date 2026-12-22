@@ -4,7 +4,7 @@ import { createStore } from '../src/store.js';
 import { fakeStorage } from './fakes.js';
 
 const KEY = 'thymer-prose:ws1:general';
-const FIRST = { checking: true, undecided: 'ask' };
+const FIRST = { checking: true, undecided: 'ask', updateNotice: false };
 /** For a store without a damaged entry. */
 const never = (name) => assert.fail(`reset ${name}`);
 const off = (general) => ({ ...general, checking: false });
@@ -15,7 +15,7 @@ test('checking is on until the user turns it off, and each workspace has its own
   assert.deepEqual(store.get('general'), FIRST);
   assert.equal(store.set('general', off), true);
   assert.deepEqual(store.get('general'), { ...FIRST, checking: false });
-  assert.deepEqual([...storage.items], [[KEY, '{"checking":false,"undecided":"ask"}']]);
+  assert.deepEqual([...storage.items], [[KEY, '{"checking":false,"undecided":"ask","updateNotice":false}']]);
   assert.deepEqual(createStore(storage, 'ws1', never).get('general'), { ...FIRST, checking: false });
   assert.deepEqual(createStore(storage, 'ws2', never).get('general'), FIRST);
 });
@@ -35,10 +35,10 @@ test('a general setting that is not stored yet has its first value, and the othe
 });
 
 test('a damaged entry is reset once, alone, and with a report', () => {
-  const damaged = { general: ['{', 'null', '[]', '7', '{"checking":"no"}', '{"undecided":"fr"}'], languages: ['{', 'null', '[]', '"de"', '{"n1":"fr"}', '{"n1":"de","n2":null}'] };
+  const damaged = { general: ['{', 'null', '[]', '7', '{"checking":"no"}', '{"undecided":"fr"}', '{"updateNotice":1}'], languages: ['{', 'null', '[]', '"de"', '{"n1":"fr"}', '{"n1":"de","n2":null}'] };
   for (const [name, texts] of Object.entries(damaged)) {
     for (const damage of texts) {
-      const good = { general: '{"checking":false,"undecided":"de"}', languages: '{"n1":"de"}' };
+      const good = { general: '{"checking":false,"undecided":"de","updateNotice":true}', languages: '{"n1":"de"}' };
       const storage = fakeStorage(Object.entries({ ...good, [name]: damage }).map(([entry, text]) => [`thymer-prose:ws1:${entry}`, text]));
       const resets = [];
       const store = createStore(storage, 'ws1', (entry) => resets.push(entry));
@@ -167,7 +167,7 @@ test('a damaged own pattern goes alone, once and with a report', () => {
 
 /** What the user can have in each entry. */
 const ALL = {
-  general: { checking: false, undecided: 'de' }, languages: { n1: 'de' }, rules: { state: { 'en.very': false, weak: true }, limits: { commasEn: 2 } },
+  general: { checking: false, undecided: 'de', updateNotice: true }, languages: { n1: 'de' }, rules: { state: { 'en.very': false, weak: true }, limits: { commasEn: 2 } },
   own: [OWN, { ...OWN, id: 'own.zzzzzzzz', text: '(a+)+b', regex: true, off: true }], allowed: ['<b>very</b>'], dismissed: ['n1:l1:en.very:very'],
 };
 const fill = (store) => { for (const [name, value] of Object.entries(ALL)) store.set(name, () => value); return store; };
@@ -190,7 +190,7 @@ test('an export from one workspace gives another one the same settings', () => {
 test('a file with one damaged item changes nothing, and the answer names the item', () => {
   const [good] = ALL.own;
   for (const [name, value, item] of [
-    ['general', { checking: 'no' }, '"checking"'], ['general', { undecided: 'fr' }, '"undecided"'], ['general', [], ''], ['general', null, ''],
+    ['general', { checking: 'no' }, '"checking"'], ['general', { undecided: 'fr' }, '"undecided"'], ['general', { updateNotice: 'on' }, '"updateNotice"'], ['general', [], ''], ['general', null, ''],
     ['languages', { n1: 'de', n2: 'fr' }, '"n2"'], ['rules', { state: { a: true, 'en.very': 'off' } }, '"en.very"'], ['rules', { limits: { commasEn: 2, commasDe: -1 } }, '"commasDe"'],
     ['rules', { state: [] }, '"state"'], ['rules', { limits: null }, '"limits"'],
     ['own', [good, { ...good, id: 'own.1' }], 'number 2'], ['own', [good, good], 'number 2'], ['own', {}, ''], ['own', [{ ...good, fix: 'two\nlines' }], 'number 1'],

@@ -18,14 +18,15 @@ async function bundle(entry, options) {
   return /** @type {import('esbuild').OutputFile[]} */ (outputFiles)[0].text;
 }
 
-/** The files that Thymer installs, as text, and their size in bytes. */
-export async function build() {
+/** The files that Thymer installs, as text, and their size in bytes. @param {string} [installed] a test can build another version */
+export async function build(installed = JSON.parse(read('package.json')).version) {
   const rules = (/** @type {string} */ name) => JSON.stringify(JSON.parse(read(`rules/built/${name}.json`)).map((/** @type {any} */ { from, ...rule }) => rule));
   const constants = {
     PROSE_WORKER: await bundle('src/worker.js'),
     PROSE_RULES: { any: rules('any'), en: rules('en'), de: rules('de') },
     PROSE_GROUPS: JSON.parse(read('rules/decisions.json')).groups,
     PROSE_PANEL_CSS: read('src/panel.css'),
+    PROSE_VERSION: installed,
   };
   const { version, homepage } = JSON.parse(read('thymer-plugin.json'));
   // An installed copy holds no other file, so the notices stand in the bundle.

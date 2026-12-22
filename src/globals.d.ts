@@ -8,3 +8,5 @@ declare const PROSE_RULES: Record<'any' | 'en' | 'de', string>;
 declare const PROSE_GROUPS: Record<string, string>;
 /** src/panel.css, as text. */
 declare const PROSE_PANEL_CSS: string;
+/** The version in package.json. */
+declare const PROSE_VERSION: string;
