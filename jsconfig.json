@@ -1,0 +1,29 @@
+{
+    // Only files with "// @ts-check" are checked. fetch.js and the tests have no types.
+    "compilerOptions": {
+        "checkJs": false,
+        "allowJs": true,
+        "maxNodeModuleJsDepth": 1,
+        "strict": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "target": "ES2022",
+        "module": "node16",
+        "moduleResolution": "node16",
+        "types": ["node"]
+    },
+    "include": [
+        "docs/reference/thymer-types.d.ts",
+        "src/globals.d.ts",
+        "plugin.js",
+        "dev.js",
+        "src/**/*.js",
+        "rules/**/*.js",
+        "test/**/*.js"
+    ],
+    "exclude": [
+        "dist",
+        "rules/cache",
+        "node_modules"
+    ]
+}

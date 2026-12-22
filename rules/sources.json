@@ -1,5 +1,23 @@
 [
   {
+    "name": "thymer-languagetool",
+    "stage": "1",
+    "version": "v0.2.0 (38e48033fc1b3253fa9c88b18a6f1140181d2cf7)",
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/davdittrich/thymer-languagetool/38e48033fc1b3253fa9c88b18a6f1140181d2cf7/LICENSE",
+        "sha256": "5f5a573f863732c0804cc2b2467f907e13dee593aa55c800642d110d77eb38fa"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "LICENSE",
+        "copyright": "Copyright (c) 2026 davdittrich"
+      }
+    ]
+  },
+  {
     "name": "write-good",
     "reader": "lists",
     "stage": "1",
@@ -234,24 +252,6 @@
     ],
     "language": "en",
     "company": false
-  },
-  {
-    "name": "thymer-languagetool",
-    "stage": "1",
-    "version": "v0.2.0 (38e48033fc1b3253fa9c88b18a6f1140181d2cf7)",
-    "files": [
-      {
-        "url": "https://raw.githubusercontent.com/davdittrich/thymer-languagetool/38e48033fc1b3253fa9c88b18a6f1140181d2cf7/LICENSE",
-        "sha256": "5f5a573f863732c0804cc2b2467f907e13dee593aa55c800642d110d77eb38fa"
-      }
-    ],
-    "notices": [
-      {
-        "licence": "MIT",
-        "file": "LICENSE",
-        "copyright": "Copyright (c) 2026 davdittrich"
-      }
-    ]
   },
   {
     "name": "rousseau-notice",

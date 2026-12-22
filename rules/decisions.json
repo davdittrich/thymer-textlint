@@ -1,0 +1,25 @@
+{
+  "groups": {
+    "wordy": "Wordy phrases",
+    "weak": "Weak and vague words",
+    "cliche": "Clichés and jargon",
+    "usage": "Word choice"
+  },
+  "groupOf": {
+    "write-good:weasel": "weak",
+    "write-good:adverb": "weak",
+    "write-good:too-wordy": "wordy",
+    "write-good:cliches": "cliche",
+    "write-good:e-prime": "usage",
+    "write-good:so": "weak",
+    "write-good:there-is": "wordy"
+  },
+  "defaultOn": ["wordy"],
+  "cannotApply": {
+    "write-good:passive": "Not built yet",
+    "write-good:illusion": "Not built yet"
+  },
+  "names": {
+    "write-good:adverb:many": "en.many-adverb"
+  }
+}

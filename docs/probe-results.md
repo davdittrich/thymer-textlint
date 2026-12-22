@@ -421,3 +421,25 @@ This Thorium accepts the port on its default profile. Not tried: a start with th
 checksum differs for .../rules/cache/registry.npmjs.org/write-good/-/write-good-1.0.8.tgz: expected 054db3db..., got f54db3db...
 exit 1
 ```
+
+## First findings in the panel (ttl-zjn.5, 2026-12-22)
+
+An open note with "in order to" shows one finding in the panel of the desktop app. The same note without the phrase shows none. The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+```
+$ npm run test:live -- test/live/panel.live.js
+NOT TESTED web: Thorium runs without debugger port 9222
+panel without LT: English: 1 finding | Wordy phrases (1) | Wordy phrases: consider another word for "in order to". (136014 bytes)
+control: English: 0 findings
+pass desktop .../test/live/panel.live.js
+```
+
+- **LT.** The runner stops LT for the first half of the test, and starts it again before the control. The workspace itself has LT, so a Thymer where LT was never installed is not tested live. `test/plugin.test.js` runs the bundle with no trace of LT.
+- **Network (G3) and writes (G5).** `test/plugin.test.js` runs the real bundle and the real worker code. Each network function throws there, and so does each SDK member that is not an allowed read. It finds the same as without these limits. The live test also compares the lines of the note before and after the check.
+- **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 136,014 of 5,242,880 bytes. `NOTICE.md` takes 7,438 of them.
+- **Rules.** `write-good` has 1,191 entries. They give 1,168 rules, of which 233 are on (group "Wordy phrases").
+- **After the run.** "Prose (test)" is empty and in the trash. LT runs. The runner closed the app.
+- **Found.** After a new note, `getRecord` can give null again for a moment, even if it gave the note before. The plugin then shows "Thymer did not give the note." and does not try again before the note opens again. ttl-zjn.6 owns the recovery.
+- **Not run.** `npm run dev` loads the plugin into the notes that are open, so it was not started here.
+
+The line "a request of LT was not answered (Error)" can stand in the output. LT cancels its own request when a note changes or closes. The runner never forwards such a request.

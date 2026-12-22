@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { read } from '../rules/readers/lists.js';
+
+// Short samples in the form of the seven packages. The words are made up.
+const FILES = {
+  'package/weasel.js': "var weasels = [\n  'quite', // a comment, 'no entry'\n  'many'\n];\nvar exceptions = [\n  'many'\n]\nvar re = new RegExp('x');",
+  'package/passive.js': "var irregulars = ['known'];",
+  'package/adverbs.js': "const adverbs = [\n  'loudl',\n  'loudl',\n];\nconst weakens = ['just'];",
+  'package/too-wordy.js': "let wordyWords = ['in order to'];\nwordyWords = wordyWords.map((w) => w.replace(/ /g, 'x'));",
+  'package/cliches.js': "let cliches = ['all in a day\\'s work'];",
+  'package/e-prime.js': "var toBe = ['it\\'s'];",
+};
+
+test('write-good: one entry per list item and check, and a rule for each but two', () => {
+  const { entries, rules } = read(FILES, { name: 'write-good' });
+  assert.deepEqual(entries.map((e) => e.id), [
+    'write-good:weasel:quite', 'write-good:weasel:many', 'write-good:adverb:loudly', 'write-good:adverb:loudly', 'write-good:adverb:just',
+    'write-good:too-wordy:in order to', "write-good:cliches:all in a day's work", "write-good:e-prime:it's",
+    'write-good:so:so', 'write-good:there-is:there-is', 'write-good:passive:passive', 'write-good:illusion:illusion',
+  ]);
+  const rule = (id) => rules.find((r) => r.from[0] === id);
+  assert.deepEqual(rule('write-good:too-wordy:in order to'), { from: ['write-good:too-wordy:in order to'], pattern: 'in order to' });
+  assert.deepEqual(rule('write-good:weasel:many').not, ['too many']);
+  assert.equal(rule('write-good:weasel:quite').not, undefined);
+  assert.equal(rule('write-good:passive:passive'), undefined);
+  assert.equal(rule('write-good:illusion:illusion'), undefined);
+});
+
+test('reads the source as data: a list that is no plain list of texts stops the build', () => {
+  globalThis.ran = false;
+  assert.throws(() => read({ ...FILES, 'package/e-prime.js': "var toBe = ['a', (globalThis.ran = true, 'b')];" }, { name: 'write-good' }), /toBe/);
+  assert.throws(() => read({ ...FILES, 'package/e-prime.js': 'var other = [];' }, { name: 'write-good' }), /toBe/);
+  assert.equal(globalThis.ran, false);
+});

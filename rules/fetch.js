@@ -14,6 +14,8 @@ import json, stat, sys, zipfile
 print(json.dumps([[i.filename, stat.S_ISLNK(i.external_attr >> 16)] for i in zipfile.ZipFile(sys.argv[1]).infolist()]))
 `;
 
+const unpacked = (archive) => `${archive}.d`;
+
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const command = (name, args) => execFileSync(name, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
@@ -52,9 +54,17 @@ async function download(url) {
   return Buffer.from(await response.arrayBuffer());
 }
 
+const CACHE = fileURLToPath(new URL("cache", import.meta.url));
+
+/** The text of a downloaded file, or of the file `path` in a downloaded archive. */
+export function readCached(url, path) {
+  const file = cachePath(CACHE, url);
+  return readFileSync(ARCHIVE.test(file) ? join(unpacked(file), path) : file, "utf8");
+}
+
 export async function fetchSources({
   sourcesFile = fileURLToPath(new URL("sources.json", import.meta.url)),
-  cache = fileURLToPath(new URL("cache", import.meta.url)),
+  cache = CACHE,
   record,
   log = console.log,
 } = {}) {
@@ -66,7 +76,7 @@ export async function fetchSources({
   for (const source of chosen) {
     for (const file of source.files ?? []) {
       const path = cachePath(cache, file.url);
-      const folder = `${path}.d`;
+      const folder = unpacked(path);
       const cached = record === undefined && existsSync(path);
       if (record === undefined && !file.sha256) throw new Error(`no checksum for ${file.url}: run --record ${source.name}`);
       // Two entries can share one file, and --record downloads it once.

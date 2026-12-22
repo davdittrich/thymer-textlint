@@ -1,0 +1,19 @@
+/* The styles of the panel. They stand in its shadow root, which the styles of the page do not reach. */
+.prose-panel {
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+h2,
+h3 {
+  margin: 12px 0 4px;
+  font-size: 1em;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+li {
+  padding: 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}

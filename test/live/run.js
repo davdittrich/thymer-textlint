@@ -276,6 +276,12 @@ function launch(command, args) {
   child.unref();
 }
 
+/** The desktop app. @param {Record<string, string | undefined>} env @param {() => void} [onStart] */
+export const connectDesktop = (env, onStart) => connectOrStart({
+  port: 9223,
+  start: () => { launch(env.PROSE_DESKTOP_APP, ['--remote-debugging-port=9223']); onStart?.(); },
+});
+
 /** Starts the owner's browser with the debugger port. A running Thorium would open a window instead, so it is left alone. */
 export function startWeb({ run = spawnSync, start = launch } = {}) {
   // Only status 1 means "no match". Any other program with this word in its command line also counts as Thorium.
@@ -313,14 +319,13 @@ export async function runClients({ clients, files, env, log = console.log, ...op
 async function main(args, env) {
   const files = args.length ? args : readdirSync(import.meta.dirname).filter((f) => f.endsWith('.live.js')).map((f) => join(import.meta.dirname, f));
   const started = [];
-  const client = (port, start) => () => connectOrStart({ port, start: () => { start(); started.push(port); } });
   try {
     await runClients({
       env,
       files: files.map((f) => pathToFileURL(resolve(f)).href),
       clients: [
-        ['web', client(9222, startWeb)],
-        ['desktop', client(9223, () => launch(env.PROSE_DESKTOP_APP, ['--remote-debugging-port=9223']))],
+        ['web', () => connectOrStart({ port: 9222, start: () => { startWeb(); started.push(9222); } })],
+        ['desktop', () => connectDesktop(env, () => started.push(9223))],
       ],
     });
   } finally {

@@ -9,10 +9,19 @@
     "node": ">=24.3"
   },
   "scripts": {
-    "test:live": "node --env-file-if-exists=.env test/live/run.js"
+    "test:live": "node --env-file-if-exists=.env test/live/run.js",
+    "rules": "node rules/compile.js",
+    "dev": "node --env-file-if-exists=.env dev.js",
+    "build": "node dev.js --once",
+    "check": "tsc -p jsconfig.json --noEmit && node dev.js --check",
+    "test": "node --test --test-timeout=5000 test/*.test.js"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
+    "acorn": "8.19.2",
     "chrome-remote-interface": "0.34.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "thymer-languagetool": "git+https://github.com/davdittrich/thymer-languagetool.git#v0.2.0",
+    "typescript": "7.1.2"
   }
 }

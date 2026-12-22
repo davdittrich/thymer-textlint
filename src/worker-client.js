@@ -1,0 +1,62 @@
+// @ts-check
+// Starts the worker and gives its answers. Null means that no answer came.
+
+/** One request takes a few milliseconds. The limit includes the start of the worker and the reading of the rules. */
+const LIMIT_MS = 5000;
+
+/** @typedef {{ language: import('./words.js').Language, lines: { id: string, text: string }[] }} Request */
+/** @typedef {{ n: number, matches: Record<string, import('./engine.js').Match[]> }} Answer */
+/** @typedef {{ setTimeout(fn: () => void, ms: number): any, clearTimeout(id: any): void }} Clock */
+
+/** @param {{ start: () => Worker, config: { rules: Record<string, string>, groups: Record<string, string> }, clock: Clock }} options */
+export function createWorkerClient({ start, config, clock }) {
+  /** @type {Worker | null} */
+  let worker = null;
+  /** @type {{ n: number, timer: any, resolve: (answer: Answer | null) => void } | null} */
+  let job = null;
+  let count = 0;
+  let stopped = false;
+  /** @type {Promise<unknown>} */
+  let last = Promise.resolve();
+
+  /** @param {Answer | null} answer */
+  const settle = (answer) => {
+    clock.clearTimeout(job?.timer);
+    job?.resolve(answer);
+    job = null;
+  };
+  const end = () => {
+    worker?.terminate();
+    worker = null;
+    settle(null);
+  };
+  /** @param {Request} request @returns {Promise<Answer | null>} */
+  const send = (request) => new Promise((resolve) => {
+    if (stopped) return resolve(null);
+    job = { n: ++count, timer: clock.setTimeout(end, LIMIT_MS), resolve };
+    try {
+      if (!worker) {
+        worker = start();
+        worker.onmessage = ({ data }) => { if (data.n === job?.n) settle(data); };
+        worker.onerror = end;
+        worker.postMessage(config);
+      }
+      worker.postMessage({ ...request, n: count });
+    } catch {
+      end();
+    }
+  });
+
+  return {
+    /** Starts a worker if none runs. One request runs at a time. @param {Request} request */
+    check(request) {
+      const answer = last.then(() => send(request));
+      last = answer;
+      return answer;
+    },
+    stop() {
+      stopped = true;
+      end();
+    },
+  };
+}
