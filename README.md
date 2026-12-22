@@ -7,6 +7,7 @@ A local style checker for English and German notes in [Thymer](https://thymer.co
 There is nothing to install yet. The user guide grows with the plugin.
 
 - Prose checks each note that you open, and again about a second after an edit, also after an edit from another device. The panel shows the findings of the note that you used last. "Go to line" shows the place in the note.
+- If a phrase has a better one, the finding names it, as in `Use "to" instead of "in order to".` Prose leaves it out if it would damage the sentence, and then gives advice only. These findings stand first in each group. There is no button to apply them yet.
 - Three commands are in the command palette: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". "Check this note" checks all open notes again. The panel has buttons for the first and the third.
 - Prose checks each note in one language, English or German. It takes the language from the common words of the note, without the title. The panel shows it, and you can choose another one there. Your choice stays until you choose "Automatic". If the language is unclear, the panel asks, and only rules for all languages check the note.
 - If a line takes too long, Prose skips it and names it in the panel. It checks this line again after a change of its text or after "Check this note".

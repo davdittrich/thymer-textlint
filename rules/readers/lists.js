@@ -8,15 +8,47 @@ import { parse } from 'acorn';
  */
 function list(code, name) {
   const { body } = parse(code, { ecmaVersion: 'latest', sourceType: 'script' });
-  const declared = body.flatMap((s) => (s.type === 'VariableDeclaration' ? s.declarations : [])).find((d) => d.id.type === 'Identifier' && d.id.name === name);
-  if (declared?.init?.type !== 'ArrayExpression') throw new Error(`no list "${name}"`);
-  return declared.init.elements.map((e) => {
+  return texts(valueOf(body, name), name);
+}
+
+/** What the variable `name` holds. @param {import('acorn').Program['body']} body @param {string} name */
+function valueOf(body, name) {
+  const statements = body.map((s) => (s.type === 'ExportNamedDeclaration' && s.declaration ? s.declaration : s));
+  return statements.flatMap((s) => (s.type === 'VariableDeclaration' ? s.declarations : [])).find((d) => d.id.type === 'Identifier' && d.id.name === name)?.init;
+}
+
+/** @param {import('acorn').Node | null | undefined} node @param {string} name @returns {string[]} */
+function texts(node, name) {
+  const array = /** @type {import('acorn').Expression | null | undefined} */ (node);
+  if (array?.type !== 'ArrayExpression') throw new Error(`no list "${name}"`);
+  return array.elements.map((e) => {
     if (e?.type !== 'Literal' || typeof e.value !== 'string') throw new Error(`"${name}" holds more than texts`);
     return e.value;
   });
 }
 
-/** @typedef {{ from: string[], pattern: string | import('../../src/engine.js').Position[], not?: string[] }} SourceRule a text is a phrase */
+/** The keys and values of an object literal. @param {import('acorn').Expression | null | undefined} node @param {string} name @returns {[string, import('acorn').Expression][]} */
+function pairs(node, name) {
+  if (node?.type !== 'ObjectExpression') throw new Error(`no object "${name}"`);
+  return node.properties.map((p) => {
+    if (p.type !== 'Property' || p.computed || (p.key.type !== 'Identifier' && p.key.type !== 'Literal')) throw new Error(`"${name}" holds more than keys and values`);
+    return [p.key.type === 'Identifier' ? p.key.name : String(p.key.value), p.value];
+  });
+}
+
+/** Whether an alternative is a remark about the phrase and no text for the note. */
+const remark = (/** @type {string} */ text) => /[=()[\]?!;…"“”„]| (?:or|oder) |^(?:avoid|rewrite)\b/i.test(text) || text.split(' ').length > 7;
+
+/**
+ * The replacements of a phrase, or undefined if none is left. An empty text deletes the phrase.
+ * @param {string[]} alternatives
+ */
+function fixes(alternatives) {
+  const fix = alternatives.filter((text) => !remark(text)).map((text) => (text === 'remove' ? '' : text));
+  return fix.length ? fix : undefined;
+}
+
+/** @typedef {{ from: string[], pattern: string | import('../../src/engine.js').Position[], not?: string[], fix?: string[] }} SourceRule a text is a phrase */
 /** @typedef {{ entries: { id: string }[], rules: SourceRule[] }} Read */
 
 /** @param {string} name @param {string[]} texts */
@@ -28,7 +60,7 @@ function weasels(code, name, too) {
   return phrases(name, list(code, 'weasels')).map((e) => (exceptions.includes(e.entry) ? { ...e, not: [`${too} ${e.entry}`] } : e));
 }
 
-/** @type {Record<string, (files: Record<string, string>) => { list: string, entry: string, pattern?: SourceRule['pattern'], not?: string[] }[]>} */
+/** @type {Record<string, (files: Record<string, string>) => { list: string, entry: string, pattern?: SourceRule['pattern'], not?: string[], fix?: string[] }[]>} */
 const SOURCES = {
   'write-good': (files) => {
     const start = { word: [{ at: /** @type {const} */ ('start') }] };
@@ -44,6 +76,15 @@ const SOURCES = {
       { list: 'passive', entry: 'passive' },
       { list: 'illusion', entry: 'illusion' },
     ];
+  },
+  'retext-simplify': (files) => {
+    const { body } = parse(files['package/lib/patterns.js'], { ecmaVersion: 'latest', sourceType: 'module' });
+    return pairs(valueOf(body, 'patterns'), 'patterns').map(([entry, value]) => {
+      const { replace, omit, ...more } = Object.fromEntries(pairs(value, 'patterns'));
+      if (Object.keys(more).length || (omit && !(omit.type === 'Literal' && omit.value === true))) throw new Error(`"patterns" has an unknown key at "${entry}"`);
+      const fix = fixes([...(omit ? ['remove'] : []), ...texts(replace, 'patterns')]);
+      return { list: 'list', entry, pattern: entry, ...(fix && { fix }) };
+    });
   },
   'weasel-words-german': (files) => weasels(files['package/weasel.js'], 'list', 'zu'),
 };

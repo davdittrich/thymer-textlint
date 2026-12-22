@@ -37,6 +37,25 @@ test('weasel-words-german: one entry and one rule per word, also with umlauts, a
   ]);
 });
 
+test('retext-simplify: each phrase with its replacements, a deletion first, and no remark', () => {
+  const { entries, rules } = read({ 'package/lib/patterns.js': `/** A comment. */
+export const patterns = {
+  'a lot of': {replace: ['many', 'much']},
+  gone: {replace: [], omit: true},
+  'at present': {omit: true, replace: ['now']},
+  dropped: {replace: ['remove']},
+  'if/when': {replace: ['… if … or … when']},
+  instead: {replace: ['or', 'x (rare)', 'avoid it', 'one two three four five six seven eight']}
+}` }, { name: 'retext-simplify' });
+  assert.deepEqual(entries.map((e) => e.id), ['a lot of', 'gone', 'at present', 'dropped', 'if/when', 'instead'].map((phrase) => `retext-simplify:list:${phrase}`));
+  assert.deepEqual(rules.map((r) => [r.pattern, r.fix]), [
+    ['a lot of', ['many', 'much']], ['gone', ['']], ['at present', ['', 'now']], ['dropped', ['']], ['if/when', undefined], ['instead', ['or']],
+  ]);
+  for (const bad of ['{x: {replace: [f()]}}', '{x: {replace: ["a"], other: 1}}', '{...y}', '{[x]: {replace: ["a"]}}', '{x: {replace: ["a"], omit: false}}']) {
+    assert.throws(() => read({ 'package/lib/patterns.js': `export const patterns = ${bad}` }, { name: 'retext-simplify' }), /patterns/, bad);
+  }
+});
+
 test('reads the source as data: a list that is no plain list of texts stops the build', () => {
   globalThis.ran = false;
   assert.throws(() => read({ ...FILES, 'package/e-prime.js': "var toBe = ['a', (globalThis.ran = true, 'b')];" }, { name: 'write-good' }), /toBe/);

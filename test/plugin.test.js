@@ -105,7 +105,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
       for (let i = 0; i < 10; i++) await settle();
     },
     /** The marked words of the findings in the panel. */
-    found: () => [...thymer.shows().matchAll(/consider another word for "([^"]+)"/g)].map(([, word]) => word),
+    found: () => [...thymer.shows().matchAll(/(?:consider another word for|instead of|Delete) "([^"]+)"/g)].map(([, word]) => word),
     restart() { thymer.plugin.onUnload(); thymer.plugin = load(); },
     fire: (name, ev = {}) => { for (const [id, fn] of handlers) if (id.startsWith(`${name}#`)) fn(ev); },
     /** Runs the waiting check to its end. */
@@ -118,7 +118,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
 const NOTE = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'A plain line.']] } };
 const LANGUAGE = 'Automatic | English | German';
 const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off`;
-const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | Wordy phrases: consider another word for "in order to". | Go to line`;
+const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | Use "to" instead of "in order to". | Go to line`;
 /** An edit on this device or on another one. */
 const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal } });
 
@@ -269,6 +269,14 @@ test('reads no note that its panel left without an event', async () => {
   thymer.sdk.panels[0].record = null;
   await thymer.check();
   assert.equal(thymer.workers.length, 0);
+});
+
+test('the panel lists the findings of a group with a replacement first', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'Put simply, they went to the market.'], ['l2', 'We utilize it.']] } });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.equal(thymer.shows(), `My note | English: 2 findings | ${BUTTONS} | Wordy phrases (2) | Use "use" instead of "utilize". | Go to line`
+    + ' | Wordy phrases: consider another word for "Put simply". | Go to line');
 });
 
 test('shows the first findings while the check goes on', async () => {

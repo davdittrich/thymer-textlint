@@ -152,6 +152,31 @@
     "company": false
   },
   {
+    "name": "retext-simplify",
+    "reader": "lists",
+    "stage": "1",
+    "version": "8.0.0",
+    "count": 327,
+    "files": [
+      {
+        "url": "https://registry.npmjs.org/retext-simplify/-/retext-simplify-8.0.0.tgz",
+        "sha256": "f41fd1f992e0a3ace267699a8705d333c8742f6a36149f132c7d989b5e9ced6c",
+        "paths": [
+          "package/lib/patterns.js"
+        ]
+      }
+    ],
+    "notices": [
+      {
+        "licence": "MIT",
+        "file": "package/license",
+        "copyright": "Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>"
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
     "name": "max-comma",
     "reader": "lists",
     "stage": "1",
@@ -226,31 +251,6 @@
       }
     ],
     "language": "any",
-    "company": false
-  },
-  {
-    "name": "retext-simplify",
-    "reader": "lists",
-    "stage": "1",
-    "version": "8.0.0",
-    "count": 327,
-    "files": [
-      {
-        "url": "https://registry.npmjs.org/retext-simplify/-/retext-simplify-8.0.0.tgz",
-        "sha256": "f41fd1f992e0a3ace267699a8705d333c8742f6a36149f132c7d989b5e9ced6c",
-        "paths": [
-          "package/lib/patterns.js"
-        ]
-      }
-    ],
-    "notices": [
-      {
-        "licence": "MIT",
-        "file": "package/license",
-        "copyright": "Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>"
-      }
-    ],
-    "language": "en",
     "company": false
   },
   {

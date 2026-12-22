@@ -8,7 +8,7 @@ import { fetchSources, readCached } from './fetch.js';
 import { read as lists } from './readers/lists.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'weasel-words-german';
+export const LAST = 'retext-simplify';
 const READERS = { lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -16,10 +16,10 @@ const READERS = { lists };
 /** @typedef {{ name: string, version: string, reader?: string, language?: 'en' | 'de' | 'any', files: SourceFile[],
  *   notices: { licence: string, copyright: string, file: string, archive?: string, note?: string }[] }} Source */
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
- *   cannotApply: Record<string, string>, names: Record<string, string> }} Decisions */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean }} BuiltRule */
+ *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string> }} Decisions */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[] }} BuiltRule */
 
-/** The value of the most specific key: the entry, its list, or its source. @param {Record<string, string>} table @param {string} entry */
+/** The value of the most specific key: the entry, its list, or its source. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
 function lookup(table, entry) {
   const [source, list] = entry.split(':');
   return table[entry] ?? table[`${source}:${list}`] ?? table[source];
@@ -70,7 +70,8 @@ export function compile({ sources, decisions, last, text, readers }) {
     const files = Object.fromEntries(source.files.flatMap((f) => (f.paths ?? []).map((path) => [path, text(f, path)])));
     const found = readers[source.reader](files, source);
     for (const { id } of found.entries) coverage[id] = { ...coverage[id], n: (coverage[id]?.n ?? 0) + 1 };
-    for (const { from: [entry], pattern: phrase, not: exceptions } of found.rules) {
+    for (const { from: [entry], pattern: phrase, not: exceptions, fix } of found.rules) {
+      if (fix && !lookup(decisions.replaces, entry)) throw new Error(`"replaces" in decisions.json does not say that ${entry} has a replacement`);
       const pattern = positions(phrase, language);
       const not = exceptions?.map((e) => positions(e, language));
       const key = JSON.stringify([language, pattern, not]);
@@ -85,6 +86,7 @@ export function compile({ sources, decisions, last, text, readers }) {
         byPattern.set(key, rule);
         rules[language].push(rule);
       }
+      if (fix && !rule.fix) Object.assign(rule, { fix, on: true });
       if (!rule.from.includes(entry)) rule.from.push(entry);
       coverage[entry].rules = [rule.id];
     }

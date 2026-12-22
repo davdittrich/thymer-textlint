@@ -38,6 +38,17 @@ test('checks an opened note once, after 300 ms', async () => {
   assert.deepEqual(log.states, ['checking', 'done'].map((kind) => ['n1', { kind, language: 'en', detail: { skipped: [], failedRules: [] } }]));
 });
 
+test('passes the findings with a fix first, each part in the order of the note', async () => {
+  const link = { type: 'ref', text: 'x' };
+  const lines = [line('l1', 'advice fix'), line('l2', 'fix advice'), { ...line('l3', ''), segments: [{ type: 'text', text: 'f' }, { type: 'bold', text: 'ix' }, link] }];
+  const check = async (request) => ({ n: 1, failed: [], matches: Object.fromEntries(request.lines.map(({ id, text }) => [id, [...text.matchAll(/advice|fix/g)].map((m) => ({
+    offset: m.index, length: m[0].length, message: 'm', replacements: m[0] === 'fix' ? [{ value: '' }] : [], rule: { id: m[0], category: { id: 'wordy', name: 'Wordy phrases' } },
+  }))])) });
+  const { log } = await opened({ note: { title: 'A fix', lines }, check });
+  // LT gives no fix for a title, nor for a match across two segments.
+  assert.deepEqual(log.findings.at(-1)[1].map((f) => [f.lineId, f.matchedText]), [['l1', 'fix'], ['l2', 'fix'], [null, 'fix'], ['l1', 'advice'], ['l2', 'advice'], ['l3', 'fix']]);
+});
+
 const texts = (request) => request.lines.map((l) => l.text);
 /** Opens the note and runs its first check. */
 async function opened(options) {

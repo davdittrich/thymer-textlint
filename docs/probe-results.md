@@ -493,3 +493,34 @@ pass desktop .../test/live/panel.live.js
 - **Rules.** `weasel-words-german` has 28 entries and gives 28 rules. "zu viele" and "zu wenige" give no finding.
 - **`detect`** has the 88 German and 80 English words of the prototype. `test/language.test.js` has one own text of four sentences in each of the six other languages, and each is undecided. The measurement with Wikipedia was not repeated.
 - **Only in Node:** an undecided note, a damaged setting, a browser that does not save, and the stored language for undecided notes. No neutral rule is built yet, so the Node test adds one.
+
+## Safe replacements and one finding per problem (ttl-zjn.8, 2026-12-22)
+
+The panel of the desktop app offers "to" for "in order to". The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+The rules that are on by default, in Node, before and after the change:
+
+| Text | Before | After |
+| --- | --- | --- |
+| "We utilize it in order to win." | Two times advice | `Use "use" instead of "utilize".` and `Use "to" instead of "in order to".` |
+| "UTILIZE it" | Advice | `Use "USE" instead of "UTILIZE".` |
+| "There is a very good reason." | Advice for "There is" | `Delete "There is".` and `Delete "very".` |
+| "It works (literally)." | Nothing | Advice for "literally" |
+| "Basically, we go.", "It works ()" | Nothing | Nothing. "Basically" is advice without a replacement and off. With a test rule that deletes it, the finding is advice too |
+
+```
+$ npm run test:live
+NOT TESTED web: Thorium runs without debugger port 9222
+panel without LT: English: 1 finding | Wordy phrases (1) | Use "to" instead of "in order to". (177549 bytes)
+language "English" chosen, page loaded again: English: 1 finding | Wordy phrases (1) | Use "to" instead of "in order to".
+stored settings as before: 0 entries
+pass desktop .../test/live/panel.live.js
+pass desktop .../test/live/scratch.live.js
+pass desktop .../test/live/start.live.js
+```
+
+- **Rules.** 1,294 English and 28 German rules, 326 of them on. `retext-simplify` has 327 entries, and `rules/built/coverage.json` names a rule for each. 201 of its rules have a second source entry. "in order to" is one rule with the entries of `write-good` and `retext-simplify`. Only "and/or" has no replacement, because its text is a remark.
+- **Deletions.** 22 rules delete first: the 21 entries with `omit: true`, and "aforementioned", whose replacement is the instruction "remove".
+- **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 177,549 of 5,242,880 bytes.
+- **Speed.** In Node, a line of 5,000 characters with 833 findings takes 10 ms, with the comparison of the overlaps.
+- **Not covered by the design.** A word inside an address in plain text, such as "interface" in "src/interface.js", is a word for the engine and gets a replacement.

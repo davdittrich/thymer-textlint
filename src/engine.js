@@ -1,10 +1,11 @@
 // @ts-check
 // Lines in, matches out. The matches have the form of a LanguageTool answer, so LT's code can read them.
+import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
 import { sentences } from './words.js';
 
 /** @typedef {string | { at: 'start' }} Test a word in any case, or the start of the sentence */
 /** @typedef {string | { word: Test[] }} Position */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][] }} Rule */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: string[] }} Rule fix: the replacements, and an empty one deletes the match */
 /** @typedef {{ offset: number, length: number, message: string, replacements: { value: string }[],
  *   rule: { id: string, category: { id: string, name: string } } }} Match */
 
@@ -14,6 +15,62 @@ const keys = (p) => new Set((typeof p === 'string' ? [p] : p.word).map((t) => (t
 
 /** @param {Set<string>[]} pattern @param {string[]} text @param {number} i */
 const fits = (pattern, text, i) => pattern.every((p, k) => p.has(text[i + k]));
+
+/** @param {string} s */
+const upperFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/**
+ * `fix` with the capitals of the match. In German, a capital inside a sentence marks a noun and is not copied.
+ * @param {string} old @param {string} fix @param {boolean} germanInside inside a German sentence
+ */
+function like(old, fix, germanInside) {
+  const [word] = fix.split(' ');
+  if (word !== word.toLowerCase() || fix === old.toLowerCase()) return fix;
+  if (/\p{L}.*\p{L}/u.test(old) && old === old.toUpperCase()) return fix.toUpperCase();
+  return /^\p{Lu}/u.test(old) && !germanInside ? upperFirst(fix) : fix;
+}
+
+const WORD = /^[\p{L}\p{N}\p{M}_]/u;
+/** @param {import('./words.js').Word | undefined} w a link counts as a word */
+const isWord = (w) => Boolean(w && (WORD.test(w.text) || w.text === SEGMENT_MARK));
+/** Whether a text starts with a vowel sound. A short list of exceptions, no dictionary. */
+const VOWEL = /^(?:hour|honest|honou?r|heir|8|1[18](?!\d)|(?!eu|uni(?![nm])|us[aeiu]|ut[ei]|ur[aeio]|ubi|one(?![a-z])|once)[aeiou])/i;
+
+/**
+ * Whether `fix` can replace words[first..last] of a sentence without damage.
+ * @param {string} fix @param {import('./words.js').Word[]} words @param {number} first @param {number} last
+ * @param {import('./words.js').Language} language
+ */
+function safe(fix, words, first, last, language) {
+  const [before, after] = [words[first - 1], words[last + 1]];
+  // The rest of a contraction: "There is" in "There isn't".
+  if (after && !after.space && /^n?['’]\p{L}/iu.test(after.text)) return false;
+  if (!fix && !isWord(after) && !(isWord(before) && !/^[,;:]$/.test(after?.text ?? ''))) return false;
+  if (language !== 'en') return true;
+  let article = first - 1;
+  while (/^["“'‘([]$/.test(words[article]?.text)) article--;
+  if (!/^an?$/i.test(words[article]?.text)) return true;
+  const next = fix || words.slice(last + 1).find(isWord)?.text;
+  return Boolean(next && next !== SEGMENT_MARK) && VOWEL.test(words[first].text) === VOWEL.test(/** @type {string} */ (next));
+}
+
+/**
+ * One finding per problem, in the order of the line: fixes before advice, then the longer, the earlier, and the first rule.
+ * @param {{ order: number, match: Match }[]} found `order` is the place of the rule in the list @returns {Match[]}
+ */
+function resolve(found) {
+  /** @type {Match[]} */
+  const out = [];
+  const sorted = found.sort(({ order: i, match: a }, { order: j, match: b }) => Number(b.replacements.length > 0) - Number(a.replacements.length > 0)
+    || b.length - a.length || a.offset - b.offset || i - j);
+  for (const { match: m } of sorted) if (!out.some((o) => m.offset < o.offset + o.length && o.offset < m.offset + m.length)) out.push(m);
+  return out.sort((a, b) => a.offset - b.offset);
+}
+
+/** @param {string} old @param {string | undefined} fix the first replacement @param {string} group its title */
+function messageOf(old, fix, group) {
+  if (fix === undefined) return `${group}: consider another word for "${old}".`;
+  return fix ? `Use "${fix}" instead of "${old}".` : `Delete "${old}".`;
+}
 
 /**
  * @param {{ rules: Rule[], groups: Record<string, string>, language: import('./words.js').Language,
@@ -36,21 +93,21 @@ export function createEngine({ rules, groups, language, onFail = () => {} }) {
       return [];
     }
   };
-  /** @param {Rule} rule */
-  const add = (rule) => {
+  /** @param {Rule} rule @param {number} order */
+  const add = (rule, order) => {
     const pattern = rule.pattern.map(keys);
     const costs = pattern.map((p) => (p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0)));
     const at = costs.indexOf(Math.min(...costs));
-    const compiled = { rule, at, pattern, not: (rule.not ?? []).map((n) => n.map(keys)) };
+    const compiled = { rule, order, at, pattern, not: (rule.not ?? []).map((n) => n.map(keys)) };
     for (const word of pattern[at]) index.set(word, [...(index.get(word) ?? []), compiled]);
     return [];
   };
-  for (const rule of rules) attempt(rule, () => add(rule));
+  rules.forEach((rule, order) => attempt(rule, () => add(rule, order)));
 
   /** @param {string} line @returns {Match[]} */
-  const check = (line) => sentences(line, language).flatMap(({ words }) => {
+  const check = (line) => resolve(sentences(line, language).flatMap(({ start, words }) => {
     const text = [START, ...words.map((w) => w.key.toLowerCase())];
-    return text.flatMap((word, i) => (index.get(word) ?? []).flatMap(({ rule, at, pattern, not }) => attempt(rule, () => {
+    return text.flatMap((word, i) => (index.get(word) ?? []).flatMap(({ rule, order, at, pattern, not }) => attempt(rule, () => {
       const first = i - at;
       if (!fits(pattern, text, first)) return [];
       const last = first + pattern.length - 1;
@@ -60,15 +117,21 @@ export function createEngine({ rules, groups, language, onFail = () => {} }) {
       });
       if (excepted) return [];
       // text[0] is the sentence start, so words[k - 1] is the word of text[k].
-      const offset = words[Math.max(first, 1) - 1].start;
+      const from = Math.max(first, 1) - 1;
+      const offset = words[from].start;
       const { end } = words[last - 1];
+      const old = line.slice(offset, end);
       const name = groups[rule.group];
-      return [{
-        offset, length: end - offset, message: `${name}: consider another word for "${line.slice(offset, end)}".`, replacements: [],
+      const germanInside = language === 'de' && /[\p{L}\p{N}]/u.test(line.slice(start, offset));
+      const fixes = [...new Set(/** @type {string[]} */ (rule.fix ?? []).map((f) => like(old, f, germanInside)))].filter((f) => f !== old);
+      if (rule.fix && !fixes.length) return [];
+      const replacements = fixes.filter((f) => safe(f, words, from, last - 1, language)).map((value) => ({ value }));
+      return [{ order, match: {
+        offset, length: end - offset, message: messageOf(old, replacements[0]?.value, name), replacements,
         rule: { id: rule.id, category: { id: rule.group, name } },
-      }];
+      } }];
     })));
-  });
+  }));
 
   return { lines: (/** @type {string[]} */ texts) => texts.map(check) };
 }

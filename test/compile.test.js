@@ -7,6 +7,7 @@ const DECISIONS = {
   groups: { wordy: 'Wordy phrases', weak: 'Weak and vague words' },
   groupOf: { one: 'weak', 'one:long': 'wordy' },
   defaultOn: ['wordy'],
+  replaces: {},
   cannotApply: { 'one:check': 'Not built yet' },
   names: {},
 };
@@ -48,6 +49,29 @@ test('equal rules become one, with the ID and the group of the first', () => {
   assert.deepEqual(coverage, { 'one:words:very': { rules: ['en.very'], n: 2 }, 'one:long:Very': { rules: ['en.very'] } });
 });
 
+test('a rule with a replacement is on, and a merged rule takes it from the first source that has one', () => {
+  const replaces = { one: true };
+  const entries = [['words', 'very'], ['long', 'very', { pattern: 'very', fix: ['', 'so'] }], ['other', 'Very', { pattern: 'Very', fix: ['much'] }]];
+  const { rules: { en }, coverage } = run(entries, { decisions: { replaces } });
+  assert.deepEqual(en, [{ id: 'en.very', group: 'weak', pattern: ['very'], from: ['one:words:very', 'one:long:very', 'one:other:Very'], on: true, fix: ['', 'so'] }]);
+  assert.deepEqual(Object.values(coverage).map((e) => e.rules), [['en.very'], ['en.very'], ['en.very']]);
+  assert.equal(run([['words', 'many', { pattern: 'many', fix: ['a lot'] }]], { decisions: { replaces } }).rules.en[0].on, true);
+});
+
+test('rules with other exceptions or in another language stay apart', () => {
+  const rule = (not) => ({ pattern: 'many of', ...(not && { not }) });
+  const names = { 'one:words:b': 'en.b', 'one:words:c': 'en.c' };
+  assert.equal(run([['words', 'a', rule()], ['words', 'b', rule(['too many'])], ['words', 'c', rule(['so many'])]], { decisions: { names } }).rules.en.length, 3);
+  const { rules } = run([['words', 'in']], { sources: [source('one'), source('two', { language: 'de' })], last: 'two', decisions: { groupOf: { one: 'weak', two: 'weak' } } });
+  assert.deepEqual([rules.en, rules.de].map((list) => list.map((r) => [r.id, r.from])), [[['en.in', ['one:words:in']]], [['de.in', ['two:words:in']]]]);
+});
+
+test('a list with replacements stops the build until decisions.json says that they are some', () => {
+  const entries = [['words', 'very', { pattern: 'very', fix: [''] }]];
+  assert.throws(() => run(entries), /one:words:very/);
+  assert.throws(() => run(entries, { decisions: { replaces: { one: true, 'one:words': false } } }), /one:words:very/);
+});
+
 test('a double ID stops the build, and a name from decisions.json solves it', () => {
   const entries = [['words', 'many', { pattern: 'many', not: ['too many'] }], ['long', 'many']];
   assert.throws(() => run(entries), /en\.many/);
@@ -86,15 +110,23 @@ test('a notice names its archive, and a source without a licence file gets no te
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'weasel-words-german');
+  assert.equal(LAST, 'retext-simplify');
   const coverage = Object.entries(json('built/coverage.json'));
-  for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28]]) {
+  for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
   assert.deepEqual(coverage.filter(([, e]) => !e.rules).map(([, e]) => e.reason), ['Not built yet', 'Not built yet']);
-  const rule = json('built/en.json').find((r) => r.id === 'en.in-order-to');
-  assert.deepEqual([rule.group, rule.pattern, rule.on], ['wordy', ['in', 'order', 'to'], true]);
+  const en = json('built/en.json');
+  const rule = (id) => en.find((r) => r.id === id);
+  assert.deepEqual(rule('en.in-order-to'), {
+    id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to'], on: true, fix: ['to'],
+  });
+  assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
+  assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
+  // The rest are advice: only a replacement turns a rule of these lists on.
+  assert.deepEqual(en.filter((r) => r.on !== Boolean(r.fix)), []);
+  assert.deepEqual(en.filter((r) => !r.fix && r.from.some((id) => id.startsWith('retext-simplify:'))).map((r) => r.from.at(-1)), ['retext-simplify:list:and/or']);
   const de = json('built/de.json');
   assert.equal(de.length, 28);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });

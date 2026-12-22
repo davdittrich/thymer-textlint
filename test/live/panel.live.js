@@ -85,7 +85,7 @@ async function shows(session, title, expected) {
   });
 }
 
-const FOUND = ['English: 1 finding', 'Wordy phrases (1)', 'Wordy phrases: consider another word for "in order to".'];
+const FOUND = ['English: 1 finding', 'Wordy phrases (1)', 'Use "to" instead of "in order to".'];
 const NOTHING = ['English: 0 findings'];
 const FOUND_GERMAN = ['German: 1 finding', 'Weak and vague words (1)', 'Weak and vague words: consider another word for "sehr".'];
 

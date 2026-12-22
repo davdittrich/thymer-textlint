@@ -38,6 +38,9 @@ const KEEP_LENGTH = 80;
 const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message
   && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]);
 
+/** LT also sets `fixable` for a match without a replacement. @param {Finding} f */
+const hasFix = (f) => f.fixable && f.replacements.length > 0;
+
 /**
  * `read` gives null if the note may not be checked, and throws if Thymer does not give it.
  * @param {{
@@ -85,7 +88,10 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     const mine = note.run = {};
     // A closed note, or a newer check of the note, makes this one old. An old check ignores each answer.
     const old = () => note.run !== mine;
-    const show = () => onFindings(noteId, [...note.lines.values()].flatMap((l) => (skip(l) ? [] : l.findings)));
+    const show = () => {
+      const all = [...note.lines.values()].flatMap((l) => (skip(l) ? [] : l.findings));
+      onFindings(noteId, [...all.filter(hasFix), ...all.filter((f) => !hasFix(f))]);
+    };
     const state = (/** @type {State['kind']} */ kind, /** @type {string} */ error = '') => onState(noteId, {
       kind, language: note.language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, ...(error && { error }) },
     });

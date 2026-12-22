@@ -45,7 +45,7 @@ test('an exception that shares a word with the match gives no finding', () => {
 
 test('rules that need the same word all run', () => {
   const rules = [['order'], ['in', 'order', 'to'], ['order', 'to']].map((pattern, i) => ({ id: `en.${i}`, group: 'wordy', pattern }));
-  assert.deepEqual(createEngine({ rules, groups, language: 'en' }).lines(['in order to'])[0].map((m) => m.rule.id).sort(), ['en.0', 'en.1', 'en.2']);
+  assert.deepEqual(createEngine({ rules, groups, language: 'en' }).lines(['In order to go, order to, order'])[0].map((m) => m.rule.id), ['en.1', 'en.2', 'en.0']);
 });
 
 test('a rule that throws is reported once and not used again, and the other rules still run', () => {
@@ -58,4 +58,110 @@ test('a rule that throws is reported once and not used again, and the other rule
   ], groups, language: 'en', onFail: (id) => failed.push(id) });
   assert.deepEqual(engine.lines(['In order to win.', 'In order to go.']).map((l) => l.map((m) => m.rule.id)), [['en.in-order-to'], ['en.in-order-to']]);
   assert.deepEqual(failed, ['en.unreadable', 'en.throws']);
+});
+
+/** What one rule offers in one line: the replacements of each finding. */
+const offers = (pattern, fix, text, language = 'en') => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: pattern.split(' '), fix: [].concat(fix) }], groups, language })
+  .lines([text])[0].map((m) => m.replacements.map((r) => r.value));
+
+test('a finding with a replacement names both texts, and one that deletes says so', () => {
+  const rules = [{ id: 'en.utilize', group: 'wordy', pattern: ['utilize'], fix: ['use', 'apply'] }, { id: 'en.literally', group: 'wordy', pattern: ['literally'], fix: ['', 'indeed'] }];
+  const [found] = createEngine({ rules, groups, language: 'en' }).lines(['We utilize it literally now.']);
+  assert.deepEqual(found.map((m) => [m.message, m.replacements]), [
+    ['Use "use" instead of "utilize".', [{ value: 'use' }, { value: 'apply' }]],
+    ['Delete "literally".', [{ value: '' }, { value: 'indeed' }]],
+  ]);
+});
+
+test('a replacement copies the capitals of the match, also inside a sentence', () => {
+  const use = (text) => offers('utilize', 'use', text);
+  assert.deepEqual(use('Utilize it. UTILIZE it. We utilize it. How to Utilize Tools.'), [['Use'], ['USE'], ['use'], ['Use']]);
+  assert.deepEqual(offers('a number of', 'many', 'A number of us. A NUMBER OF us.'), [['Many'], ['MANY']]);
+  // One capital letter is not text in capitals.
+  assert.deepEqual(offers('a', 'one', 'A house'), [['One']]);
+});
+
+test('a replacement with its own capital keeps its letters, and so does the match in lower case', () => {
+  assert.deepEqual(offers('mac', 'macOS', 'Mac and MAC'), [['macOS'], ['macOS']]);
+  assert.deepEqual(offers('iphone', 'iPhone', 'Iphone'), [['iPhone']]);
+  assert.deepEqual(offers('webpack', 'webpack', 'Use Webpack here.'), [['webpack']]);
+});
+
+test('a replacement that changes nothing gives no finding, or is left out beside others', () => {
+  assert.deepEqual(offers('iphone', 'iPhone', 'My iPhone'), []);
+  assert.deepEqual(offers('iphone', ['iPhone', 'phone'], 'My iPhone'), [['phone']]);
+  assert.deepEqual(offers('utilise', ['use', 'Use'], 'Utilise it'), [['Use']]);
+});
+
+test('in German, a replacement copies capitals only at the start of a sentence and from text in capitals', () => {
+  const fix = (text) => offers('laktose intolerant', 'laktoseintolerant', text, 'de');
+  assert.deepEqual(fix('Ich bin Laktose intolerant.'), [['laktoseintolerant']]);
+  assert.deepEqual(fix('Ja. „Laktose intolerant“ heißt das.'), [['Laktoseintolerant']]);
+  assert.deepEqual(fix('Ich bin LAKTOSE INTOLERANT.'), [['LAKTOSEINTOLERANT']]);
+  assert.deepEqual(offers('letztes endes', 'letzten Endes', 'Letztes Endes geht es.', 'de'), [['Letzten Endes']]);
+  assert.deepEqual(offers('a', 'eins', 'Teil A fehlt.', 'de'), [['eins']]);
+});
+
+test('a deleted word needs a word right after it, or one right before it and no comma, semicolon or colon', () => {
+  const drop = (text) => offers('basically', '', text);
+  for (const text of ['Basically we go.', 'We basically go.', 'It works basically.', 'It works basically', 'It works, basically we know.', 'See <seg/> basically.', 'Basically <seg/>.']) assert.deepEqual(drop(text), [['']], text);
+  for (const text of ['Basically, we go.', 'It works, basically.', 'It works (basically).', 'Basically', 'We basically, go.', 'It is basically; go.', 'He says basically: go.', '“Basically”']) assert.deepEqual(drop(text), [[]], text);
+  // The other replacements stay.
+  assert.deepEqual(offers('currently', ['', 'now'], 'Currently, we go.'), [['Now']]);
+});
+
+test('a finding without a safe replacement is advice', () => {
+  const [[found]] = createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: ['basically'], fix: [''] }], groups, language: 'en' }).lines(['Basically, we go.']);
+  assert.deepEqual([found.message, found.replacements], ['Wordy phrases: consider another word for "Basically".', []]);
+});
+
+test('"a" and "an" before the match must still fit, otherwise the replacement is left out', () => {
+  assert.deepEqual(offers('approximate', 'rough', 'an approximate value'), [[]]);
+  assert.deepEqual(offers('approximate', ['rough', 'estimated'], 'An approximate value'), [['estimated']]);
+  assert.deepEqual(offers('component', 'element', 'a component of it'), [[]]);
+  assert.deepEqual(offers('beneficial', 'useful', 'a beneficial tool'), [['useful']]);
+  assert.deepEqual(offers('advantageous', 'useful', 'An advantageous tool'), [[]]);
+  assert.deepEqual(offers('additional', 'extra', 'an additional tool'), [['extra']]);
+  assert.deepEqual(offers('delay', 'hour', 'a delay'), [[]]);
+  assert.deepEqual(offers('approximate', 'rough', 'an “approximate” value'), [[]]);
+  // Only the article counts, and only in English.
+  assert.deepEqual(offers('approximate', 'rough', 'than approximate values'), [['rough']]);
+  assert.deepEqual(offers('art', 'form', 'an art', 'de'), [['form']]);
+});
+
+test('after "a" or "an", a deletion counts the sound of the next word, and an unknown word is not safe', () => {
+  assert.deepEqual(offers('extremely', '', 'an extremely good tool'), [[]]);
+  assert.deepEqual(offers('extremely', '', 'an extremely odd tool'), [['']]);
+  assert.deepEqual(offers('very', '', 'a very good tool'), [['']]);
+  assert.deepEqual(offers('very', '', 'a very 8-bit tool, a very 18 tool, a very 5-bit tool'), [[], [], ['']]);
+  assert.deepEqual(offers('very', '', 'a very <seg/>'), [[]]);
+  assert.deepEqual(offers('very', '', 'It is a very.'), [[]]);
+});
+
+test('a match that ends inside a contraction gives no replacement', () => {
+  assert.deepEqual(offers('there is', '', "There isn't any, there isn’t."), [[], []]);
+  assert.deepEqual(offers('interface', 'meet', "The interface's colour"), [[]]);
+  assert.deepEqual(offers('interface', 'meet', "The 'interface' colour"), [['meet']]);
+});
+
+/** The IDs of the findings in one line. Each rule is [id, pattern, fix?]. */
+const kept = (rules, text) => createEngine({ rules: rules.map(([id, pattern, fix]) => ({ id, group: 'wordy', pattern: pattern.split(' '), ...(fix !== undefined && { fix: [fix] }) })), groups, language: 'en' })
+  .lines([text])[0].map((m) => m.rule.id);
+
+test('overlapping findings: a fix wins over longer advice, then the longer one, then the earlier one, then the first rule', () => {
+  assert.deepEqual(kept([['long', 'we utilize it now'], ['fix', 'utilize', 'use']], 'Here we utilize it now.'), ['fix']);
+  assert.deepEqual(kept([['short', 'order to', 'to'], ['long', 'in order to', 'to']], 'Go in order to win.'), ['long']);
+  assert.deepEqual(kept([['late', 'bb cc'], ['early', 'aa bb']], 'aa bb cc'), ['early']);
+  assert.deepEqual(kept([['first', 'aa bb'], ['second', 'aa bb']], 'aa bb'), ['first']);
+  assert.deepEqual(kept([['second', 'aa bb'], ['first', 'aa bb']], 'aa bb'), ['second']);
+});
+
+test('a finding whose replacement is not safe counts as advice in an overlap', () => {
+  assert.deepEqual(kept([['unsafe', 'then basically', ''], ['fix', 'then', 'so']], '(then basically)'), ['fix']);
+});
+
+test('in a chain of three overlaps, the first and the last stay, in the order of the line', () => {
+  const chain = [['b', 'bb cc dd'], ['a', 'aa bb', 'x'], ['c', 'dd ee ff gg']];
+  assert.deepEqual(kept(chain, 'aa bb cc dd ee ff gg'), ['a', 'c']);
+  assert.deepEqual(kept([['late', 'cc', 'x'], ['early', 'aa']], 'aa bb cc'), ['early', 'late']);
 });
