@@ -834,3 +834,59 @@ The test now fails if a replaced edit has no such message, if a message names a 
 - If another change follows the fix before the second reading, the message says only that the fix may not have applied.
 - If a late edit replaces the fix after the second reading, the message still says "1 fix applied". The edit stays, and the finding comes back.
 - The web client is not tested (ttl-zjn.45).
+
+## Fix all findings of a rule or group, T4b (ttl-zjn.15, 2026-12-22, Thymer 1.0.20)
+
+Desktop app on the hidden screen. The second client is a second window of the app. `npm run test:live -- test/live/writer.live.js`. The web is not tested (ttl-zjn.45).
+
+**T4b passes.** Each round clicks "Fix all 300" on 100 lines with three findings each. The test types only digits, and no line had one before. So each digit in the note is a typed one. A burst of four digits starts 0 to 400 ms after the moment when the writer continues.
+
+| Round | Applied, skipped, unknown | Typed or edited meanwhile |
+| --- | --- | --- |
+| No typing | 300, 0, 0 | |
+| Typing in a line at the start, in the middle or at the end, 6 rounds | 297, 3, 0 each | 48 characters each, none lost |
+| Five edits of the second window, 2 rounds | 285, 15, 0 each | All edits stay |
+| Typing and five edits, while each message of the page leaves 20 or 50 ms late, 2 rounds | 282, 18, 0 each | 48 characters and all edits stay |
+| Eight edits of the second window during the write, 3 rounds | 276, 3, 21, then 285, 0, 15 twice | 6 edits replaced, all named in the message and brought back by the revert |
+| The same, while each message leaves 50 ms late | 279, 21, 0 | 1 edit replaced, named and brought back |
+
+- "Unknown" is right in the rounds with edits during the write: the edit came after the fix and replaced it, and Prose does not know what it contains.
+- In each round, the counts equal the text of the note, and "Revert last change" restores all lines that nobody touched. It leaves the typed text and the edits, and brings a replaced edit back.
+- The test reads the note again 0.5, 2 and 5 seconds after the action. No text had changed. **So the second reading after 500 ms is late enough**, together with the wait for the report of Thymer.
+- The writer waits while the user types with pauses under 1.5 seconds. With 12 bursts, 100 lines took 21 to 47 seconds. Without typing, they took about one second.
+
+**One repair of the writer.** With messages that were 150 ms late, Thymer answered the 100 writes within 30 seconds, but reported them one after the other over 98 seconds. The writer stopped waiting 15 seconds after the last line. All 300 fixes were in the note, but the message counted 156 of them as "may not have applied". The writer now counts the 15 seconds from the last report. The same round then gave 300 applied and 0 unknown.
+
+**CUJ 2 passes.** One click on `Replace 12 x "utilize" with "use"` wrote each of 12 lines once. The second window then changed one of them. The revert restored 11 lines and skipped that one. A double-click wrote each line once and added one revert list.
+
+**Speed: the block is gone.** Longest block of the page during "Check this note", median of 10 runs and worst run, on the hidden screen. The limit is 50 ms at a quarter of the processor speed:
+
+| Version | Start settings, 550 findings | The same at a quarter of the speed | All groups, 1,565 findings | The same at a quarter of the speed |
+| --- | --- | --- | --- | --- |
+| Before | 22 and 45 ms | **91 and 208 ms** | 56 and 67 ms | **230 and 304 ms** |
+| At most 100 findings per group | 26 and 42 ms | **111 and 199 ms** | 43 and 78 ms | **179 and 412 ms** |
+| Also the two changes below | 3 and 7 ms | **10 and 11 ms** | 3 and 6 ms | **15 and 27 ms** |
+
+The last row is from the last full run. In four runs, the medians at a quarter of the speed were 10 to 14 ms with the start settings and 12 to 21 ms with all groups. The worst single run had 40 ms.
+
+The limit of 100 findings was not the solution. A trace at a quarter of the speed showed two causes. Neither is JavaScript:
+
+1. **The panel.** It drew about six times during one check, and each time it replaced all elements. The browser then laid out the whole list again (20 to 45 ms) and prepared it for painting (30 to 75 ms). Now a group whose findings did not change keeps its elements.
+2. **The underlines.** After each change of the page, the browser spends time on each range of the highlight, also on those outside the window: 30 to 40 ms with 550 ranges, 57 to 70 ms with 1,565. Without the highlight, it was at most 1 ms. Now the browser gets only the ranges near the window, 14 to 54 of them.
+
+| Test at a quarter of the speed, start settings | Longest block |
+| --- | --- |
+| As before, 100 findings per group | 105 ms |
+| The panel does not draw | 35 ms |
+| The panel does not draw, and there is no highlight | 10 ms |
+
+The new cost is in scrolling. In each frame, Prose measures each finding: 3 ms with 550 findings and 7 ms with 1,565. At a quarter of the speed, it is 14 and 29 ms, and 32 ms at most.
+
+**Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 281,034 of 5,242,880 bytes.
+
+**Not proven:**
+
+- Both windows run on one computer. Two devices with a server between them are not tested (ttl-zjn.51).
+- The notes of the test have 100 short lines. A longer note was not tested with "Fix all".
+- A click on "Fix all" takes the focus from the note, so the test clicks in the note again before it types. The first characters come after that click.
+- The web client is not tested (ttl-zjn.45).

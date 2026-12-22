@@ -229,3 +229,69 @@ test('stop() ends the wait, and nothing is written after it', async () => {
   await late.wait();
   assert.equal(late.clock.timers.size, 0);
 });
+
+test('a list of 100 lines: each line is written once, a key press stops the rest until the next pause, and the counts are findings', async () => {
+  const ids = Array.from({ length: 100 }, (_, i) => `l${i}`);
+  const it = setup(Object.fromEntries(ids.map((id) => [id, 'a'])));
+  const { onWrite } = it;
+  it.onWrite = (id, text) => {
+    onWrite(id, text);
+    // The user types in a line that waits, and in one that was written.
+    if (id !== 'l49' || text !== 'b') return;
+    it.type();
+    it.lines.l60 = 'a typed';
+    it.lines.l10 = 'b typed';
+  };
+  const call = it.apply(...ids.map((id) => change(id, 'a', 'b', { fixes: 3 })));
+  const flush = async () => { for (let i = 0; i < 100; i++) await settle(); };
+  await flush();
+  assert.equal(it.writes().length, 50);
+  await it.wait(1499);
+  assert.equal(it.writes().length, 50);
+  await it.wait(1);
+  await flush();
+  assert.deepEqual(it.writes(), ids.filter((id) => id !== 'l60').map((id) => `write ${id}: b`));
+  await it.wait(500);
+  await flush();
+  assert.deepEqual(counts(call), { applied: 294, skipped: 3, unknown: 3, undo: 99, closed: 0, lost: 0 });
+  // The text in the note equals the counts.
+  assert.deepEqual([Object.values(it.lines).filter((t) => t === 'b').length, it.lines.l60, it.lines.l10], [98, 'a typed', 'b typed']);
+  const revert = it.apply(...call.result.undo);
+  await flush();
+  await it.wait(500);
+  await flush();
+  assert.deepEqual([counts(revert).applied, counts(revert).skipped, it.lines.l60, it.lines.l10], [294, 3, 'a typed', 'b typed']);
+  assert.equal(Object.values(it.lines).filter((t) => t === 'a').length, 98);
+});
+
+test('names each edit that a list of writes replaced, and the revert brings back these edits and the other old texts', async () => {
+  const it = setup({ l1: 'a', l2: 'a', l3: 'a' });
+  const { onWrite } = it;
+  it.onWrite = (id, text) => { if (id !== 'l2') it.event(id, `a typed ${id}`); onWrite(id, text); };
+  const call = it.apply(...['l1', 'l2', 'l3'].map((id) => change(id, 'a', 'b')));
+  await it.wait();
+  await it.wait(500);
+  assert.deepEqual([counts(call), call.result.lost.map((c) => c.lineId)], [{ ...APPLIED, applied: 3, undo: 3, lost: 2 }, ['l1', 'l3']]);
+  it.onWrite = onWrite;
+  it.apply(...call.result.undo);
+  await it.wait();
+  assert.deepEqual(it.lines, { l1: 'a typed l1', l2: 'a', l3: 'a typed l3' });
+});
+
+test('goes on waiting while reports of a list still arrive, and gives up 15 seconds after the last one', async () => {
+  const it = setup({ l1: 'a', l2: 'a', l3: 'a', l4: 'a' });
+  // Thymer reports the writes later than it answers them, one after the other.
+  it.onWrite = () => {};
+  const call = it.apply(...['l1', 'l2', 'l3', 'l4'].map((id) => change(id, 'a', 'b')));
+  await it.wait();
+  assert.equal(it.writes().length, 4);
+  const pass = async (tries) => { for (let i = 0; i < tries; i++) await it.wait(500); };
+  for (const id of ['l1', 'l2', 'l3']) {
+    await pass(29);
+    it.event(id, 'b');
+  }
+  await pass(29);
+  assert.equal(call.result, undefined);
+  await pass(1);
+  assert.deepEqual(counts(call), { applied: 3, skipped: 0, unknown: 1, undo: 4, closed: 0, lost: 0 });
+});

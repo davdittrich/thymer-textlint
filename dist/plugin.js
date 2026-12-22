@@ -1502,11 +1502,11 @@ var plugins = (() => {
       highlight.clear();
       byLine = /* @__PURE__ */ new Map();
       for (const [panelEl, issues] of shown) {
-        for (const drawn of ranges(doc, panelEl, issues)) {
-          highlight.add(drawn.range);
-          const same2 = byLine.get(drawn.line);
-          if (same2) same2.push(drawn);
-          else byLine.set(drawn.line, [drawn]);
+        for (const drawn2 of ranges(doc, panelEl, issues)) {
+          highlight.add(drawn2.range);
+          const same2 = byLine.get(drawn2.line);
+          if (same2) same2.push(drawn2);
+          else byLine.set(drawn2.line, [drawn2]);
         }
       }
       onRedraw();
@@ -1543,10 +1543,10 @@ var plugins = (() => {
           /** @type {Element | null} */
           target?.closest?.(".line-div")
         );
-        const drawn = line && byLine.get(line);
-        if (!line || !drawn) return null;
+        const drawn2 = line && byLine.get(line);
+        if (!line || !drawn2) return null;
         let best = null;
-        for (const { issue, range } of drawn) {
+        for (const { issue, range } of drawn2) {
           if (best && issue.matchedText.length >= best.issue.matchedText.length) continue;
           const rect = [...range.getClientRects()].find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
           if (rect) best = { issue, rect, line };
@@ -1670,10 +1670,13 @@ they i`)
     return out;
   }
   __name(stored, "stored");
-  function fixed({ segments, chunk }, finding, replacement, language) {
+  var placeOf = /* @__PURE__ */ __name(({ chunk }, { segmentIndex, offset }) => chunk.spans[
+    /** @type {number} */
+    segmentIndex
+  ].start + offset, "placeOf");
+  function fixed(segments, line, finding, replacement, language) {
     const next = applyFix(finding, replacement, segments);
-    if (!next) return null;
-    if (replacement) return stored(next);
+    if (!next || replacement) return next;
     const i = (
       /** @type {number} */
       finding.segmentIndex
@@ -1688,9 +1691,9 @@ they i`)
     else if (text[at] === " ") cut(i, at);
     else if (at === 0 && editable(before) && before.text.endsWith(" ")) cut(i - 1, before.text.length - 1);
     else if (at === text.length && editable(after) && after.text.startsWith(" ")) cut(i + 1, 0);
-    const place = chunk.spans[i].start + finding.offset;
-    const starts = sentences(chunk.plainText, language).some(({ words }) => words.find((w) => !/^["“”„«»'‘’([]$/.test(w.text))?.start === place);
-    if (!starts || !/^\p{Lu}/u.test(finding.matchedText)) return stored(next);
+    const place = placeOf(line, finding);
+    const starts = sentences(line.chunk.plainText, language).some(({ words }) => words.find((w) => !/^["“”„«»'‘’([]$/.test(w.text))?.start === place);
+    if (!starts || !/^\p{Lu}/u.test(finding.matchedText)) return next;
     for (let k = i; k < next.length; k++, at = 0) {
       if (!editable(next[k])) return null;
       const word = /\S+/.exec(next[k].text.slice(at));
@@ -1698,9 +1701,26 @@ they i`)
       if (word[0] === word[0].toLowerCase() && prose(word[0])[0] && !word[0].includes("/")) cut(k, at + word.index, word[0][0].toUpperCase());
       break;
     }
-    return stored(next);
+    return next;
   }
   __name(fixed, "fixed");
+  function changeOf(line, picks, language) {
+    let next = line.segments;
+    let fixes2 = 0;
+    let after = null;
+    for (const { finding, replacement } of [...picks].sort((a, b) => placeOf(line, b.finding) - placeOf(line, a.finding))) {
+      const start = placeOf(line, finding);
+      const end = start + finding.length;
+      if (after && (end > after.start || (!replacement || !after.replacement) && !/[\p{L}\p{N}]/u.test(line.chunk.plainText.slice(end, after.start)))) continue;
+      const made = fixed(next, line, finding, replacement, language);
+      if (!made) continue;
+      next = made;
+      after = { start, replacement };
+      fixes2++;
+    }
+    return fixes2 ? { noteId: picks[0].finding.recordId, lineId: line.id, base: line.segments, next: stored(next), fixes: fixes2 } : null;
+  }
+  __name(changeOf, "changeOf");
   function createChecker({ read, check, settings, clock, onFindings, onState }) {
     const notes = /* @__PURE__ */ new Map();
     const hung = /* @__PURE__ */ new Set();
@@ -1885,19 +1905,22 @@ they i`)
       /** The note was closed. */
       drop,
       /**
-       * The changes that make these fixes, from the segments of the last check. The writer compares them with the line.
-       * skipped: the number of findings without a safe fix, or whose text changed.
-       * @param {{ finding: Finding, replacement: string }[]} picks
+       * The changes that make these fixes, one for each line, from the segments of the last check. The writer compares them with the line.
+       * skipped: the number of findings without a safe fix, or whose text changed, or whose fix does not go together with another one.
+       * @param {BulkPick[]} picks
        */
       plan(picks) {
-        const changes = [];
+        const lines = /* @__PURE__ */ new Map();
         for (const { finding, replacement } of picks) {
           const note = notes.get(finding.recordId);
           const line = note?.lines.get(finding.lineId ?? TITLE);
-          const next = note && line?.checked && line.findings.includes(finding) && hasFix(finding) ? fixed(line, finding, replacement, note.language) : null;
-          if (line && next) changes.push({ noteId: finding.recordId, lineId: line.id, base: line.segments, next, fixes: 1 });
+          if (replacement === null || !note || !line?.checked || !line.findings.includes(finding) || !hasFix(finding)) continue;
+          const known = lines.get(line);
+          if (known) known.picks.push({ finding, replacement });
+          else lines.set(line, { language: note.language, picks: [{ finding, replacement }] });
         }
-        return { changes, skipped: picks.length - changes.length };
+        const changes = [...lines].flatMap(([line, { language, picks: picks2 }]) => changeOf(line, picks2, language) ?? []);
+        return { changes, skipped: picks.length - changes.reduce((n, c) => n + c.fixes, 0) };
       },
       /** Checks all lines of the open notes at once, also the skipped ones, and decides their languages again. */
       refresh() {
@@ -2038,8 +2061,11 @@ they i`)
 
   // src/view.js
   var LANGUAGES = { en: "English", de: "German" };
+  var STEP = 100;
   var owners = /* @__PURE__ */ new WeakMap();
   var opened = /* @__PURE__ */ new WeakSet();
+  var lengths = /* @__PURE__ */ new WeakMap();
+  var drawn = /* @__PURE__ */ new WeakMap();
   function el(doc, tag, text = "", children = []) {
     const node = doc.createElement(tag);
     node.textContent = text;
@@ -2063,6 +2089,62 @@ they i`)
     return (hasFix(finding) ? finding.replacements : []).map((r) => button(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${finding.id} ${r}`, () => actions.onFix(finding, r)));
   }
   __name(fixes, "fixes");
+  var pick = /* @__PURE__ */ __name((finding) => ({ finding, replacement: hasFix(finding) && finding.replacements.length === 1 ? finding.replacements[0] : null }), "pick");
+  function named(texts2) {
+    const low = texts2.map((t) => t.toLowerCase());
+    return texts2.filter((_, i) => low.indexOf(low[i]) === i).map((t) => `"${t}"`).join(" or ");
+  }
+  __name(named, "named");
+  function fixAll(doc, findings, owner, actions, label) {
+    const able = findings.filter((f) => pick(f).replacement !== null);
+    return able.length < 2 ? [] : [button(doc, label(able), owner, () => actions.onFixAll(findings.map(pick)))];
+  }
+  __name(fixAll, "fixAll");
+  function items(root, { id, findings }, actions) {
+    const doc = root.ownerDocument;
+    const known = lengths.get(root) ?? /* @__PURE__ */ new Map();
+    lengths.set(root, known);
+    const key = `${findings[0].recordId} ${id}`;
+    const rules = /* @__PURE__ */ new Map();
+    for (const f of findings) {
+      const rule = rules.get(f.ruleId);
+      if (rule) rule.push(f);
+      else rules.set(f.ruleId, [f]);
+    }
+    const item = /* @__PURE__ */ __name((f) => {
+      const rule = (
+        /** @type {import('./checker.js').Finding[]} */
+        rules.get(f.ruleId)
+      );
+      const li = el(doc, "li", "", [
+        el(doc, "p", f.message),
+        ...fixes(doc, f, actions),
+        ...rule[0] === f ? fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
+          const [old, value] = [named(able.map((a) => a.matchedText)), named(able.map((a) => a.replacements[0]))];
+          return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
+        }) : [],
+        button(doc, "Go to line", f, () => actions.onJump(f))
+      ]);
+      more(li, "…", f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
+      return li;
+    }, "item");
+    const size = /* @__PURE__ */ __name(() => known.get(key) ?? STEP, "size");
+    const node = el(doc, "ul", "", findings.slice(0, size()).map(item));
+    const rest = /* @__PURE__ */ __name(() => {
+      next.textContent = `Show ${Math.min(findings.length - size(), STEP)} more`;
+      return findings.length > size();
+    }, "rest");
+    const next = button(doc, "", `show ${id}`, () => {
+      const added = findings.slice(size(), size() + STEP).map(item);
+      known.set(key, size() + STEP);
+      node.append(...added);
+      if (rest()) return;
+      next.remove();
+      added[0].querySelectorAll("button")[0].focus({ preventScroll: true });
+    });
+    return rest() ? [node, next] : [node];
+  }
+  __name(items, "items");
   function quiet(doc, finding, actions) {
     const { id, ruleId, shortMessage } = finding;
     return [
@@ -2140,6 +2222,33 @@ they i`)
     return node;
   }
   __name(languages, "languages");
+  function sections(root, groups, actions) {
+    const doc = root.ownerDocument;
+    const before = drawn.get(root);
+    const now = new Map(groups.map((g) => {
+      const old = before?.get(g.id);
+      if (old && old.actions === actions && old.group.title === g.title && old.group.state === g.state && old.group.findings.length === g.findings.length && g.findings.every((f, i) => f === old.group.findings[i])) return [g.id, old];
+      return [g.id, { group: g, actions, node: el(doc, "section", "", [
+        el(doc, "h3", `${g.title} (${g.findings.length})`),
+        ...fixAll(doc, g.findings, `all ${g.id}`, actions, (able) => `Fix all ${able.length}`),
+        states(doc, g, actions),
+        ...items(root, g, actions)
+      ]) }];
+    }));
+    drawn.set(root, now);
+    return [...now.values()].map(({ node }) => node);
+  }
+  __name(sections, "sections");
+  function replace(root, nodes) {
+    for (const child of [...root.children]) if (!nodes.includes(
+      /** @type {HTMLElement} */
+      child
+    )) child.remove();
+    nodes.forEach((node, i) => {
+      if (root.children[i] !== node) root.insertBefore(node, root.children[i] ?? null);
+    });
+  }
+  __name(replace, "replace");
   function status({ kind, language, detail }, groups) {
     if (kind === "error") return detail.error;
     if (kind === "off") return "Off";
@@ -2168,18 +2277,9 @@ they i`)
       revert
     ];
     const lines = skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id })));
-    const sections = groups.map((g) => el(doc, "section", "", [
-      el(doc, "h3", `${g.title} (${g.findings.length})`),
-      states(doc, g, actions),
-      el(doc, "ul", "", g.findings.map((f) => {
-        const item = el(doc, "li", "", [el(doc, "p", f.message), ...fixes(doc, f, actions), button(doc, "Go to line", f, () => actions.onJump(f))]);
-        more(item, "…", f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
-        return item;
-      }))
-    ]));
     const end = el(doc, "section");
     if (list2.length) more(end, `Turned off (${list2.length})`, root, "turned off", () => turnedOff(doc, list2, actions));
-    root.replaceChildren(
+    replace(root, [
       ...messages,
       el(doc, "h2", title),
       el(doc, "p", status(state, groups)),
@@ -2189,9 +2289,9 @@ they i`)
       ...lines.length ? [el(doc, "p", "Not checked, because the line has more than 5,000 characters or got no answer:"), ...lines] : [],
       ...failedRules.length ? [el(doc, "p", `These rules failed. They stay off until "Check this note": ${failedRules.join(", ")}`)] : [],
       ...noteRulesOff ? [el(doc, "p", 'The rules for the whole note got no answer. They stay off until "Check this note".')] : [],
-      ...sections,
+      ...sections(root, groups, actions),
       end
-    );
+    ]);
     if (owner) [.../** @type {NodeListOf<HTMLElement>} */
     root.querySelectorAll("button, select")].find((b) => owners.get(b) === owner)?.focus({ preventScroll: true });
   }
@@ -2254,8 +2354,14 @@ they i`)
         if (how === "written") written.add(back);
         result.undo.push(back);
       }
-      const waits = /* @__PURE__ */ __name(() => [...written].some((back) => !watched.get(back.lineId)?.reported), "waits");
-      for (let i = 0; written.size && !stopped && (i === 0 || i < TRIES && waits()); i++) await sleep(AGAIN_MS);
+      const count = /* @__PURE__ */ __name(() => [...written].filter((back) => !watched.get(back.lineId)?.reported).length, "count");
+      let waits = count();
+      for (let i = 0; written.size && !stopped && (i === 0 || i < TRIES && waits); i++) {
+        await sleep(AGAIN_MS);
+        const now = count();
+        if (now < waits) i = 0;
+        waits = now;
+      }
       for (const back of result.undo) {
         const at = await read(back);
         const there = Boolean(at && segmentsEqual(at.segments, back.base));
@@ -2330,6 +2436,30 @@ they i`)
       card?.refresh();
       reason = "point";
     }, "refresh");
+    let all;
+    const near = (
+      /** @type {Highlight & Set<Range>} */
+      new Highlight()
+    );
+    let frame = 0;
+    const later = /* @__PURE__ */ __name(() => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        const height = document.documentElement.clientHeight;
+        for (const range of near) if (!all.has(range)) near.delete(range);
+        for (
+          const range of
+          /** @type {Set<Range>} */
+          /** @type {unknown} */
+          all
+        ) {
+          const { top, bottom } = range.getBoundingClientRect();
+          const inside = bottom > -height && top < 2 * height;
+          if (inside && !near.has(range)) near.add(range);
+          else if (!inside) near.delete(range);
+        }
+      });
+    }, "later");
     const marks = createMarks({
       doc: document,
       // LT's code names the highlight `lt-issue`. Here it gets our name.
@@ -2337,13 +2467,27 @@ they i`)
         /** @type {HighlightRegistry} */
         /** @type {unknown} */
         {
-          set: /* @__PURE__ */ __name((_, highlight) => CSS.highlights.set(HIGHLIGHT, highlight), "set"),
+          set(_, highlight) {
+            all = highlight;
+            CSS.highlights.set(HIGHLIGHT, near);
+          },
           delete: /* @__PURE__ */ __name(() => CSS.highlights.delete(HIGHLIGHT), "delete")
         }
       ),
-      onRedraw: /* @__PURE__ */ __name(() => refresh("follow"), "onRedraw")
+      onRedraw() {
+        later();
+        refresh("follow");
+      }
     });
-    if (typeof document.body.showPopover !== "function") return marks;
+    document.addEventListener("scroll", later, true);
+    window.addEventListener("resize", later);
+    const stop = /* @__PURE__ */ __name(() => {
+      document.removeEventListener("scroll", later, true);
+      window.removeEventListener("resize", later);
+      cancelAnimationFrame(frame);
+      marks.stop();
+    }, "stop");
+    if (typeof document.body.showPopover !== "function") return { set: marks.set, stop };
     let free = null;
     let taken = null;
     card = createCard({
@@ -2383,7 +2527,7 @@ they i`)
       stop() {
         observer.disconnect();
         card?.stop();
-        marks.stop();
+        stop();
       }
     };
   }
@@ -2435,11 +2579,28 @@ they i`)
     /** What the panel and the card can do with a finding. @type {import('./src/view.js').CardActions} */
     actions = {
       onFix: /* @__PURE__ */ __name((finding, replacement) => {
-        this.fix(finding, replacement);
+        this.fix([{ finding, replacement }]);
       }, "onFix"),
       onIgnore: /* @__PURE__ */ __name((finding) => this.ignore(finding), "onIgnore"),
       onAllowWord: /* @__PURE__ */ __name((finding) => this.allowWord(finding), "onAllowWord"),
       onRule: /* @__PURE__ */ __name((id, on) => this.setRule(id, on), "onRule")
+    };
+    /** What the panel can do with the note that it shows. The object stays the same, so view.js can keep the groups that did not change. @type {import('./src/view.js').Actions} */
+    panelActions = {
+      ...this.actions,
+      onFixAll: /* @__PURE__ */ __name((picks) => {
+        this.fix(picks);
+      }, "onFixAll"),
+      onRevert: /* @__PURE__ */ __name(() => {
+        this.revert();
+      }, "onRevert"),
+      onJump: /* @__PURE__ */ __name(({ lineId }) => {
+        this.jump(this.activeId ?? "", lineId);
+      }, "onJump"),
+      onCheckNow: /* @__PURE__ */ __name(() => this.checkNow(), "onCheckNow"),
+      onGeneral: /* @__PURE__ */ __name((change) => this.general(change), "onGeneral"),
+      onLanguage: /* @__PURE__ */ __name((choice) => this.chooseLanguage(this.activeId ?? "", choice), "onLanguage"),
+      onGroup: /* @__PURE__ */ __name((group, value) => this.setGroup(group, value), "onGroup")
     };
     onKey = /* @__PURE__ */ __name(() => {
       this.lastKey = Date.now();
@@ -2649,10 +2810,10 @@ they i`)
       if (!this.store?.get("general").checking || !this.shown().has(noteId)) return null;
       const record = this.data.getRecord(noteId);
       if (!record) throw new Error("Thymer did not give the note.");
-      const items = (await record.getLineItems(false)).filter((i) => i.record.guid === noteId);
-      const ids = new Set(items.map((i) => i.guid));
+      const items2 = (await record.getLineItems(false)).filter((i) => i.record.guid === noteId);
+      const ids = new Set(items2.map((i) => i.guid));
       const under = /* @__PURE__ */ new Map();
-      for (const item of items) {
+      for (const item of items2) {
         const parent = item.parent_guid !== null && ids.has(item.parent_guid) ? item.parent_guid : null;
         const lines = under.get(parent);
         if (lines) lines.push(item);
@@ -2690,11 +2851,11 @@ they i`)
         )), "write")
       };
     }
-    /** @param {Finding} finding @param {string} replacement */
-    fix(finding, replacement) {
+    /** One action, also for many findings: one click reverts it. @param {import('./src/checker.js').BulkPick[]} picks */
+    fix(picks) {
       const { changes, skipped } = (
         /** @type {NonNullable<typeof this.checker>} */
-        this.checker.plan([{ finding, replacement }])
+        this.checker.plan(picks)
       );
       return this.act("applied", changes, skipped, ({ undo }) => {
         if (undo.length) this.undoLists = [...this.undoLists, undo].slice(-KEPT);
@@ -2858,19 +3019,7 @@ they i`)
         undoTitle: undoId ? this.data.getRecord(undoId)?.getName() ?? "" : null,
         groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
         off
-      }, {
-        ...this.actions,
-        onJump: /* @__PURE__ */ __name(({ lineId }) => {
-          this.jump(id, lineId);
-        }, "onJump"),
-        onCheckNow: /* @__PURE__ */ __name(() => this.checkNow(), "onCheckNow"),
-        onGeneral: /* @__PURE__ */ __name((change) => this.general(change), "onGeneral"),
-        onLanguage: /* @__PURE__ */ __name((choice) => this.chooseLanguage(id, choice), "onLanguage"),
-        onRevert: /* @__PURE__ */ __name(() => {
-          this.revert();
-        }, "onRevert"),
-        onGroup: /* @__PURE__ */ __name((group, value) => this.setGroup(group, value), "onGroup")
-      });
+      }, this.panelActions);
     }
   };
   return __toCommonJS(plugin_exports);

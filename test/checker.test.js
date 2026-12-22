@@ -577,6 +577,65 @@ test('no fix in the title or across segments', async () => {
   assert.deepEqual(checker.plan([{ finding, replacement: 'use' }]), { changes: [], skipped: 1 });
 });
 
+/**
+ * Checks one line and plans these fixes together, each as [text, replacement]. A bar stands between the segments.
+ * The findings come from the test, so they can also overlap.
+ */
+async function plannedAll(fixes, ...parts) {
+  const segments = parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p));
+  const check = async (request) => ({ n: 1, failed: [], matches: Object.fromEntries(request.lines.map(({ id, text: t }) => [id, fixes.flatMap(([word, fix], i) => (t.includes(word) ? [
+    { offset: t.indexOf(word), length: word.length, message: 'm', replacements: [{ value: fix }], rule: { id: `r${i}`, category: { id: 'wordy', name: 'Wordy phrases' } } }] : []))])) });
+  const { checker, log } = await opened({ note: { title: '', lines: [line('l1', '', { segments })] }, check });
+  const { changes, skipped } = checker.plan(log.findings.at(-1)[1].map((finding) => ({ finding, replacement: finding.replacements[0] })));
+  assert.equal(changes.length, 1);
+  const [{ base, next, fixes: count }] = changes;
+  assert.deepEqual([base, count + skipped], [segments, fixes.length]);
+  return [next.map((s) => (s.type === 'bold' ? `*${s.text}*` : typeof s.text === 'string' ? s.text : `<${s.type}>`)).join('|'), count];
+}
+
+test('several fixes in one line are one change, in any order of the picks', async () => {
+  const fixes = [['utilize', 'use'], ['in order to', 'to'], ['very', '']];
+  for (const order of [fixes, fixes.toReversed()]) {
+    assert.deepEqual(await plannedAll(order, 'We utilize it in order to win a very big cup.'), ['We use it to win a big cup.', 3]);
+    // The deleted word empties the bold part, so its neighbours become one. The later fix still finds its place.
+    assert.deepEqual(await plannedAll(order, 'It is ', bold('very'), ' good to utilize it ', LINK, ' in order to win.'), ['It is good to use it |<ref>| to win.', 3]);
+  }
+  assert.deepEqual(await plannedAll([['Actually', ''], ['utilize', 'use']], 'Actually we utilize it.'), ['We use it.', 2]);
+});
+
+test('of two overlapping fixes, only the later one is made', async () => {
+  assert.deepEqual(await plannedAll([['in order to', 'to'], ['order to win', 'winning']], 'We do this in order to win.'), ['We do this in winning.', 1]);
+  // The later fix leaves the text of the earlier finding in place.
+  assert.deepEqual(await plannedAll([['in order', 'thus'], ['order', 'orderly']], 'We do this in order to win.'), ['We do this in orderly to win.', 1]);
+  assert.deepEqual(await plannedAll([['utilize', 'use'], ['utilize', 'apply']], 'We utilize it.'), ['We use it.', 1]);
+});
+
+test('a deleted word and the fix beside it are not made together, because each was judged with the other word there', async () => {
+  // Together: "an rough value", "It works ()." and "We go. ."
+  assert.deepEqual(await plannedAll([['extremely', ''], ['approximate', 'rough']], 'It is an extremely approximate value.'), ['It is an extremely rough value.', 1]);
+  assert.deepEqual(await plannedAll([['really', ''], ['very', '']], 'It works (really ', bold('very'), ').'), ['It works (really).', 1]);
+  assert.deepEqual(await plannedAll([['extremely', ''], ['approximate', 'rough']], 'It is an extremely "approximate" value.'), ['It is an extremely "rough" value.', 1]);
+  // Two replacements, or a word between them: both.
+  assert.deepEqual(await plannedAll([['utilize', 'use'], ['numerous', 'many']], 'We utilize numerous cups.'), ['We use many cups.', 2]);
+  assert.deepEqual(await plannedAll([['really', ''], ['very', '']], 'It is really good and very big.'), ['It is good and big.', 2]);
+});
+
+test('one change per line in the order of the picks, and each finding without exactly one safe replacement is counted as skipped', async () => {
+  const lines = [line('l1', 'We utilize it, and utilize that.'), line('l2', 'Plain.'), line('l3', 'They utilize it.')];
+  const { checker, log } = await opened({ note: { title: 'utilize', lines }, check: async (request) => {
+    const result = answer(request);
+    for (const m of Object.values(result.matches).flat()) m.replacements = [{ value: 'use' }];
+    return result;
+  } });
+  const picks = log.findings.at(-1)[1].map((finding) => ({ finding, replacement: 'use' }));
+  const { changes, skipped } = checker.plan(picks);
+  // The title has no safe fix.
+  assert.deepEqual([changes.map((c) => [c.lineId, c.next[0].text, c.fixes]), skipped], [[['l1', 'We use it, and use that.', 2], ['l3', 'They use it.', 1]], 1]);
+  // null: the finding has no single replacement.
+  assert.deepEqual(checker.plan(picks.map((p) => ({ ...p, replacement: null }))), { changes: [], skipped: 4 });
+  assert.deepEqual(checker.plan([...picks, ...picks]).changes, changes);
+});
+
 test('plans nothing for a finding that is no longer current', async () => {
   const note = { title: '', lines: [line('l1', 'We utilize it.')] };
   let hold = async () => {};

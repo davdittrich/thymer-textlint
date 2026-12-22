@@ -61,16 +61,51 @@ function createUnderlines(actions) {
     card?.refresh();
     reason = 'point';
   };
+  /** The ranges of all findings, from LT's code. The browser does not get them. @type {Highlight} */
+  let all;
+  /** Those near the window, which the browser draws. In each frame after a change of the page, it spends time on every range, also on one that nobody sees. */
+  const near = /** @type {Highlight & Set<Range>} */ (new Highlight());
+  /** The next frame, if it is asked for. */
+  let frame = 0;
+  const later = () => {
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      const height = document.documentElement.clientHeight;
+      for (const range of near) if (!all.has(range)) near.delete(range);
+      for (const range of /** @type {Set<Range>} */ (/** @type {unknown} */ (all))) {
+        const { top, bottom } = range.getBoundingClientRect();
+        // As much room as the window has, above and below it, so a quick scroll shows no line without its underline.
+        const inside = bottom > -height && top < 2 * height;
+        if (inside && !near.has(range)) near.add(range);
+        else if (!inside) near.delete(range);
+      }
+    });
+  };
   const marks = createMarks({
     doc: document,
     // LT's code names the highlight `lt-issue`. Here it gets our name.
     highlights: /** @type {HighlightRegistry} */ (/** @type {unknown} */ ({
-      set: (/** @type {string} */ _, /** @type {Highlight} */ highlight) => CSS.highlights.set(HIGHLIGHT, highlight),
+      set(/** @type {string} */ _, /** @type {Highlight} */ highlight) {
+        all = highlight;
+        CSS.highlights.set(HIGHLIGHT, near);
+      },
       delete: () => CSS.highlights.delete(HIGHLIGHT),
     })),
-    onRedraw: () => refresh('follow'),
+    onRedraw() {
+      later();
+      refresh('follow');
+    },
   });
-  if (typeof document.body.showPopover !== 'function') return marks;
+  // A scroll event does not bubble, so this listens in the capture phase.
+  document.addEventListener('scroll', later, true);
+  window.addEventListener('resize', later);
+  const stop = () => {
+    document.removeEventListener('scroll', later, true);
+    window.removeEventListener('resize', later);
+    cancelAnimationFrame(frame);
+    marks.stop();
+  };
+  if (typeof document.body.showPopover !== 'function') return { set: marks.set, stop };
   /** The side that LT's card leaves free at the point. @type {Side} */
   let free = null;
   /** The side that our open card took, and keeps. @type {Side} */
@@ -108,7 +143,7 @@ function createUnderlines(actions) {
     stop() {
       observer.disconnect();
       card?.stop();
-      marks.stop();
+      stop();
     },
   };
 }
@@ -137,10 +172,22 @@ export class Plugin extends AppPlugin {
 
   /** What the panel and the card can do with a finding. @type {import('./src/view.js').CardActions} */
   actions = {
-    onFix: (finding, replacement) => { this.fix(finding, replacement); },
+    onFix: (finding, replacement) => { this.fix([{ finding, replacement }]); },
     onIgnore: (finding) => this.ignore(finding),
     onAllowWord: (finding) => this.allowWord(finding),
     onRule: (id, on) => this.setRule(id, on),
+  };
+
+  /** What the panel can do with the note that it shows. The object stays the same, so view.js can keep the groups that did not change. @type {import('./src/view.js').Actions} */
+  panelActions = {
+    ...this.actions,
+    onFixAll: (picks) => { this.fix(picks); },
+    onRevert: () => { this.revert(); },
+    onJump: ({ lineId }) => { this.jump(this.activeId ?? '', lineId); },
+    onCheckNow: () => this.checkNow(),
+    onGeneral: (change) => this.general(change),
+    onLanguage: (choice) => this.chooseLanguage(this.activeId ?? '', choice),
+    onGroup: (group, value) => this.setGroup(group, value),
   };
 
   onKey = () => { this.lastKey = Date.now(); };
@@ -396,9 +443,9 @@ export class Plugin extends AppPlugin {
     };
   }
 
-  /** @param {Finding} finding @param {string} replacement */
-  fix(finding, replacement) {
-    const { changes, skipped } = /** @type {NonNullable<typeof this.checker>} */ (this.checker).plan([{ finding, replacement }]);
+  /** One action, also for many findings: one click reverts it. @param {import('./src/checker.js').BulkPick[]} picks */
+  fix(picks) {
+    const { changes, skipped } = /** @type {NonNullable<typeof this.checker>} */ (this.checker).plan(picks);
     return this.act('applied', changes, skipped, ({ undo }) => {
       if (undo.length) this.undoLists = [...this.undoLists, undo].slice(-KEPT);
     });
@@ -571,14 +618,6 @@ export class Plugin extends AppPlugin {
       undoTitle: undoId ? this.data.getRecord(undoId)?.getName() ?? '' : null,
       groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
       off,
-    }, {
-      ...this.actions,
-      onJump: ({ lineId }) => { this.jump(id, lineId); },
-      onCheckNow: () => this.checkNow(),
-      onGeneral: (change) => this.general(change),
-      onLanguage: (choice) => this.chooseLanguage(id, choice),
-      onRevert: () => { this.revert(); },
-      onGroup: (group, value) => this.setGroup(group, value),
-    });
+    }, this.panelActions);
   }
 }

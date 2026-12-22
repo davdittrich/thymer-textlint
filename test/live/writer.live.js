@@ -1,4 +1,5 @@
 // T4a and CUJ 1: single fixes and reverts in Thymer, also while a second client edits the line, and while the user types in it.
+// T4b and CUJ 2: the same with all findings of a group or a rule.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
@@ -23,6 +24,11 @@ const LINES = [
 ];
 const [PHRASE, , EMPTIED, BEFORE, AFTER, START, WAIT] = LINES.keys();
 
+/** T4b: 100 lines with three fixes each. No line has a digit, so each digit in the note is one that the test typed. */
+const NAMES = Array.from({ length: 100 }, (_, i) => `K${'aeiouklmnr'[Math.floor(i / 10)]}${'aeiouklmnr'[i % 10]}`);
+const OLD = NAMES.map((name) => `We utilize cup ${name} in order to find a really good place.`);
+const FIXED = NAMES.map((name) => `We use cup ${name} to find a good place.`);
+
 /** Changes a line of the note, as an edit of the user in this client. It refuses any line that is not in the note of this run. */
 const setLine = (client, note, id, segments) => client.evaluate(async (record, guid, value) => {
   const item = await window.proseHelper.data.getLineItem(guid);
@@ -35,9 +41,11 @@ const join = (segments) => segments.map((s) => s.text).join('');
 export default async function (session) {
   await findRecord(session);
   const stored = await settings(session);
-  const note = await session.createNote();
-  const ids = await session.evaluate(async (id, lines) => {
-    const record = await window.proseRecord(id);
+  /** The note that the test uses now, and all notes of this run. */
+  let note = await session.createNote();
+  const notes = [note];
+  const create = (id, texts) => session.evaluate(async (guid, lines) => {
+    const record = await window.proseRecord(guid);
     const guids = [];
     let last = null;
     for (const segments of lines) {
@@ -46,7 +54,8 @@ export default async function (session) {
       guids.push(last.guid);
     }
     return guids;
-  }, note, LINES);
+  }, id, texts);
+  const ids = await create(note, LINES);
   const expected = structuredClone(LINES);
   const same = async (what, client = session) => {
     await until(async () => JSON.stringify(await readLines(client, note)) === JSON.stringify(expected), `${what}: the note has the expected text`).catch(async (error) => {
@@ -56,14 +65,14 @@ export default async function (session) {
   await same('at the start');
 
   /** Before each click that writes: every note on the screen, and every finding, is of this run. */
-  const onlyOurs = () => session.evaluate((id) => {
+  const onlyOurs = () => session.evaluate((id, all) => {
     const shown = window.proseHelper.ui.getPanels().flatMap((p) => p.getActiveRecord()?.guid ?? []);
     const findings = [...window.proseTest.findings.values()].flat();
     const lists = window.proseTest.undoLists.flat();
-    if (!shown.length || shown.some((guid) => guid !== id) || window.proseTest.activeId !== id || findings.some((f) => f.recordId !== id) || lists.some((c) => c.noteId !== id)) throw new Error('another note is open');
-  }, note);
+    if (!shown.length || shown.some((guid) => guid !== id) || window.proseTest.activeId !== id || findings.some((f) => f.recordId !== id) || lists.some((c) => !all.includes(c.noteId))) throw new Error('another note is open');
+  }, note, notes);
   /** Presses a button of the panel with the mouse. */
-  const press = async (label) => {
+  const press = async (label, times = 1) => {
     const place = () => session.evaluate((start) => {
       const root = document.querySelector('.prose-host')?.shadowRoot;
       const found = [...root?.querySelectorAll('button') ?? []].filter((b) => b.textContent.startsWith(start) && !b.disabled);
@@ -74,12 +83,13 @@ export default async function (session) {
     }, label);
     await until(place, `the panel shows the button ${label}`);
     await onlyOurs();
-    await session.click(...middle(await place()));
+    const at = middle(await place());
+    for (let i = 1; i <= times; i++) await session.click(...at);
   };
   const state = () => session.evaluate(() => ({ acting: window.proseTest.acting, notice: window.proseTest.notice }));
   /** Waits for the end of an action, and gives its message. */
   const ends = async (what) => {
-    await until(async () => (await state()).acting === 0, `${what}: the action ends`);
+    for (const end = Date.now() + 120000; (await state()).acting; await sleep(100)) if (Date.now() > end) throw new Error(`${what}: the action did not end`);
     const { notice } = await state();
     const shown = await session.evaluate(() => [...document.querySelector('.prose-host')?.shadowRoot.querySelectorAll('p') ?? []].map((p) => p.textContent));
     if (shown.length) assert.ok(shown.includes(notice), `${what}: the panel shows the message`);
@@ -216,6 +226,188 @@ export default async function (session) {
       }));
     }
     console.log(`  6 edits, while the write needs 100, 200 or 400 ms: ${count(slow)}`);
+    const [first, firstExpected] = [note, expected.splice(0)];
+    const open = async (texts) => {
+      note = await session.createNote();
+      notes.push(note);
+      const guids = await create(note, texts.map((t) => [text(t)]));
+      await show(session, note);
+      await show(second, note);
+      return guids;
+    };
+    const textsOf = async (client = session) => (await readLines(client, note)).map(join);
+    const foundAll = (count) => until(() => session.evaluate((id, n) => window.proseTest.states.get(id)?.kind === 'done' && window.proseTest.findings.get(id)?.length === n, note, count), `${count} findings are there`);
+
+    console.log('T4b: "Fix all" on 100 lines with three fixes each, while the user types');
+    const many = await open(OLD);
+    const scroll = (line) => session.evaluate((guid) => document.querySelector(`.listitem[data-guid="${guid}"]`).scrollIntoView({ block: 'center' }), many[line]);
+    /** Puts the caret at the end of a line. A click on a button of the panel takes the focus from the note, so this comes after it. */
+    const caret = async (line) => {
+      const place = await session.evaluate((guid) => {
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(`.listitem[data-guid="${guid}"] .line-div`));
+        const { right, top, bottom } = [...range.getClientRects()].at(-1);
+        return { left: right - 1, right: right - 1, top, bottom };
+      }, many[line]);
+      await session.click(...middle(place));
+      await session.key('End');
+    };
+    /** Types up to 12 bursts of digits during the action. A burst starts when the writer goes on, or a bit later. Without an end, the writer would wait at this line all the time. */
+    const type = async (start) => {
+      let typed = '';
+      await sleep(start);
+      for (let burst = 1; burst <= 12 && (await state()).acting; burst++) {
+        await onlyOurs();
+        for (let i = 0; i < 4; i++) {
+          await session.key(String(typed.length % 10));
+          typed += typed.length % 10;
+          await sleep(40);
+        }
+        await sleep(1460 + start);
+      }
+      return typed;
+    };
+    const sorted = (value) => [...value.replace(/\D/g, '')].sort().join('');
+    /** Compares the note with the message of "Fix all". mine: the edits of the second client, by line. typedIn, in the result: the line with the caret. */
+    const compare = async (what, notice, typed, mine) => {
+      const now = await textsOf();
+      assert.equal(sorted(now.join('')), sorted(typed), `${what}: typed characters are lost: ${now.filter((t) => /\d/.test(t)).join(' | ')}`);
+      // The writes make lines shorter, so the click can hit a line below the measured one. All characters must stand where the first one went.
+      const [typedIn, ...others] = now.flatMap((t, i) => (/\d/.test(t) ? [i] : []));
+      assert.deepEqual(others, [], `${what}: the typed characters stand in more than one line`);
+      const plain = now.map((t) => t.replace(/\d/g, ''));
+      const [, applied, skipped] = /(\d+) fix(?:es)? applied, (\d+) skipped/.exec(notice).map(Number);
+      const unknown = Number(/(\d+) may not have applied/.exec(notice)?.[1] ?? 0);
+      const lost = Number(/^(\d+) edits? came/.exec(notice)?.[1] ?? 0);
+      const touched = new Set([...Object.keys(mine).map(Number), ...(typed ? [typedIn] : [])]);
+      for (const [i, t] of plain.entries()) {
+        const may = i in mine ? [mine[i], FIXED[i]] : touched.has(i) ? [OLD[i], FIXED[i]] : [FIXED[i]];
+        assert.ok(may.includes(t), `${what}: line ${i} has "${t}"`);
+      }
+      assert.equal(applied + skipped + unknown, 300, `${what}: ${notice}`);
+      const replaced = Object.keys(mine).filter((i) => plain[i] === FIXED[i]).map(Number);
+      assert.equal(lost, replaced.length, `${what}: ${replaced.length} edits were replaced, and the message says "${notice}"`);
+      // Each line that nobody touched counts as applied, and so does a line whose edit was replaced. The line with the caret can count as each of the three.
+      const sure = 3 * (100 - touched.size + replaced.length);
+      const caretIn = typed && !(typedIn in mine) ? 3 : 0;
+      assert.ok(applied === sure || applied === sure + caretIn, `${what}: ${sure} fixes are in the note, and the message says "${notice}"`);
+      if (caretIn) assert.ok(plain[typedIn] === FIXED[typedIn] ? skipped <= 3 * Object.keys(mine).length : applied === sure, `${what}: the line with the caret has "${now[typedIn]}", and the message says "${notice}"`);
+      return { counts: `${applied} applied, ${skipped} skipped, ${unknown} unknown`, lost, plain, replaced, typedIn };
+    };
+    /** Reads the note 0.5 to 5 seconds after the action. The writer read it before the action ended. */
+    const stays = async (what, plain) => {
+      for (const ms of [500, 1500, 3000]) {
+        await sleep(ms);
+        assert.deepEqual((await textsOf()).map((t) => t.replace(/\d/g, '')), plain, `${what}: the text changed after the second reading`);
+      }
+    };
+    /** Puts the old text back into the lines that differ, as an edit of the user. */
+    const reset = async () => {
+      for (const [i, t] of (await textsOf()).entries()) if (t !== OLD[i]) await setLine(session, note, many[i], [text(OLD[i])]);
+      await sleep(1600);
+      await foundAll(300);
+    };
+    const revertAll = async (what, { plain, replaced, typedIn }, typed, mine) => {
+      await sleep(600);
+      await press('Revert last change');
+      const notice = await ends(`${what}, revert`);
+      const now = await textsOf();
+      assert.equal(sorted(now.join('')), sorted(typed), `${what}, revert: typed characters are lost`);
+      for (const [i, t] of now.map((t) => t.replace(/\d/g, '')).entries()) {
+        const old = i in mine ? mine[i] : i === typedIn && typed ? plain[i] : OLD[i];
+        assert.equal(t, old, `${what}, revert: line ${i}, "${notice}"`);
+      }
+      assert.ok(notice.startsWith(`${3 * (100 - new Set([...Object.keys(mine).map(Number), ...(typed ? [typedIn] : [])]).size + replaced.length)} fixes reverted`), `${what}, revert: ${notice}`);
+    };
+    /** Delays each message of this page to the part of Thymer that both windows share. */
+    const slowDown = (ms) => session.evaluate((delay) => {
+      const { postMessage } = MessagePort.prototype;
+      window.proseFast = () => { MessagePort.prototype.postMessage = postMessage; };
+      MessagePort.prototype.postMessage = function (...args) { setTimeout(() => postMessage.apply(this, args), delay); };
+    }, ms);
+
+    await foundAll(300);
+    let allLost = 0;
+    for (const [round, line, start, edits, ms] of [
+      ['no typing', 50, null, [], 0],
+      ...[[50, 0], [99, 20], [0, 50], [50, 100], [99, 200], [0, 400]].map(([line, start]) => ['typing', line, start, [], 0]),
+      ...[5, 25].map((from) => ['edits of the second window', 50, null, [from, from + 10, from + 20, from + 30, from + 60], 0]),
+      ...[[50, 100, 20], [99, 300, 50]].map(([line, start, ms]) => ['typing and edits, slow messages', line, start, [35, 45, 55, 65, 75], ms]),
+      // Eight times, the second window edits the first line that still has its old text: its write can be on its way.
+      ...[0, 0, 0, 50].map((ms) => ['edits at the moment of the write', 50, null, null, ms]),
+    ]) {
+      const what = start === null ? round : `${round}, line ${line}, ${start} ms after the pause`;
+      if (start !== null) await scroll(line);
+      await sleep(1600);
+      await press('Fix all 300');
+      const began = Date.now();
+      if (start !== null) await caret(line);
+      if (ms) await slowDown(ms);
+      const mine = {};
+      const edit = async () => {
+        for (let n = 0; n < (edits?.length ?? 8); n++) {
+          const i = edits?.[n] ?? (await textsOf(second)).findIndex((t, k) => t === OLD[k]);
+          mine[i] = `My own words about cup ${NAMES[i]}.`;
+          await setLine(second, note, many[i], [text(mine[i])]);
+        }
+      };
+      const [typed] = await Promise.all([start === null ? '' : type(start), edit()]);
+      const notice = await ends(what);
+      const took = Date.now() - began;
+      if (ms) await session.evaluate(() => window.proseFast());
+      // Typed text reaches the SDK up to a second later.
+      await sleep(1200);
+      const result = await compare(what, notice, typed, mine);
+      allLost += result.lost;
+      await stays(what, result.plain);
+      assert.deepEqual(await textsOf(second), await textsOf(), `${what}: both windows have the same text`);
+      console.log(`  ${what}${ms ? `, ${ms} ms late` : ''}: ${result.counts}, ${typed.length} typed characters and ${Object.keys(mine).length} edits, ${result.lost} replaced and named, ${took} ms`);
+      await revertAll(what, result, typed, mine);
+      await reset();
+    }
+    assert.ok(allLost, 'no edit was replaced, so the message and the revert of a lost edit were not tested');
+
+    console.log('CUJ 2: one click for each finding of a rule, a double-click, and the revert');
+    const twelve = NAMES.slice(0, 12).map((name) => `They utilize cup ${name}.`);
+    const twelveIds = await open(twelve);
+    await foundAll(12);
+    await session.evaluate((id) => {
+      window.proseWrites = [];
+      window.proseTest.handlers.push(window.proseTest.events.on('lineitem.updated', (ev) => { if (ev.recordGuid === id) window.proseWrites.push(ev.lineItemGuid); }));
+    }, note);
+    const lists = () => session.evaluate((id) => window.proseTest.undoLists.filter(([change]) => change.noteId === id).length, note);
+    const before = await lists();
+    await sleep(1600);
+    await press('Replace 12 x "utilize" with "use"');
+    assert.equal(await ends('CUJ 2'), APPLIED.replace('1 fix', '12 fixes'));
+    const fixedTwelve = twelve.map((t) => t.replace('utilize', 'use'));
+    assert.deepEqual(await textsOf(), fixedTwelve);
+    assert.deepEqual((await session.evaluate(() => window.proseWrites)).sort(), twelveIds.toSorted(), 'each line is written once');
+    await setLine(second, note, twelveIds[3], [text('They use another cup.')]);
+    await until(async () => (await textsOf())[3] === 'They use another cup.', 'the edit arrives');
+    await sleep(600);
+    await press('Revert last change');
+    assert.match(await ends('CUJ 2, revert'), /^11 fixes reverted, 1 skipped\./);
+    assert.deepEqual(await textsOf(), twelve.with(3, 'They use another cup.'));
+    assert.equal(await lists(), before);
+    console.log('  12 lines written once each, 11 reverted, and the edited one stays');
+    await foundAll(11);
+    await sleep(1600);
+    await press('Replace 11 x "utilize" with "use"', 2);
+    await ends('double-click');
+    assert.equal(await lists(), before + 1, 'a double-click adds one revert list');
+    assert.deepEqual(await textsOf(), fixedTwelve.with(3, 'They use another cup.'));
+    await sleep(600);
+    await press('Revert last change');
+    await ends('double-click, revert');
+    assert.deepEqual(await textsOf(), twelve.with(3, 'They use another cup.'));
+    console.log('  a double-click wrote each line once, and one revert restored them');
+
+    note = first;
+    expected.push(...firstExpected);
+    await show(session, note);
+    await show(second, note);
+    await until(() => found(EMPTIED), 'the findings of the first note are there');
     expected[WAIT] = [text('They have a plain word.')];
     await setLine(second, note, ids[WAIT], expected[WAIT]);
     await same('after the race');
@@ -324,6 +516,7 @@ export default async function (session) {
       document.removeEventListener('pointerdown', window.proseCards?.onTap, true);
       delete window.proseCards;
       delete window.proseEvents;
+      delete window.proseWrites;
     });
     await cleanUp(session, stored);
   }

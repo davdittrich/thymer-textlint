@@ -359,7 +359,7 @@ These numbers come from a measurement with LanguageTool's examples and Wikipedia
 - **Setting "Rules that LanguageTool also reports":** "Automatic", "Always on" or "Always off". It covers exactly the rules with the mark `lt`. "Always off" has the same effect as an active LT.
 - **Limit:** the name does not show whether LT checks this note. Excluded collections, a stopped check and a missing key look like normal operation. LT's server can also use another version of the rules, and the user can disable a rule in LT. In all these cases a finding can be missing. The setting "Always on" prevents this, and the user guide says so.
 - **Cards:** our card opens 50 ms after LT's. If a card of LT is open at that moment, ours opens on the other side of the word. If that side has less than 120 pixels, our card stays closed, and the panel shows the finding. Our card keeps its side while it is open. If a card of LT appears while ours is open, ours closes. It opens again on the other side at the next movement of the pointer. The prototype tested the middle, top and bottom of three window heights, an LT underline inside a longer one of ours, and a late finding of LT. The cards did not cover each other or the word.
-- **Redraws:** when our card opens or closes, both plugins redraw their underlines. LT's card causes no redraw. In a test page with 500 lines, one redraw took 0.2 ms with 25 findings and 4.9 ms with 5,000. At a quarter of the processor speed, the longest took 21 ms ([results](../probe-results.md#prototype-for-revision-8-2026-12-22)). So version 1 has no limit for underlines, and T3 measures them inside Thymer. The card stays open.
+- **Redraws:** when our card opens or closes, both plugins redraw their underlines. LT's card causes no redraw. In a test page with 500 lines, one redraw took 0.2 ms with 25 findings and 4.9 ms with 5,000. At a quarter of the processor speed, the longest took 21 ms ([results](../probe-results.md#prototype-for-revision-8-2026-12-22)). The browser also spends time on each range of a highlight in each frame after a change of the page, also on ranges that nobody sees. In Thymer, at a quarter of the processor speed, this took 30 to 70 ms with 550 to 1,565 findings ([results](../probe-results.md#fix-all-findings-of-a-rule-or-group-t4b-ttl-zjn15-2026-12-22-thymer-1020)). So `plugin.js` gives the browser only the ranges at most one window height above or below the window, and updates them after a scroll, a new window size and a redraw. The card stays open, and it finds every word as before.
 - **Panel:** our panel draws inside a shadow root, as in the prototype. LT's code does not see changes there, so a new count in the panel makes neither plugin redraw. The styles of the page do not reach into a shadow root either, so the panel brings its own ([Bundle](#bundle)).
 
 ### Writing fixes
@@ -370,7 +370,7 @@ A **change** holds a line, its expected segments, its new segments and the numbe
 2. Read the line. If a key was pressed meanwhile, repeat from step 1.
 3. If the line is gone or its segments differ from the expected ones, skip the line.
 4. Write the new segments once.
-5. After the last line, wait 500 ms, and up to 15 seconds until Thymer reports each write with `lineitem.updated`. Then read each written line again. In a test of LT, Thymer reported success for a write during typing, and the editor then replaced the text.
+5. After the last line, wait 500 ms. Then wait until Thymer has reported each write with `lineitem.updated`, or until 15 seconds pass without a new report. With messages that were 150 ms late, the reports of 100 lines took 70 seconds longer than the writes. Then read each written line again. In a test of LT, Thymer reported success for a write during typing, and the editor then replaced the text.
 
 **A write can replace an edit** that another client makes in the same instant, because the SDK has no write with a condition. Thymer then reports that edit first and the write after it. If the line has the new text at the end, the message starts with the loss, and also appears as a message of 5 seconds. The revert list then holds the replaced text instead of the old one, so "Revert last change" brings it back. A revert that replaces something keeps that text on the list in the same way ([results](../probe-results.md#a-write-that-replaces-an-edit-ttl-zjn51-2026-12-22-thymer-1020)).
 
@@ -379,7 +379,7 @@ If the note is not open any more, the writer skips its lines and returns their c
 | Answer to the write | Counted as | On the revert list |
 | --- | --- | --- |
 | Success, Thymer reports the write, and the line has the new text at the second reading | Applied | Yes |
-| Success, but the line has another text at the second reading, or Thymer does not report the write within 15 seconds | Unknown | Yes |
+| Success, but the line has another text at the second reading, or Thymer does not report the write, and 15 seconds pass without another report | Unknown | Yes |
 | Refused, or an error | Skipped | No |
 | None within 15 seconds, as in LT | Unknown. The message says that the fix may not have applied | Yes |
 
@@ -391,7 +391,7 @@ The page keeps the revert lists of the last 20 fix actions in memory. An action 
 
 "Revert last change" takes the newest list of an open note. So a closed note keeps its list and does not block an older one. If the note closes during the revert, the lines of this note stay on the list. The button is disabled if no open note has a list, while a revert runs, and for 500 ms after it. LT guards its status bar item against a double-click in the same way (LT's `plugin.js:14`).
 
-Several fixes in one line are applied from the last position to the first, so earlier positions stay valid. A bulk action takes only findings with exactly one replacement. It skips and counts the others and overlapping fixes.
+Several fixes in one line are applied from the last position to the first, so earlier positions stay valid. A bulk action takes only findings with exactly one replacement. It skips and counts the others and overlapping fixes: of two that overlap, the later one is made. It also makes only the later one of two fixes if one of them deletes a word and no letter or digit stands between them. The engine judged each fix with the old words around it, so "an extremely approximate value" would become "an rough value". A second click then fixes the rest.
 
 **A fix that deletes a word:** the finding covers only the word. The checker knows the segments, so it completes the text:
 
@@ -433,7 +433,8 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
 - **"Turned off"** is a closed list at the end. It holds each rule and group that the user disabled. In the sketch, capital letters show the present state of a group. A rule has the button "Turn on". While its group is off, this button is disabled and says "Group is off".
 - `[...]` holds "Turn off this rule" and, per finding, "Ignore here" and "Always allow this word". The card shows the same actions as buttons, without a menu, because LT's code closes the card after a click on any button. A finding on a whole sentence, section or note does not offer "Always allow this word". The engine removes overlaps before the checker hides a finding. So the same words do not get a new underline right after "Ignore here".
 - The panel shows the note that had the focus last, as LT does. The language button acts on this note.
-- The findings of a group appear in the order of the note. A group shows at most 100 findings, and a button shows 100 more. "Fix all" still includes all findings of the group.
+- The findings of a group appear in the order of the note. A group shows at most 100 findings, and a button shows 100 more. "Fix all" still includes all findings of the group. The button for a rule stands at the first finding of the rule. Both buttons appear only if at least two findings have exactly one replacement, and their number counts only these.
+- A redraw keeps the elements of a group whose findings, title and state did not change, and does not move them. Before, the layout of the whole list blocked the page several times during one check.
 - A second tab holds:
   - all groups and rules with a search field. Groups start closed, and a list shows at most 100 rules at a time. The worker sends the list of rules, so the page does not read the rule files
   - the limits, own words and patterns, and the allowed words
@@ -625,7 +626,7 @@ Each stage, also each part of stage 5, can be checked alone in the test workspac
 | Import from `thymer-languagetool/src/` | Use |
 | --- | --- |
 | `text.js`: `parts`, `proseLines`, `buildChunks`, `mapMatches`, `applyFix`, `segmentsEqual`, `SEGMENT_MARK`, `TITLE` | Unchanged. `TITLE` is the line ID of the note title. A `part` is one line with its segments, and `SEGMENT_MARK` is the text `<seg/>`. The checker calls `buildChunks([part], Infinity)` once per line and sends `plainText` to the worker. It gives the answer to `mapMatches` |
-| `marks.js`: `createMarks` | Unchanged. It writes to the highlight list that it receives. We pass an object with `set` and `delete` that stores the highlight as `prose-issue`. For the type check, a comment casts it to `HighlightRegistry` |
+| `marks.js`: `createMarks` | Unchanged. It writes to the highlight list that it receives. We pass an object with `set` and `delete` that keeps the highlight and stores a second one as `prose-issue`, which holds only the ranges near the window. For the type check, a comment casts it to `HighlightRegistry` |
 | `card.js`: `createCard` | Unchanged, with three adapters and one observer in `plugin.js` |
 
 The three adapters for the card:
@@ -1074,7 +1075,7 @@ createChecker({ read, check, settings, clock, onFindings, onState })
   .drop(noteId)            // the note was closed
   .refresh()               // after configure(), or a changed language: clear the skipped texts and the kept languages, check all lines of the open notes
   .filter()                // a dismissal or an allowed word changed: show the findings again, without a check
-  .plan(picks)             // picks: [{ finding, replacement }] -> { changes, skipped }, at once, from the segments of the last check
+  .plan(picks)             // picks: [{ finding, replacement }] -> { changes, skipped }, at once, from the segments of the last check. replacement null: skip and count it
   .stop()
 ```
 
@@ -1153,7 +1154,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `onRule(id, on)` | Panel, card and settings | 3 |
 | `onGroup(id, "off", "recommended" or "all")` | Panel and settings | 3 |
 | `onRevert()` | Panel | 3 |
-| `onFixAll(picks)` | Panel | 4 |
+| `onFixAll(picks)`: all findings of the group or rule, with `replacement: null` where there is not exactly one | Panel | 4 |
 | `onTab("findings" or "settings")` | Panel and settings | 5a |
 | `onLimit(name, number or list)`, `onOwn(list)`, `onGeneral(change)` for the other settings | Settings, and the panel for `languageTool` | 5a, and `languageTool` in 6 |
 | `onAllowed(list)`, `onShowIgnored()` | Settings | 5a |

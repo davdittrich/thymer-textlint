@@ -48,8 +48,13 @@ export function fakeDocument() {
         // As in a browser, only the shadow root knows what has the focus. The document has no activeElement here.
         getRootNode: () => ({ activeElement: all(el).includes(focused) ? focused : null }),
         append(...nodes) { el.children.push(...nodes); for (const node of nodes) node.parent = el; },
+        insertBefore(node, next) {
+          node.remove();
+          el.children.splice(next ? el.children.indexOf(next) : el.children.length, 0, node);
+          node.parent = el;
+        },
         remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); },
-        replaceChildren(...nodes) { el.children = nodes; },
+        replaceChildren(...nodes) { el.children = nodes; for (const node of nodes) node.parent = el; },
         attachShadow() {
           if (el.shadowRoot) throw new Error('second attachShadow');
           el.shadowRoot = Object.assign(el.ownerDocument.createElement('shadow'), { shadowRoot: undefined });

@@ -18,6 +18,7 @@ const MAX_HUNG = 3;
 const KEEP_LENGTH = 80;
 
 /** @typedef {import('thymer-languagetool/src/text.js').Issue} Finding */
+/** A finding with the replacement to make. Null: the finding has none, or a choice, so a bulk action skips it. @typedef {{ finding: Finding, replacement: string | null }} BulkPick */
 /** level: the heading size, or 0. depth: the number of parents in the note. @typedef {import('thymer-languagetool/src/text.js').RawLine & { level: number, depth: number }} RawLine */
 /** @typedef {import('thymer-languagetool/src/text.js').NoteInput & { lines: RawLine[] }} NoteInput */
 /**
@@ -64,15 +65,17 @@ function stored(segments) {
   return out;
 }
 
+/** The place of a finding in the text of its line. @param {Line} line @param {Finding} finding */
+const placeOf = ({ chunk }, { segmentIndex, offset }) => chunk.spans[/** @type {number} */ (segmentIndex)].start + offset;
+
 /**
- * The segments of the line with the replacement, or null if there is no safe one. A deleted word also takes one space,
+ * The segments with the replacement, or null if there is no safe one. A deleted word also takes one space,
  * and gives its capital at the start of a sentence to the next word.
- * @param {Line} line @param {Finding} finding @param {string} replacement @param {import('./words.js').Language} language
+ * @param {Segment[]} segments those of the line, with the fixes after this one @param {Line} line @param {Finding} finding @param {string} replacement @param {import('./words.js').Language} language
  */
-function fixed({ segments, chunk }, finding, replacement, language) {
+function fixed(segments, line, finding, replacement, language) {
   const next = applyFix(finding, replacement, segments);
-  if (!next) return null;
-  if (replacement) return stored(next);
+  if (!next || replacement) return next;
   const i = /** @type {number} */ (finding.segmentIndex);
   let at = finding.offset;
   const cut = (/** @type {number} */ k, /** @type {number} */ from, text = '') => {
@@ -84,9 +87,9 @@ function fixed({ segments, chunk }, finding, replacement, language) {
   else if (text[at] === ' ') cut(i, at);
   else if (at === 0 && editable(before) && before.text.endsWith(' ')) cut(i - 1, before.text.length - 1);
   else if (at === text.length && editable(after) && after.text.startsWith(' ')) cut(i + 1, 0);
-  const place = chunk.spans[i].start + finding.offset;
-  const starts = sentences(chunk.plainText, language).some(({ words }) => words.find((w) => !/^["“”„«»'‘’([]$/.test(w.text))?.start === place);
-  if (!starts || !/^\p{Lu}/u.test(finding.matchedText)) return stored(next);
+  const place = placeOf(line, finding);
+  const starts = sentences(line.chunk.plainText, language).some(({ words }) => words.find((w) => !/^["“”„«»'‘’([]$/.test(w.text))?.start === place);
+  if (!starts || !/^\p{Lu}/u.test(finding.matchedText)) return next;
   for (let k = i; k < next.length; k++, at = 0) {
     if (!editable(next[k])) return null;
     const word = /\S+/.exec(next[k].text.slice(at));
@@ -95,7 +98,32 @@ function fixed({ segments, chunk }, finding, replacement, language) {
     if (word[0] === word[0].toLowerCase() && prose(word[0])[0] && !word[0].includes('/')) cut(k, at + word.index, word[0][0].toUpperCase());
     break;
   }
-  return stored(next);
+  return next;
+}
+
+/**
+ * The change that makes these fixes in one line, or null. The last fix comes first, so the places of the others stay right.
+ * It leaves out a fix that overlaps the one after it. The engine judged each fix with the old words around it, so a deleted word
+ * and a fix beside it do not go together either: "an extremely approximate value" would become "an rough value".
+ * @param {Line} line @param {{ finding: Finding, replacement: string }[]} picks @param {import('./words.js').Language} language
+ * @returns {import('./writer.js').Change | null}
+ */
+function changeOf(line, picks, language) {
+  let next = line.segments;
+  let fixes = 0;
+  /** The fix that was made last. @type {{ start: number, replacement: string } | null} */
+  let after = null;
+  for (const { finding, replacement } of [...picks].sort((a, b) => placeOf(line, b.finding) - placeOf(line, a.finding))) {
+    const start = placeOf(line, finding);
+    const end = start + finding.length;
+    if (after && (end > after.start || ((!replacement || !after.replacement) && !/[\p{L}\p{N}]/u.test(line.chunk.plainText.slice(end, after.start))))) continue;
+    const made = fixed(next, line, finding, replacement, language);
+    if (!made) continue;
+    next = made;
+    after = { start, replacement };
+    fixes++;
+  }
+  return fixes ? { noteId: picks[0].finding.recordId, lineId: line.id, base: line.segments, next: stored(next), fixes } : null;
 }
 
 /**
@@ -312,20 +340,23 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     /** The note was closed. */
     drop,
     /**
-     * The changes that make these fixes, from the segments of the last check. The writer compares them with the line.
-     * skipped: the number of findings without a safe fix, or whose text changed.
-     * @param {{ finding: Finding, replacement: string }[]} picks
+     * The changes that make these fixes, one for each line, from the segments of the last check. The writer compares them with the line.
+     * skipped: the number of findings without a safe fix, or whose text changed, or whose fix does not go together with another one.
+     * @param {BulkPick[]} picks
      */
     plan(picks) {
-      /** @type {import('./writer.js').Change[]} */
-      const changes = [];
+      /** @type {Map<Line, { language: import('./words.js').Language, picks: { finding: Finding, replacement: string }[] }>} */
+      const lines = new Map();
       for (const { finding, replacement } of picks) {
         const note = notes.get(finding.recordId);
         const line = note?.lines.get(finding.lineId ?? TITLE);
-        const next = note && line?.checked && line.findings.includes(finding) && hasFix(finding) ? fixed(line, finding, replacement, note.language) : null;
-        if (line && next) changes.push({ noteId: finding.recordId, lineId: line.id, base: line.segments, next, fixes: 1 });
+        if (replacement === null || !note || !line?.checked || !line.findings.includes(finding) || !hasFix(finding)) continue;
+        const known = lines.get(line);
+        if (known) known.picks.push({ finding, replacement });
+        else lines.set(line, { language: note.language, picks: [{ finding, replacement }] });
       }
-      return { changes, skipped: picks.length - changes.length };
+      const changes = [...lines].flatMap(([line, { language, picks }]) => changeOf(line, picks, language) ?? []);
+      return { changes, skipped: picks.length - changes.reduce((n, c) => n + c.fixes, 0) };
     },
     /** Checks all lines of the open notes at once, also the skipped ones, and decides their languages again. */
     refresh() {

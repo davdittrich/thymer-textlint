@@ -4,6 +4,8 @@ import { TITLE } from 'thymer-languagetool/src/text.js';
 import { hasFix } from './checker.js';
 
 const LANGUAGES = { en: 'English', de: 'German' };
+/** A group shows so many findings, and so many more after each click. A long list blocks the page. */
+const STEP = 100;
 
 /** @typedef {'auto' | 'en' | 'de'} Choice */
 /** all: each rule of the group. recommended: each one as delivered. @typedef {'off' | 'recommended' | 'all'} GroupState */
@@ -12,7 +14,8 @@ const LANGUAGES = { en: 'English', de: 'German' };
 /**
  * onJump: `lineId` null means the title.
  * @typedef {{ onJump(place: { lineId: string | null }): void, onCheckNow(): void, onGeneral(change: { checking: boolean }): void,
- *   onLanguage(choice: Choice): void, onFix(finding: import('./checker.js').Finding, replacement: string): void, onRevert(): void,
+ *   onLanguage(choice: Choice): void, onFix(finding: import('./checker.js').Finding, replacement: string): void,
+ *   onFixAll(picks: import('./checker.js').BulkPick[]): void, onRevert(): void,
  *   onIgnore(finding: import('./checker.js').Finding): void, onAllowWord(finding: import('./checker.js').Finding): void,
  *   onRule(id: string, on: boolean): void, onGroup(id: string, state: GroupState): void }} Actions
  */
@@ -22,6 +25,10 @@ const LANGUAGES = { en: 'English', de: 'German' };
 const owners = new WeakMap();
 /** The findings whose further actions are open, and the panels whose list "Turned off" is open. A redraw keeps them open. @type {WeakSet<object>} */
 const opened = new WeakSet();
+/** How many findings of a group of a note each panel shows, if the user asked for more. @type {WeakMap<HTMLElement, Map<string, number>>} */
+const lengths = new WeakMap();
+/** The groups that each panel shows, and their elements. @type {WeakMap<HTMLElement, Map<string, { group: Group, actions: Actions, node: HTMLElement }>>} */
+const drawn = new WeakMap();
 
 /** @param {Document} doc @param {string} tag @param {string} [text] @param {HTMLElement[]} [children] */
 function el(doc, tag, text = '', children = []) {
@@ -43,6 +50,70 @@ function button(doc, label, owner, onClick) {
 /** A button for each replacement. @param {Document} doc @param {import('./checker.js').Finding} finding @param {Pick<Actions, 'onFix'>} actions */
 function fixes(doc, finding, actions) {
   return (hasFix(finding) ? finding.replacements : []).map((r) => button(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${finding.id} ${r}`, () => actions.onFix(finding, r)));
+}
+
+/** What a bulk action does with a finding: the user made no choice, so it takes only a single replacement. @param {import('./checker.js').Finding} finding */
+const pick = (finding) => ({ finding, replacement: hasFix(finding) && finding.replacements.length === 1 ? finding.replacements[0] : null });
+
+/** The texts in quotation marks, without other forms with a capital. @param {string[]} texts */
+function named(texts) {
+  const low = texts.map((t) => t.toLowerCase());
+  return texts.filter((_, i) => low.indexOf(low[i]) === i).map((t) => `"${t}"`).join(' or ');
+}
+
+/**
+ * A button that fixes all these findings, if at least two have a single replacement. The writer counts the others as skipped.
+ * @param {Document} doc @param {import('./checker.js').Finding[]} findings @param {unknown} owner @param {Pick<Actions, 'onFixAll'>} actions
+ * @param {(able: import('./checker.js').Finding[]) => string} label those that it fixes
+ */
+function fixAll(doc, findings, owner, actions, label) {
+  const able = findings.filter((f) => pick(f).replacement !== null);
+  return able.length < 2 ? [] : [button(doc, label(able), owner, () => actions.onFixAll(findings.map(pick)))];
+}
+
+/** The findings of a group. @param {HTMLElement} root @param {Group} group @param {Actions} actions */
+function items(root, { id, findings }, actions) {
+  const doc = root.ownerDocument;
+  const known = lengths.get(root) ?? new Map();
+  lengths.set(root, known);
+  const key = `${findings[0].recordId} ${id}`;
+  /** @type {Map<string, import('./checker.js').Finding[]>} */
+  const rules = new Map();
+  for (const f of findings) {
+    const rule = rules.get(f.ruleId);
+    if (rule) rule.push(f);
+    else rules.set(f.ruleId, [f]);
+  }
+  const item = (/** @type {import('./checker.js').Finding} */ f) => {
+    const rule = /** @type {import('./checker.js').Finding[]} */ (rules.get(f.ruleId));
+    const li = el(doc, 'li', '', [
+      el(doc, 'p', f.message),
+      ...fixes(doc, f, actions),
+      ...(rule[0] === f ? fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
+        const [old, value] = [named(able.map((a) => a.matchedText)), named(able.map((a) => a.replacements[0]))];
+        return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
+      }) : []),
+      button(doc, 'Go to line', f, () => actions.onJump(f)),
+    ]);
+    more(li, '…', f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
+    return li;
+  };
+  const size = () => known.get(key) ?? STEP;
+  const node = el(doc, 'ul', '', findings.slice(0, size()).map(item));
+  /** Whether the button has more to show. */
+  const rest = () => {
+    next.textContent = `Show ${Math.min(findings.length - size(), STEP)} more`;
+    return findings.length > size();
+  };
+  const next = button(doc, '', `show ${id}`, () => {
+    const added = findings.slice(size(), size() + STEP).map(item);
+    known.set(key, size() + STEP);
+    node.append(...added);
+    if (rest()) return;
+    next.remove();
+    added[0].querySelectorAll('button')[0].focus({ preventScroll: true });
+  });
+  return rest() ? [node, next] : [node];
 }
 
 /** The actions that quiet a finding. @param {Document} doc @param {import('./checker.js').Finding} finding @param {Omit<CardActions, 'onFix'>} actions */
@@ -114,6 +185,31 @@ function languages(doc, choice, actions) {
   return node;
 }
 
+/** The elements of the groups. A group that did not change keeps its element, because the layout of a new list blocks the page. @param {HTMLElement} root @param {Group[]} groups @param {Actions} actions */
+function sections(root, groups, actions) {
+  const doc = root.ownerDocument;
+  const before = drawn.get(root);
+  const now = new Map(groups.map((g) => {
+    const old = before?.get(g.id);
+    if (old && old.actions === actions && old.group.title === g.title && old.group.state === g.state
+      && old.group.findings.length === g.findings.length && g.findings.every((f, i) => f === old.group.findings[i])) return [g.id, old];
+    return [g.id, { group: g, actions, node: el(doc, 'section', '', [
+      el(doc, 'h3', `${g.title} (${g.findings.length})`),
+      ...fixAll(doc, g.findings, `all ${g.id}`, actions, (able) => `Fix all ${able.length}`),
+      states(doc, g, actions),
+      ...items(root, g, actions),
+    ]) }];
+  }));
+  drawn.set(root, now);
+  return [...now.values()].map(({ node }) => node);
+}
+
+/** Like `replaceChildren`, but an element that stays is not moved, because the browser would lay it out again. @param {HTMLElement} root @param {HTMLElement[]} nodes */
+function replace(root, nodes) {
+  for (const child of [...root.children]) if (!nodes.includes(/** @type {HTMLElement} */ (child))) child.remove();
+  nodes.forEach((node, i) => { if (root.children[i] !== node) root.insertBefore(node, root.children[i] ?? null); });
+}
+
 /** @param {import('./checker.js').State} state @param {Group[]} groups */
 function status({ kind, language, detail }, groups) {
   if (kind === 'error') return detail.error;
@@ -149,18 +245,9 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
     revert,
   ];
   const lines = skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id })));
-  const sections = groups.map((g) => el(doc, 'section', '', [
-    el(doc, 'h3', `${g.title} (${g.findings.length})`),
-    states(doc, g, actions),
-    el(doc, 'ul', '', g.findings.map((f) => {
-      const item = el(doc, 'li', '', [el(doc, 'p', f.message), ...fixes(doc, f, actions), button(doc, 'Go to line', f, () => actions.onJump(f))]);
-      more(item, '…', f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
-      return item;
-    })),
-  ]));
   const end = el(doc, 'section');
   if (list.length) more(end, `Turned off (${list.length})`, root, 'turned off', () => turnedOff(doc, list, actions));
-  root.replaceChildren(
+  replace(root, [
     ...messages,
     el(doc, 'h2', title),
     el(doc, 'p', status(state, groups)),
@@ -170,9 +257,9 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
     ...(lines.length ? [el(doc, 'p', 'Not checked, because the line has more than 5,000 characters or got no answer:'), ...lines] : []),
     ...(failedRules.length ? [el(doc, 'p', `These rules failed. They stay off until "Check this note": ${failedRules.join(', ')}`)] : []),
     ...(noteRulesOff ? [el(doc, 'p', 'The rules for the whole note got no answer. They stay off until "Check this note".')] : []),
-    ...sections,
+    ...sections(root, groups, actions),
     end,
-  );
+  ]);
   if (owner) [.../** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll('button, select'))].find((b) => owners.get(b) === owner)?.focus({ preventScroll: true });
 }
 

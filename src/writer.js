@@ -6,7 +6,7 @@ import { segmentsEqual } from 'thymer-languagetool/src/text.js';
 const IDLE_MS = 1500;
 /** The editor can replace the text after a write that Thymer called a success. */
 const AGAIN_MS = 500;
-/** How often the writer waits so for the report of its write. 15 seconds, as for an answer of Thymer. */
+/** How often the writer waits so for the next report of its writes. 15 seconds, as for an answer of Thymer. */
 const TRIES = 30;
 
 /** @typedef {import('thymer-languagetool/src/text.js').Segment[]} Segments */
@@ -81,8 +81,15 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
       if (how === 'written') written.add(back);
       result.undo.push(back);
     }
-    const waits = () => [...written].some((back) => !watched.get(back.lineId)?.reported);
-    for (let i = 0; written.size && !stopped && (i === 0 || i < TRIES && waits()); i++) await sleep(AGAIN_MS);
+    const count = () => [...written].filter((back) => !watched.get(back.lineId)?.reported).length;
+    let waits = count();
+    for (let i = 0; written.size && !stopped && (i === 0 || i < TRIES && waits); i++) {
+      await sleep(AGAIN_MS);
+      const now = count();
+      // With slow messages, Thymer reports a long list much later than it answers the writes.
+      if (now < waits) i = 0;
+      waits = now;
+    }
     for (const back of result.undo) {
       const at = await read(back);
       const there = Boolean(at && segmentsEqual(at.segments, back.base));

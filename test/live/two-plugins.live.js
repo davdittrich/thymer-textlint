@@ -24,13 +24,19 @@ const [ROOM, EDGE] = [120, 8];
 /** The functions of the page. They read only the lines whose IDs they get. */
 export const install = (session) => session.evaluate(() => {
   const box = (rect) => rect && { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
-  const range = (name, id) => [...CSS.highlights.get(name) ?? []].find((r) => r.startContainer.parentElement?.closest('.listitem')?.dataset.guid === id);
+  // More than one panel can show the note. The tests use the first one.
+  const range = (name, id) => {
+    const line = document.querySelector(`.listitem[data-guid="${id}"]`);
+    return [...CSS.highlights.get(name) ?? []].find((r) => line?.contains(r.startContainer));
+  };
   window.proseCards = {
     taps: 0,
     onTap: (e) => { if (e.pointerType === 'touch') window.proseCards.taps++; },
     async scroll(id, block) {
       const line = document.querySelector(`.listitem[data-guid="${id}"]`);
       line.scrollIntoView({ block });
+      // Prose underlines only the words near the window, and draws the others in the next frame.
+      for (let i = 0; i < 10 && !range('prose-issue', id); i++) await new Promise((done) => { requestAnimationFrame(done); });
       // A bar of Thymer can cover the line at an edge.
       const free = () => {
         const { left, right, top, bottom } = range('prose-issue', id).getBoundingClientRect();
@@ -86,7 +92,15 @@ export default async function (session) {
   };
   const word = (line, name = 'prose-issue') => session.evaluate((...args) => window.proseCards.word(...args), name, ids[line]);
   const cards = () => session.evaluate(() => window.proseCards.cards());
-  const underlined = (name) => until(async () => (await Promise.all([TOP, MIDDLE, NESTED, BOTTOM].map((l) => word(l, name)))).every(Boolean), `each word has its underline ${name}`);
+  /** Prose underlines only the words near the window, so this goes to each line. The middle one is the last. */
+  const underlined = async (name) => {
+    for (const line of [TOP, BOTTOM, NESTED, MIDDLE]) {
+      await until(async () => {
+        await session.evaluate((id) => document.querySelector(`.listitem[data-guid="${id}"]`)?.scrollIntoView({ block: 'center' }), ids[line]);
+        return word(line, name);
+      }, `the word in line ${line} has its underline ${name}`);
+    }
+  };
   /** Moves the pointer away, until both cards are closed. */
   const away = async () => {
     await session.mouse(1, 1);

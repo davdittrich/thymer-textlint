@@ -91,7 +91,8 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   }
   const window = page.window ?? fakeTarget();
   const globals = vm.createContext({
-    window, Date: { now: clock.now }, ...page, ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker, localStorage: storage, navigator: only({}, seen, 'navigator'),
+    window, Date: { now: clock.now }, ...page, ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker,
+    requestAnimationFrame: (fn) => clock.setTimeout(fn, 0), cancelAnimationFrame: clock.clearTimeout, localStorage: storage, navigator: only({}, seen, 'navigator'),
     AppPlugin: class { data = sdk.data; ui = sdk.ui; events = sdk.events; getWorkspaceGuid() { return 'ws1'; } getGuid() { return 'plugin1'; } },
     Blob: class { constructor(parts) { this.text = parts.join(''); } },
     URL: { createObjectURL: (blob) => { urls.set(`blob:${++ids}`, blob.text); return `blob:${ids}`; }, revokeObjectURL: (url) => urls.delete(url) },
@@ -515,7 +516,7 @@ test('puts the lines in the order of the note, although Thymer gives all lines o
  * Thymer with a page of 1000 by 800 pixels, and the pointer. Each word of a line takes the place `at`. LT's own fakes hold the page.
  * `highlights: false` and `popovers: false` are older browsers.
  */
-function startOnPage(notes, { at = { top: 400, bottom: 420 }, highlights = true, popovers = true, ...options } = {}) {
+function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highlights = true, popovers = true, ...options } = {}) {
   const dom = fakeEditorDom();
   const { doc, body } = dom;
   const place = { left: 100, right: 200, ...at };
@@ -524,7 +525,8 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, highlights = true,
   const { append } = body;
   body.append = (node) => { append(node); queueMicrotask(() => dom.mutate([{ type: 'childList', addedNodes: [node], removedNodes: [] }])); };
   doc.querySelector = (selector) => body.children.find((c) => `.${c.className}` === selector) ?? null;
-  const { createElement } = doc;
+  const { createElement, createRange } = doc;
+  doc.createRange = () => Object.assign(createRange(), { getBoundingClientRect() { return this.getClientRects()[0]; } });
   doc.createElement = (tag) => {
     const el = createElement(tag);
     el.getBoundingClientRect = () => ({ top: parseFloat(el.style.top), bottom: parseFloat(el.style.top) + el.offsetHeight });
@@ -533,7 +535,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, highlights = true,
   const lines = new Map();
   const draw = (id, content) => {
     const line = dom.line(id, [['lineitem-text', content]]);
-    line.children[0].children[0].children[0].rects = [place];
+    line.children[0].children[0].children[0].rects = [places[id] ?? place];
     lines.set(id, line);
     return line;
   };
@@ -550,7 +552,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, highlights = true,
   };
   const thymer = start(notes, {
     ...options,
-    page: { window: doc.defaultView, document: doc, MutationObserver: doc.defaultView.MutationObserver, CSS: highlights ? { highlights: dom.highlights } : {} },
+    page: { window: doc.defaultView, document: doc, MutationObserver: doc.defaultView.MutationObserver, Highlight: doc.defaultView.Highlight, CSS: highlights ? { highlights: dom.highlights } : {} },
     noteElement(id) {
       const element = dom.el('panel');
       panels.set(id, element);
@@ -563,7 +565,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, highlights = true,
   const page = {
     dom, place, drawNote, drawLine,
     /** The underlined texts of a highlight. */
-    marked: (name = 'prose-issue') => [...dom.highlights.get(name) ?? []].map(dom.rangeText),
+    marked: (name = 'prose-issue') => { thymer.clock.tick(0); return [...dom.highlights.get(name) ?? []].map(dom.rangeText); },
     /** Moves the pointer on the line. */
     point(id, x = 110) {
       doc.under = words(id);
@@ -606,6 +608,28 @@ test('underlines each finding of an open note on its words, until the words chan
   thymer.fire('panel.closed');
   assert.deepEqual(thymer.marked(), []);
   assert.deepEqual(thymer.seen, []);
+});
+
+test('underlines only the findings near the window, also after a scroll and a resize, because each underline costs time in each frame', async () => {
+  const at = (top) => ({ left: 100, right: 200, top, bottom: top + 20 });
+  // The window has 800 pixels, and the same room above and below it counts.
+  const places = { l1: at(-821), l2: at(-819), l3: at(1599), l4: at(1601) };
+  const words = ['one', 'two', 'three', 'four'];
+  const thymer = startOnPage({ n1: { title: 'My note', lines: words.map((word, i) => [`l${i + 1}`, `We utilize ${word}.`]) } }, { places });
+  const { doc, highlights } = thymer.dom;
+  const lines = () => { thymer.marked(); return [...highlights.get('prose-issue')].map((range) => Object.keys(places).find((id) => places[id] === range.getBoundingClientRect())).sort(); };
+  await thymer.check();
+  assert.deepEqual(lines(), ['l2', 'l3']);
+  for (const place of Object.values(places)) { place.top += 100; place.bottom += 100; }
+  assert.deepEqual(lines(), ['l2', 'l3']);
+  doc.fire('scroll');
+  assert.deepEqual(lines(), ['l1', 'l2']);
+  doc.documentElement.clientHeight = 900;
+  doc.defaultView.fire('resize');
+  assert.deepEqual(lines(), ['l1', 'l2', 'l3', 'l4']);
+  doc.documentElement.clientHeight = 100;
+  doc.fire('scroll');
+  assert.deepEqual(lines(), []);
 });
 
 test('without CSS.highlights the panel works alone, and without popovers there are underlines but no card', async () => {
@@ -924,6 +948,38 @@ test('a note that closes during the revert keeps its list', async () => {
   await thymer.reopen('n1');
   await thymer.act('Revert');
   assert.deepEqual(thymer.writes[1], ['l1', 'We do this in order to win.']);
+});
+
+test('CUJ 2: one click fixes each finding of a rule with one write per line, and one click reverts them', async () => {
+  const lines = Array.from({ length: 12 }, (_, i) => [`l${i}`, `We utilize line ${i}.`]);
+  const thymer = await startWriting([...lines, ['x', 'We do this in order to win.']]);
+  await thymer.act('Replace 12 x "utilize" with "use"');
+  assert.deepEqual(thymer.writes, lines.map(([id, text]) => [id, text.replace('utilize', 'use')]));
+  assert.equal(thymer.notice(), `12 fixes applied, 0 skipped. ${TIP}`);
+  // The user edits a line after the fix.
+  thymer.notes.n1.lines[3][1] = 'We use line 3, I think.';
+  thymer.writes.length = 0;
+  await thymer.act('Revert');
+  assert.deepEqual(thymer.writes, lines.filter((_, i) => i !== 3));
+  assert.equal(thymer.notice(), `11 fixes reverted, 1 skipped. ${WHY}`);
+  assert.deepEqual([thymer.line('l3'), thymer.line('x')], ['We use line 3, I think.', 'We do this in order to win.']);
+});
+
+test('"Fix all" of a group writes several fixes in a line at once and counts findings, and a second click does no harm', async () => {
+  const [old, next] = [['We utilize it in order to win.', 'They utilize it.'], ['We use it to win.', 'They use it.']];
+  const thymer = await startWriting(old.map((text, i) => [`l${i}`, text]));
+  await thymer.check(1500);
+  const button = thymer.button('Fix all 3');
+  button.click();
+  button.click();
+  assert.equal(thymer.notice(), WAITING);
+  await thymer.check(0);
+  await thymer.check(500);
+  await thymer.check(500);
+  assert.deepEqual(thymer.writes, next.map((text, i) => [`l${i}`, text]));
+  await thymer.act('Revert');
+  await thymer.check(500);
+  assert.deepEqual([old.map((_, i) => thymer.line(`l${i}`)), thymer.button('Revert').disabled], [old, true]);
 });
 
 test('unload during the wait writes nothing, and removes the listener and the timers', async () => {

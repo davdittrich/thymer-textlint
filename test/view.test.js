@@ -5,7 +5,7 @@ import { all, fakeDocument, text } from './fakes.js';
 
 const finding = (message, more) => ({ id: message, message, matchedText: 'in fact', replacements: [], fixable: true, ...more });
 const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
-const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {} };
+const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
   renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
   return root;
@@ -246,4 +246,103 @@ test('"Turned off" is a closed list with each group and rule, which stays open i
   assert.equal(root.getRootNode().activeElement.textContent, 'Turn on');
   draw({ off: [] }, actions, root);
   assert.equal(text(root), `My note | English: 0 findings | ${BUTTONS}`);
+});
+
+/** Findings of a rule, each on this text with this one replacement. */
+const same = (count, ruleId, matchedText, value, more) => Array.from({ length: count }, (_, i) => finding(`${ruleId} ${i}`, { recordId: 'n1', ruleId, matchedText, replacements: [value], ...more }));
+const labels = (root, pattern) => all(root).filter((e) => e.tagName === 'BUTTON' && pattern.test(e.textContent)).map((e) => e.textContent);
+const BULK = /^(Fix all|Replace \d|Delete \d)/;
+
+test('CUJ 2: one button fixes all findings of a rule, at its first finding, and one those of the group', () => {
+  const calls = [];
+  const advice = finding('Advice.', { ruleId: 'en.utilize' });
+  const choice = finding('Choice.', { ruleId: 'en.choice', replacements: ['a', 'b'] });
+  const [utilize, very] = [same(12, 'en.utilize', 'utilize', 'use'), same(2, 'en.very', 'very', '')];
+  const findings = [utilize[0], very[0], ...utilize.slice(1), very[1], choice, advice];
+  const root = draw({ groups: [{ id: 'a', title: 'A', findings }] }, { ...none, onFixAll: (picks) => calls.push(picks) });
+  assert.deepEqual(labels(root, BULK), ['Fix all 14', 'Replace 12 x "utilize" with "use"', 'Delete 2 x "very"']);
+  const items = all(root).filter((e) => e.tagName === 'LI');
+  assert.deepEqual([labels(items[0], BULK), labels(items[1], BULK), labels(items[2], BULK)], [['Replace 12 x "utilize" with "use"'], ['Delete 2 x "very"'], []]);
+  for (const label of labels(root, BULK)) press(root, label);
+  const picks = (list) => list.map((f) => ({ finding: f, replacement: f.replacements.length === 1 ? f.replacements[0] : null }));
+  // The writer counts the findings without exactly one replacement as skipped.
+  assert.deepEqual(calls, [picks(findings), picks([...utilize, advice]), picks(very)]);
+  all(root).find((e) => e.textContent === 'Fix all 14').click(2);
+  assert.equal(calls.length, 3, 'the second click of a double-click');
+});
+
+test('a button for a rule names each text that it changes, but not its other forms with a capital', () => {
+  const able = [...same(1, 'en.able', 'is able to', 'can'), ...same(1, 'en.able', 'Is able to', 'Can'), ...same(1, 'en.able', 'are able to', 'can')];
+  const root = draw({ groups: [{ id: 'a', title: 'A', findings: able }] });
+  assert.deepEqual(labels(root, BULK), ['Fix all 3', 'Replace 3 x "is able to" or "are able to" with "can"']);
+});
+
+test('no button for all without two findings that have exactly one safe replacement', () => {
+  const findings = [...same(1, 'en.a', 'x', 'y'), ...same(2, 'en.a', 'x', 'y', { fixable: false }), finding('F.', { ruleId: 'en.a', replacements: ['y', 'z'] })];
+  assert.deepEqual(labels(draw({ groups: [{ id: 'a', title: 'A', findings }] }), BULK), []);
+});
+
+test('a group shows 100 findings and a button for 100 more, and "Fix all" includes all of them', () => {
+  const calls = [];
+  const actions = { ...none, onFixAll: (picks) => calls.push(picks.length) };
+  const model = (count, recordId = 'n1') => ({ groups: [{ id: 'a', title: 'A', findings: same(count, 'en.a', 'x', 'y', { recordId }) }] });
+  const root = draw(model(100), actions);
+  const items = () => all(root).filter((e) => e.tagName === 'LI').length;
+  const more = () => labels(root, /^Show/);
+  assert.deepEqual([items(), more()], [100, []]);
+  draw(model(101), actions, root);
+  assert.deepEqual([items(), more()], [100, ['Show 1 more']]);
+  assert.ok(text(root).includes('A (101)'));
+  press(root, 'Fix all 101');
+  press(root, 'Replace 101 x "x" with "y"');
+  assert.deepEqual(calls, [101, 101]);
+  draw(model(250), actions, root);
+  all(root).find((e) => e.textContent === 'Show 100 more').focus();
+  press(root, 'Show 100 more');
+  assert.deepEqual([items(), more()], [200, ['Show 50 more']]);
+  assert.equal(root.getRootNode().activeElement.textContent, 'Show 50 more');
+  // A redraw keeps it, but another note starts with 100.
+  draw(model(250), actions, root);
+  assert.deepEqual([items(), more()], [200, ['Show 50 more']]);
+  assert.equal(root.getRootNode().activeElement.textContent, 'Show 50 more');
+  draw(model(250, 'n2'), actions, root);
+  assert.equal(items(), 100);
+  draw(model(250), actions, root);
+  press(root, 'Show 50 more');
+  assert.deepEqual([items(), more()], [250, []]);
+  // The button is gone, so the focus goes to the first new finding.
+  assert.ok(root.getRootNode().activeElement === all(root).filter((e) => e.tagName === 'LI')[200].children.find((e) => e.tagName === 'BUTTON'));
+});
+
+test('a redraw keeps the elements of a group that did not change, and does not move them', () => {
+  const [a, b] = [same(3, 'en.a', 'x', 'y'), same(2, 'en.b', 'x', 'y')];
+  const model = (more, first = a) => ({ groups: [{ id: 'a', title: 'A', findings: [...first], ...more }, { id: 'b', title: 'B', findings: [...b] }] });
+  const root = draw(model());
+  const sections = () => all(root).filter((e) => e.tagName === 'SECTION').slice(0, 2);
+  const [first, second] = sections();
+  const moved = [];
+  const { insertBefore } = root;
+  root.insertBefore = (node, next) => { moved.push(node); insertBefore(node, next); };
+  // Another state of the note, and more or fewer elements above the groups.
+  for (const more of [{ state: state('checking') }, { notice: '1 fix applied.' }, {}]) {
+    draw({ ...model(), ...more }, none, root);
+    assert.ok(sections()[0] === first && sections()[1] === second && !moved.includes(first) && !moved.includes(second));
+  }
+  assert.ok(text(root).startsWith(`My note | English: 5 findings | ${LANGUAGE}`));
+  // Each change of the group, and other actions, draw it again.
+  let last = first;
+  for (const [change, actions] of [[model({ title: 'New' })], [model({ title: 'New', state: 'all' })], [model({}, a.slice(1))], [model({}, [...a.slice(1), finding('Other.', { recordId: 'n1' })])], [model(), { ...none }]]) {
+    draw(change, actions, root);
+    assert.notEqual(sections()[0], last);
+    [last] = sections();
+  }
+  // The other group was drawn again only for the other actions.
+  assert.notEqual(sections()[1], second);
+  draw(model({ title: 'Renamed' }), none, root);
+  const [, other] = sections();
+  draw(model({ state: 'all' }), none, root);
+  assert.equal(sections()[1], other);
+  // A group that goes away and one that changes its place.
+  draw({ groups: [{ id: 'b', title: 'B', findings: b }, { id: 'c', title: 'C', findings: a }] }, none, root);
+  assert.deepEqual([sections()[0] === other, sections().map((e) => e.children[0].textContent)], [true, ['B (2)', 'C (3)']]);
 });
