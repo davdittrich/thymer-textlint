@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderPanel } from '../src/view.js';
+import { renderCard, renderPanel } from '../src/view.js';
 import { all, fakeDocument, text } from './fakes.js';
 
 const finding = (message) => ({ message });
@@ -119,4 +119,14 @@ test('a second call replaces what the first one drew', () => {
   const root = draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.')] }] });
   draw({ title: 'Other' }, none, root);
   assert.equal(text(root), `Other | English: 0 findings | ${BUTTONS}`);
+});
+
+test('the card shows the message and each replacement as text', () => {
+  const card = (more) => {
+    const root = fakeDocument().createElement('div');
+    renderCard(root, { ...finding('A <b>message</b>.'), matchedText: 'in fact', replacements: [], ...more });
+    return text(root);
+  };
+  assert.equal(card(), 'A <b>message</b>.');
+  assert.equal(card({ replacements: ['<i>so</i>', ''] }), 'A <b>message</b>. | Replace with "<i>so</i>" | Delete "in fact"');
 });

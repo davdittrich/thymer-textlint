@@ -641,4 +641,54 @@ Batches, all groups on, without LT:
 
 **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 231,133 of 5,242,880 bytes.
 
-**Not measured:** a German note, a block in B at a quarter of the speed, the first check after the start of the worker, and underlines, which do not exist yet. The slower speed holds for the page, not for the worker.
+**Not measured:** a German note, a block in B at a quarter of the speed, and the first check after the start of the worker. Underlines did not exist yet (measured in ttl-zjn.12, below). The slower speed holds for the page, not for the worker.
+
+## Underlines and a card beside LT, T5 (ttl-zjn.12, 2026-12-22, Thymer 1.0.20)
+
+Before the change, `grep -c prose-issue dist/plugin.js` gave 0: no underline existed. T5 passes on the desktop, except that a finger opens no card. The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+Command: `npm run test:live -- test/live/two-plugins.live.js`. LT is the installed plugin. The runner answers its requests and reports each "mistaek". Two rules of the test make Prose report the same word, and "another mistaek here" around it. The test calculates each place from the boxes of the word and the cards. It took no screenshot.
+
+| Case | LT's card | Our card |
+| --- | --- | --- |
+| Page of 833 x 555 pixels, word in the middle | Below | Above |
+| The same, at the top (54 pixels above the word) | Below | Closed, no room |
+| The same, at the bottom (33 pixels below the word) | Above | Closed, no room |
+| Page of 560 x 419: middle, top, bottom | Below, below, above | Above, closed, closed |
+| Page of 560 x 261: middle, top, bottom | Below, below, above | Closed in all three, no room |
+| Another line gets a new finding of both plugins | Stays open | The same card stays open |
+| Pointer on "another", LT marks only "mistaek" | Closed | Below |
+| Then on "mistaek" | Opens below | Closes |
+| Then one pixel further | Stays | Opens above |
+| LT gets its answer after 4 seconds, our card is open | Closed until the pointer moves | Stays open below |
+| Then one pixel further | Opens below | Closes |
+| Then one pixel further | Stays | Opens above |
+| A tap with a finger on the word, page of 560 x 419 | Closed | Closed |
+
+- **No card covered the other one or the word, or left the window.** Control: a card on the word makes the check fail.
+- **Both underlines** stood on the same word with the same box. The browser gave the styles "underline dashed rgb(26, 115, 232)" and "underline wavy rgb(217, 48, 37)". An image of a made-up page in Chromium 159, outside Thymer, showed the dashes directly above the wave, and both were visible.
+- **A finger.** LT's card code ignores it, so no card opens. The design expected one (see the decision list). A tap on "Check this note" in the panel started a check. In a small window, Thymer puts the panel beside the page, until it is the active one.
+- **Only in Node:** LT's card above the word and ours below it. This needs a card of LT that is higher than 128 pixels, and the one of the test has 108. `test/plugin.test.js` runs LT's real card code with a made-up height, and also the limit of 120 pixels.
+- **Not covered:** a finding that wraps onto a second line. The cards keep away from the part under the pointer, and can cover the other part. LT's own card does the same.
+
+**What the test found out about Thymer**
+
+- The browser reports a scroll with its next frame, and LT's code then closes each card. A test must wait for that frame before it moves the pointer.
+- A bar of Thymer covers the first lines after `scrollIntoView`.
+- Thymer has a zoom, so a page has fewer pixels than the debugger sets.
+
+**Speed with underlines.** `test/live/speed.live.js`, as in ttl-zjn.11:
+
+| Run | Start settings, 550 findings | All groups on, 1,565 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 728 ms | 728 ms |
+| B, both: LT | 730 ms | 731 ms |
+| B, both: Prose, first and last finding | 323 and 331 ms | 324 and 344 ms |
+| C, Prose alone, first and last finding | 315 and 328 ms | 319 and 341 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| Longest block during "Check this note", median and worst run | 7 and 9 ms | 20 and 26 ms |
+| The same at a quarter of the processor speed | 28 and 58 ms | **82 and 129 ms, above the limit of 50 ms** |
+
+The underlines made no difference that this test can see. The value above the limit was there before them (87 ms), and the list in the panel causes it (ttl-zjn.15). "Check this note" keeps equal findings, so it draws few underlines again. The runs that open the note draw each underline.
+
+**Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 246,553 of 5,242,880 bytes.

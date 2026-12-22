@@ -144,15 +144,15 @@ function ltMatches(postData) {
   }));
 }
 
-/** Answers each request of LT after 200 ms. None is ever continued, so no text leaves the computer. */
-async function answerLt({ Network, Fetch }) {
+/** Answers each request of LT after `delay.ms`. None is ever continued, so no text leaves the computer. */
+async function answerLt({ Network, Fetch }, delay) {
   const pending = new Set();
   Fetch.requestPaused(({ requestId, request }) => {
     const { pathname } = new URL(request.url);
     const body = pathname.endsWith('/languages') ? []
       : pathname.endsWith('/words/add') ? { added: false }
         : { language: { code: 'en-US' }, matches: ltMatches(request.postData) };
-    const job = new Promise((done) => setTimeout(done, 200)).then(() => Fetch.fulfillRequest({
+    const job = new Promise((done) => setTimeout(done, delay.ms)).then(() => Fetch.fulfillRequest({
       requestId,
       responseCode: 200,
       responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }],
@@ -227,7 +227,8 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
     const name = account?.name;
     // The name that was found is not printed: it can be private.
     if (name !== expected) throw new Error(`the open workspace ${name ? 'is not' : 'shows no name, so it cannot be'} PROSE_WORKSPACE_${workspace}`);
-    const answered = await answerLt(client);
+    const delay = { ms: 200 };
+    const answered = await answerLt(client, delay);
 
     await enableHotReload(client, evaluate, { timeoutMs, settleMs });
     const helper = readFileSync(new URL('./helper.js', import.meta.url), 'utf8');
@@ -246,6 +247,15 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
       evaluate,
       /** Makes the page `rate` times slower. 1 is the normal speed, which also returns when the runner disconnects. @param {number} rate */
       slow: (rate) => client.Emulation.setCPUThrottlingRate({ rate }),
+      /** Moves the mouse to a point of the page. @param {number} x @param {number} y */
+      mouse: (x, y) => client.Input.dispatchMouseEvent({ type: 'mouseMoved', x, y }),
+      /** Taps on a point with a finger. @param {number} x @param {number} y */
+      async tap(x, y) {
+        await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [{ x, y }] });
+        await client.Input.dispatchTouchEvent({ type: 'touchEnd', touchPoints: [] });
+      },
+      /** Gives the page another size, or its own again. The window stays as it is, and the page gets its size back when the runner disconnects. @param {{ width: number, height: number } | null} size */
+      size: (size) => (size ? client.Emulation.setDeviceMetricsOverride({ ...size, deviceScaleFactor: 0, mobile: false }) : client.Emulation.clearDeviceMetricsOverride()),
       // While Thymer reloads its list of notes, getRecord does not find a new note for some milliseconds.
       async createNote() {
         const guid = await evaluate(createScratch, notes);
@@ -253,6 +263,8 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
         return guid;
       },
       trash: async (guid) => await until(() => evaluate(trashScratch, notes, guid), timeoutMs) === true,
+      /** The time until LT gets an answer to its next requests. @param {number} ms */
+      delayLt: (ms) => { delay.ms = ms; },
       setLt: (on) => evaluate(switchLt, stoppedLt, on),
       async sweep() {
         if (await evaluate((key) => localStorage.getItem(key) !== null, stoppedLt)) await session.setLt(true);

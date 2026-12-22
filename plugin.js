@@ -1,16 +1,90 @@
 // @ts-check
 // The only module that calls Thymer. It never writes to a note.
+import { createCard } from 'thymer-languagetool/src/card.js';
+import { createMarks } from 'thymer-languagetool/src/marks.js';
 import { createChecker } from './src/checker.js';
 import { createWorkerClient } from './src/worker-client.js';
 import { createStore } from './src/store.js';
-import { renderPanel } from './src/view.js';
+import { renderCard, renderPanel } from './src/view.js';
 
 const PANEL = 'prose-panel';
+const HIGHLIGHT = 'prose-issue';
+/** Our card opens this much after LT's, in ms. */
+const LATER_MS = 50;
+/** The least room for our card beside LT's, and the gap that LT's code leaves at the edge of the window, in pixels. */
+const ROOM = 120;
+const EDGE = 8;
+/** Makes one side of a word look full or endless to LT's code. It is finite, so the card still follows a word that moves. */
+const FAR = 1e6;
 /** What the notices call the entries of the store. */
 const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes' };
 
 /** @typedef {import('./src/checker.js').Finding} Finding */
+/** A side of a word. Null: LT's code chooses it. @typedef {'above' | 'below' | null} Side */
 /** @typedef {import('./src/store.js').Entries} Entries */
+
+/** The underlines and the card at an underlined word, both by LT's code. */
+function createUnderlines() {
+  /** @type {ReturnType<typeof createCard> | null} */
+  let card = null;
+  /** Why LT's code asks for the word at a point: for the pointer, or because the open card follows its word or must close. @type {'point' | 'follow' | 'close'} */
+  let reason = 'point';
+  const refresh = (/** @type {'follow' | 'close'} */ why) => {
+    reason = why;
+    card?.refresh();
+    reason = 'point';
+  };
+  const marks = createMarks({
+    doc: document,
+    // LT's code names the highlight `lt-issue`. Here it gets our name.
+    highlights: /** @type {HighlightRegistry} */ (/** @type {unknown} */ ({
+      set: (/** @type {string} */ _, /** @type {Highlight} */ highlight) => CSS.highlights.set(HIGHLIGHT, highlight),
+      delete: () => CSS.highlights.delete(HIGHLIGHT),
+    })),
+    onRedraw: () => refresh('follow'),
+  });
+  if (typeof document.body.showPopover !== 'function') return marks;
+  /** The side that LT's card leaves free at the point. @type {Side} */
+  let free = null;
+  /** The side that our open card took, and keeps. @type {Side} */
+  let taken = null;
+  card = createCard({
+    doc: document,
+    at(target, x, y) {
+      const hit = reason === 'close' ? null : marks.at(target, x, y);
+      if (!hit) return null;
+      const { left, right, top, bottom } = hit.rect;
+      if (reason === 'point') {
+        const lt = document.querySelector('.lt-card')?.getBoundingClientRect();
+        // Two edges at the same place can differ by a part of a pixel.
+        free = !lt ? null : lt.top >= bottom - 1 ? 'above' : 'below';
+        if (free && (free === 'above' ? top : document.documentElement.clientHeight - bottom) - EDGE < ROOM) return null;
+      }
+      const side = reason === 'point' ? free : taken;
+      const rect = { left, right, top: side === 'below' ? top - FAR : top, bottom: side === 'above' ? bottom + FAR : bottom };
+      return { ...hit, rect: /** @type {DOMRect} */ (rect) };
+    },
+    draw(root, finding) {
+      taken = free;
+      root.className = 'prose-card';
+      renderCard(root, finding);
+    },
+    clock: { setTimeout: (fn, ms) => setTimeout(fn, ms + LATER_MS), clearTimeout: (id) => clearTimeout(id) },
+  });
+  // LT's card can open while ours is open. Ours closes, and opens on the other side when the pointer moves again.
+  const observer = new MutationObserver((records) => {
+    if (records.some((r) => [...r.addedNodes].some((n) => /** @type {Element} */ (n).className === 'lt-card'))) refresh('close');
+  });
+  observer.observe(document.body, { childList: true });
+  return {
+    set: marks.set,
+    stop() {
+      observer.disconnect();
+      card?.stop();
+      marks.stop();
+    },
+  };
+}
 
 export class Plugin extends AppPlugin {
   /** @type {Map<string, Finding[]>} */ findings = new Map();
@@ -18,6 +92,7 @@ export class Plugin extends AppPlugin {
   /** The notes that a panel showed at the last event. @type {Set<string>} */ shownIds = new Set();
   /** The note that had the focus last. @type {string | null} */ activeId = null;
   /** @type {PluginPanel | null} */ panel = null;
+  /** Null in a browser without `CSS.highlights`. The panel then works alone. @type {ReturnType<typeof createUnderlines> | null} */ underlines = null;
   /** The damaged entries that the store reset. @type {Set<keyof Entries>} */ reset = new Set();
   /** The entries that the browser did not save. @type {Set<keyof Entries>} */ unsaved = new Set();
   /** @type {string[]} */ handlers = [];
@@ -30,6 +105,7 @@ export class Plugin extends AppPlugin {
     this.workerUrl = URL.createObjectURL(new Blob([PROSE_WORKER], { type: 'text/javascript' }));
     this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis });
     this.configure();
+    if (globalThis.CSS?.highlights) this.underlines = createUnderlines();
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
@@ -81,6 +157,7 @@ export class Plugin extends AppPlugin {
     for (const command of this.commands) command.remove();
     this.checker?.stop();
     this.client?.stop();
+    this.underlines?.stop();
     // An element keeps its shadow root for ever, so the next start takes it again. Only its content goes.
     this.panel?.getElement()?.querySelector(':scope > .prose-host')?.shadowRoot?.replaceChildren();
     URL.revokeObjectURL(/** @type {string} */ (this.workerUrl));
@@ -253,8 +330,21 @@ export class Plugin extends AppPlugin {
     return /** @type {HTMLElement} */ (shadow.children[1]);
   }
 
+  /** Underlines the findings of each shown note. Copy of `underline` in LT's plugin.js. */
+  underline() {
+    /** @type {Map<Element, Finding[]>} */
+    const now = new Map();
+    for (const p of this.ui.getPanels()) {
+      const id = p.getActiveRecord()?.guid;
+      const element = id && p.getElement();
+      if (id && element) now.set(element, this.findings.get(id) ?? []);
+    }
+    this.underlines?.set(now);
+  }
+
   render() {
     if (this.unloaded) return;
+    this.underline();
     const element = this.panelOpen() ? this.panel?.getElement() : null;
     if (!element) return;
     const id = this.activeId ?? '';

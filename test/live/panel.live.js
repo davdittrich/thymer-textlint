@@ -8,15 +8,18 @@ const PLAIN = 'We do this to win.';
 const GERMAN = 'Das ist sehr gut, und wir tun es in order to win.';
 // Thymer drops a write when the page closes right after it.
 const SETTLE_MS = 10000;
-/** Code after the bundle: the SDK cannot run a command, so a test reaches the instance. It also turns on all rules of these files, as "en". @param {string[]} files */
-export const expose = (files) => `
+/** Code after the bundle: the SDK cannot run a command, so a test reaches the instance. It also turns on all rules of these files, as "en", and adds the rules `more`. @param {string[]} files @param {object[]} [more] */
+export const expose = (files, more = []) => `
 plugins = { Plugin: class Plugin extends plugins.Plugin {
   onLoad() { super.onLoad(); window.proseTest = this; }
   onUnload() { super.onUnload(); delete window.proseTest; }
   configure() {
     const { configure } = this.client;
     const on = (rules) => rules.replaceAll('"on":false', '"on":true');
-    this.client.configure = ({ rules, ...more }) => configure({ ...more, rules: { ...rules, ${files.map((name) => `${name}: on(rules.${name})`).join(', ')} } });
+    this.client.configure = ({ rules: built, ...rest }) => {
+      const rules = { ...built, any: JSON.stringify([...JSON.parse(built.any), ...${JSON.stringify(more)}]) };
+      return configure({ ...rest, rules: { ...rules, ${files.map((name) => `${name}: on(rules.${name})`).join(', ')} } });
+    };
     super.configure();
     this.client.configure = configure;
   }

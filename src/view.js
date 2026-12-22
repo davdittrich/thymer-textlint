@@ -97,3 +97,9 @@ export function renderPanel(root, { title, state, languageChoice, notices, group
   );
   if (owner) [...tools, ...lines, ...jumps].find((b) => owners.get(b) === owner)?.focus({ preventScroll: true });
 }
+
+/** Fills the card at an underlined word. @param {HTMLElement} root @param {import('./checker.js').Finding} finding */
+export function renderCard(root, { message, matchedText, replacements }) {
+  const doc = root.ownerDocument;
+  root.replaceChildren(el(doc, 'p', message), ...replacements.map((r) => el(doc, 'p', r ? `Replace with "${r}"` : `Delete "${matchedText}"`)));
+}

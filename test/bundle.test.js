@@ -19,7 +19,9 @@ test('the bundle starts with the licence, the address of the notices and the not
 });
 
 test('the bundle registers no name of LT and has no call that uses the network', () => {
-  assert.doesNotMatch(withoutNotice, /languagetool-panel|['"`]lt-|\.lt-|thymer-lt:/);
+  assert.doesNotMatch(withoutNotice, /languagetool-panel|thymer-lt:/);
+  // LT's own code for the underlines and the card holds these names. plugin.test.js shows that the page gets ours instead.
+  assert.deepEqual([...new Set(withoutNotice.match(/\blt-[\w-]+/g))].sort(), ['lt-card', 'lt-issue']);
   assert.doesNotMatch(withoutNotice, /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts/);
 });
 

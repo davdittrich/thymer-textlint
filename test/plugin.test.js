@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { fakeEditorDom } from 'thymer-languagetool/test/fakes.js';
+import { createCard } from 'thymer-languagetool/src/card.js';
 import { build } from '../dev.js';
 import { all, fakeClock, fakeDocument, fakeStorage, settle, text } from './fakes.js';
 
@@ -19,8 +21,8 @@ const only = (target, seen, name = 'SDK') => new Proxy(target, {
   },
 });
 
-/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. `rules` can change the rules on their way to the worker. */
-function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage(), rules = (built) => built } = {}) {
+/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. `rules` can change the rules on their way to the worker. `page`: the globals of a browser that draws underlines. */
+function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage(), rules = (built) => built, page = {}, noteElement } = {}) {
   const clock = fakeClock();
   const doc = fakeDocument();
   const seen = [];
@@ -34,7 +36,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
 
   const line = (record, [guid, value, more]) => only({ guid, parent_guid: null, type: 'text', segments: Object.freeze([Object.freeze({ type: 'text', text: value })]), record: { guid: record }, getBlockStyle: () => null, getHeadingSize: () => 1, ...more }, seen, 'line');
   const panel = (record) => ({
-    id: `p${++ids}`, record, type: null, element: doc.createElement('div'),
+    id: `p${++ids}`, record, type: null, element: (record && noteElement?.(record)) || doc.createElement('div'),
     getId() { return this.id; },
     getActiveRecord() { return this.record && { guid: this.record }; },
     getElement() { return this.element; },
@@ -80,7 +82,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
     terminate() { this.ended = true; }
   }
   const globals = vm.createContext({
-    ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker, localStorage: storage, navigator: only({}, seen, 'navigator'),
+    ...page, ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker, localStorage: storage, navigator: only({}, seen, 'navigator'),
     AppPlugin: class { data = sdk.data; ui = sdk.ui; events = sdk.events; getWorkspaceGuid() { return 'ws1'; } getGuid() { return 'plugin1'; } },
     Blob: class { constructor(parts) { this.text = parts.join(''); } },
     URL: { createObjectURL: (blob) => { urls.set(`blob:${++ids}`, blob.text); return `blob:${ids}`; }, revokeObjectURL: (url) => urls.delete(url) },
@@ -474,4 +476,204 @@ test('puts the lines in the order of the note, although Thymer gives all lines o
     ['a', 'Plan', heading(1, 'n1')], ['c', 'Result', heading(1, 'n1')], ['b', 'Later', heading(2, 'a')], ['d', 'We utilize it.', { parent_guid: 'c' }], ['e', 'Under later.', { parent_guid: 'b' }],
   ] } });
   assert.deepEqual([...(await thymer.plugin.read('n1')).lines].map((l) => [l.id, l.depth]), [['a', 0], ['b', 1], ['e', 2], ['c', 0], ['d', 1]]);
+});
+
+/**
+ * Thymer with a page of 1000 by 800 pixels, and the pointer. Each word of a line takes the place `at`. LT's own fakes hold the page.
+ * `highlights: false` and `popovers: false` are older browsers.
+ */
+function startOnPage(notes, { at = { top: 400, bottom: 420 }, highlights = true, popovers = true, ...options } = {}) {
+  const dom = fakeEditorDom();
+  const { doc, body } = dom;
+  const place = { left: 100, right: 200, ...at };
+  if (!popovers) delete body.showPopover;
+  // A browser reports each new child of the body, after the code that added it.
+  const { append } = body;
+  body.append = (node) => { append(node); queueMicrotask(() => dom.mutate([{ type: 'childList', addedNodes: [node], removedNodes: [] }])); };
+  doc.querySelector = (selector) => body.children.find((c) => `.${c.className}` === selector) ?? null;
+  const { createElement } = doc;
+  doc.createElement = (tag) => {
+    const el = createElement(tag);
+    el.getBoundingClientRect = () => ({ top: parseFloat(el.style.top), bottom: parseFloat(el.style.top) + el.offsetHeight });
+    return el;
+  };
+  const lines = new Map();
+  const draw = (id, content) => {
+    const line = dom.line(id, [['lineitem-text', content]]);
+    line.children[0].children[0].children[0].rects = [place];
+    lines.set(id, line);
+    return line;
+  };
+  const panels = new Map();
+  const drawNote = (id) => {
+    panels.get(id).setChildren(notes[id].lines.map(([line, content]) => draw(line, content)));
+    dom.mutate();
+  };
+  const drawLine = (id, index) => {
+    const [line, content] = notes[id].lines[index];
+    const panel = panels.get(id);
+    panel.setChildren(panel.children.with(index, draw(line, content)));
+    dom.mutate();
+  };
+  const thymer = start(notes, {
+    ...options,
+    page: { document: doc, MutationObserver: doc.defaultView.MutationObserver, CSS: highlights ? { highlights: dom.highlights } : {} },
+    noteElement(id) {
+      const element = dom.el('panel');
+      panels.set(id, element);
+      body.setChildren([...body.children, element]);
+      drawNote(id);
+      return element;
+    },
+  });
+  const words = (id) => lines.get(id).children[0].children[0];
+  const page = {
+    dom, place, drawNote, drawLine,
+    /** The underlined texts of a highlight. */
+    marked: (name = 'prose-issue') => [...dom.highlights.get(name) ?? []].map(dom.rangeText),
+    /** Moves the pointer on the line. */
+    point(id, x = 110) {
+      doc.under = words(id);
+      doc.fire('pointermove', { target: words(id), clientX: x, clientY: place.top + 10, pointerType: 'mouse', buttons: 0 });
+    },
+    async wait(ms) { thymer.clock.tick(ms); await settle(); },
+    card: () => doc.querySelector('.prose-card'),
+    lt: () => doc.querySelector('.lt-card'),
+    /** LT's own card code, for a finding on the words right of `left`. */
+    startLt({ height = 100, left = 100 } = {}) {
+      const hit = { issue: {}, line: {}, rect: place };
+      return createCard({ doc, clock: thymer.clock, at: (target, x) => (target?.closest?.('.line-div') && x >= left ? hit : null), draw: (root) => { root.offsetHeight = height; } });
+    },
+    /** Where a card is: above the word, below it, or null if it is closed. A card on the word throws. */
+    side(card) {
+      if (!card) return null;
+      const box = card.getBoundingClientRect();
+      if (box.bottom <= place.top) return 'above';
+      if (box.top >= place.bottom) return 'below';
+      throw new Error(`a card covers the word: ${JSON.stringify([box, place])}`);
+    },
+  };
+  return Object.assign(thymer, page);
+}
+
+test('underlines each finding of an open note on its words, until the words change, under a name of its own', async () => {
+  const notes = structuredClone(NOTE);
+  const thymer = startOnPage(notes);
+  await thymer.check();
+  assert.deepEqual([thymer.marked(), [...thymer.dom.highlights.keys()]], [['in order to'], ['prose-issue']]);
+  notes.n1.lines[0][1] = 'We do this to win.';
+  thymer.drawNote('n1');
+  assert.deepEqual(thymer.marked(), []);
+  thymer.fire('lineitem.updated', edit('n1'));
+  notes.n1.lines[1][1] = 'They utilize it.';
+  thymer.drawNote('n1');
+  await thymer.check(1000);
+  assert.deepEqual(thymer.marked(), ['utilize']);
+  thymer.sdk.panels.shift();
+  thymer.fire('panel.closed');
+  assert.deepEqual(thymer.marked(), []);
+  assert.deepEqual(thymer.seen, []);
+});
+
+test('without CSS.highlights the panel works alone, and without popovers there are underlines but no card', async () => {
+  for (const [options, marked] of [[{ highlights: false }, []], [{ popovers: false }, ['in order to']]]) {
+    const thymer = startOnPage(NOTE, options);
+    await thymer.plugin.open();
+    await thymer.check();
+    assert.deepEqual([thymer.shows(), thymer.marked()], [FINDING, marked]);
+    thymer.point('l1');
+    await thymer.wait(1000);
+    assert.equal(thymer.card(), null);
+    thymer.plugin.onUnload();
+  }
+});
+
+test('pointing at the underlined words opens a card with the message and the replacement', async () => {
+  const thymer = startOnPage(NOTE);
+  await thymer.check();
+  thymer.point('l2');
+  await thymer.wait(1000);
+  assert.equal(thymer.card(), null);
+  thymer.point('l1');
+  await thymer.wait(349);
+  assert.equal(thymer.card(), null);
+  await thymer.wait(1);
+  assert.equal(text(thymer.card()), 'Use "to" instead of "in order to". | Replace with "to"');
+  assert.deepEqual([thymer.side(thymer.card()), thymer.lt()], ['below', null]);
+});
+
+test('beside a card of LT, ours takes the other side of the word, and stays closed without 120 pixels there', async () => {
+  for (const [name, at, height, lt, ours] of [
+    ['middle', { top: 400, bottom: 420 }, 100, 'below', 'above'],
+    ['bottom', { top: 640, bottom: 660 }, 200, 'above', 'below'],
+    ['128 pixels above the word', { top: 128, bottom: 148 }, 100, 'below', 'above'],
+    ['127 pixels above the word', { top: 127, bottom: 147 }, 100, 'below', null],
+    ['128 pixels below the word', { top: 652, bottom: 672 }, 200, 'above', 'below'],
+    ['127 pixels below the word', { top: 653, bottom: 673 }, 200, 'above', null],
+  ]) {
+    const thymer = startOnPage(NOTE, { at });
+    await thymer.check();
+    thymer.startLt({ height });
+    thymer.point('l1');
+    await thymer.wait(300);
+    assert.deepEqual([thymer.side(thymer.lt()), thymer.side(thymer.card())], [lt, null], name);
+    await thymer.wait(50);
+    assert.deepEqual([thymer.side(thymer.lt()), thymer.side(thymer.card())], [lt, ours], name);
+  }
+});
+
+test('a late card of LT closes ours, which opens on the other side at the next movement and keeps that side', async () => {
+  const thymer = startOnPage(NOTE);
+  await thymer.check();
+  thymer.startLt({ left: 150 });
+  // Only our finding is at the start of the words, and LT's stands inside it.
+  thymer.point('l1');
+  await thymer.wait(350);
+  assert.deepEqual([thymer.lt(), thymer.side(thymer.card())], [null, 'below']);
+  thymer.point('l1', 160);
+  await thymer.wait(300);
+  assert.deepEqual([thymer.side(thymer.lt()), thymer.card()], ['below', null]);
+  thymer.point('l1', 161);
+  await thymer.wait(350);
+  assert.deepEqual([thymer.side(thymer.lt()), thymer.side(thymer.card())], ['below', 'above']);
+  // LT's card goes, and the pointer moves on the word. The word moves a little, and ours follows it on its side.
+  const card = thymer.card();
+  thymer.lt().remove();
+  thymer.point('l1', 162);
+  Object.assign(thymer.place, { top: 405, bottom: 425 });
+  thymer.dom.mutate();
+  assert.deepEqual([thymer.card() === card, thymer.side(card), card.style.top], [true, 'above', '305px']);
+});
+
+test('the open card stays open while the user edits another line, and closes when its own words change', async () => {
+  const notes = structuredClone(NOTE);
+  const thymer = startOnPage(notes);
+  await thymer.check();
+  thymer.point('l1');
+  await thymer.wait(350);
+  const card = thymer.card();
+  assert.ok(card);
+  const change = async (line, content) => {
+    notes.n1.lines[line][1] = content;
+    // As Thymer does, draws only the line that changed.
+    thymer.drawLine('n1', line);
+    thymer.fire('lineitem.updated', edit('n1'));
+    await thymer.check(1000);
+  };
+  await change(1, 'They utilize it.');
+  assert.deepEqual([thymer.marked().sort(), thymer.card() === card], [['in order to', 'utilize'], true]);
+  await change(0, 'We do this to win.');
+  assert.deepEqual([thymer.marked(), thymer.card()], [['utilize'], null]);
+});
+
+test('unload removes the underlines, the open card and each listener of the page', async () => {
+  const thymer = startOnPage(NOTE);
+  await thymer.check();
+  thymer.point('l1');
+  await thymer.wait(350);
+  assert.ok(thymer.card());
+  thymer.plugin.onUnload();
+  const { doc, highlights, observers } = thymer.dom;
+  assert.deepEqual([thymer.card(), [...highlights.keys()], observers.filter((o) => o.target).length, thymer.clock.timers.size], [null, [], 0, 0]);
+  assert.deepEqual([doc, doc.defaultView, doc.documentElement].map((t) => t.listeners.length), [0, 0, 0]);
 });
