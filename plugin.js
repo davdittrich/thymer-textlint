@@ -189,7 +189,11 @@ export class Plugin extends AppPlugin {
       this.events.on('reload', () => { this.sync(); this.checker?.refresh(); }),
       ...(/** @type {const} */ (['lineitem.created', 'lineitem.undeleted'])).map((name) => this.events.on(name, edited)),
       this.events.on('lineitem.updated', (ev) => {
-        if (ev.lineItemGuid) this.edits.set(ev.lineItemGuid, Date.now());
+        if (ev.lineItemGuid) {
+          this.edits.set(ev.lineItemGuid, Date.now());
+          const segments = ev.getSegments();
+          if (segments) this.writer?.edited(ev.lineItemGuid, segments);
+        }
         edited(ev);
       }),
       this.events.on('lineitem.deleted', edited),
@@ -410,9 +414,10 @@ export class Plugin extends AppPlugin {
   async revert() {
     const list = this.newest();
     if (!list) return;
-    await this.act('reverted', list, 0, ({ closed }) => {
-      // The lines of a note that closed stay on the list.
-      this.undoLists.splice(this.undoLists.indexOf(list), 1, ...(closed.length ? [closed] : []));
+    await this.act('reverted', list, 0, ({ closed, lost }) => {
+      // The lines of a note that closed stay on the list, and an edit that the revert replaced comes on it.
+      const kept = [...closed, ...lost];
+      this.undoLists.splice(this.undoLists.indexOf(list), 1, ...(kept.length ? [kept] : []));
       this.cooling = setTimeout(() => { this.cooling = null; this.render(); }, DOUBLE_CLICK_MS);
     });
   }
@@ -426,13 +431,15 @@ export class Plugin extends AppPlugin {
     this.acting--;
     keep(result);
     skipped += result.skipped;
+    const lost = result.lost.length;
     this.notice = [
+      ...(lost ? [`${lost} edit${lost === 1 ? '' : 's'} came at the same moment and ${lost === 1 ? 'was' : 'were'} replaced. "Revert last change" brings ${lost === 1 ? 'it' : 'them'} back.`] : []),
       `${result.applied} fix${result.applied === 1 ? '' : 'es'} ${what}, ${skipped} skipped.`,
       ...(result.unknown ? [`${result.unknown} may not have ${what === 'applied' ? 'applied' : 'been reverted'}.`] : []),
       ...(skipped ? ['A fix is skipped if the text changed or if no safe fix exists.'] : []),
       ...(what === 'applied' && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []),
     ].join(' ');
-    if (!this.panelOpen()) this.toast(this.notice);
+    if (lost || !this.panelOpen()) this.toast(this.notice);
     for (const id of new Set(changes.map((c) => c.noteId))) if (this.shownIds.has(id)) this.checker?.touch(id, { now: true });
     this.render();
   }

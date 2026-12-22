@@ -2205,10 +2205,12 @@ they i`)
   // src/writer.js
   var IDLE_MS = 1500;
   var AGAIN_MS = 500;
+  var TRIES = 30;
   function createWriter({ line, isOpen, idleFor, clock }) {
     let last = Promise.resolve();
     let timer = null;
     let stopped = false;
+    const watched = /* @__PURE__ */ new Map();
     const sleep = /* @__PURE__ */ __name((ms) => new Promise((resolve) => {
       timer = clock.setTimeout(() => resolve(void 0), ms);
     }), "sleep");
@@ -2231,29 +2233,38 @@ they i`)
         const at = await read(change);
         if (left() > 0 || !open()) continue;
         if (!at || !segmentsEqual(at.segments, change.base)) return "skipped";
+        watched.set(change.lineId, { ...change, edit: null, reported: false });
         const answer = await at.write(change.next).catch(() => false);
         return answer === "timeout" ? "unknown" : answer ? "written" : "skipped";
       }
     }
     __name(write, "write");
     async function run(changes) {
-      const result = { applied: 0, skipped: 0, unknown: 0, undo: [], closed: [] };
-      const written = [];
+      const result = { applied: 0, skipped: 0, unknown: 0, undo: [], closed: [], lost: [] };
+      const written = /* @__PURE__ */ new Set();
       for (const change of changes) {
         const how = await write(change);
         if (how === "closed") result.closed.push(change);
         if (how === "closed" || how === "skipped") {
           result.skipped += change.fixes;
+          watched.delete(change.lineId);
           continue;
         }
-        if (how === "written") written.push(change);
-        else result.unknown += change.fixes;
-        result.undo.push({ ...change, base: change.next, next: change.base });
+        const back = { ...change, base: change.next, next: change.base };
+        if (how === "written") written.add(back);
+        result.undo.push(back);
       }
-      if (written.length && !stopped) await sleep(AGAIN_MS);
-      for (const change of written) {
-        const at = await read(change);
-        result[at && segmentsEqual(at.segments, change.next) ? "applied" : "unknown"] += change.fixes;
+      const waits = /* @__PURE__ */ __name(() => [...written].some((back) => !watched.get(back.lineId)?.reported), "waits");
+      for (let i = 0; written.size && !stopped && (i === 0 || i < TRIES && waits()); i++) await sleep(AGAIN_MS);
+      for (const back of result.undo) {
+        const at = await read(back);
+        const there = Boolean(at && segmentsEqual(at.segments, back.base));
+        const { edit = null, reported = false } = watched.get(back.lineId) ?? {};
+        result[there && reported && written.has(back) ? "applied" : "unknown"] += back.fixes;
+        watched.delete(back.lineId);
+        if (!there || !edit) continue;
+        back.next = edit;
+        result.lost.push(back);
       }
       return result;
     }
@@ -2265,6 +2276,13 @@ they i`)
         last = result.catch(() => {
         });
         return result;
+      },
+      /** Tells the writer each text that Thymer reports for a line. The SDK has no write with a condition, so this alone shows a replaced edit. @param {string} lineId @param {Segments} segments */
+      edited(lineId, segments) {
+        const change = watched.get(lineId);
+        if (!change || change.reported) return;
+        change.reported = segmentsEqual(segments, change.next);
+        if (!change.reported) change.edit = segmentsEqual(segments, change.base) ? null : segments;
       },
       stop() {
         stopped = true;
@@ -2485,7 +2503,11 @@ they i`)
         .../** @type {const} */
         ["lineitem.created", "lineitem.undeleted"].map((name) => this.events.on(name, edited)),
         this.events.on("lineitem.updated", (ev) => {
-          if (ev.lineItemGuid) this.edits.set(ev.lineItemGuid, Date.now());
+          if (ev.lineItemGuid) {
+            this.edits.set(ev.lineItemGuid, Date.now());
+            const segments = ev.getSegments();
+            if (segments) this.writer?.edited(ev.lineItemGuid, segments);
+          }
           edited(ev);
         }),
         this.events.on("lineitem.deleted", edited),
@@ -2687,8 +2709,9 @@ they i`)
     async revert() {
       const list2 = this.newest();
       if (!list2) return;
-      await this.act("reverted", list2, 0, ({ closed }) => {
-        this.undoLists.splice(this.undoLists.indexOf(list2), 1, ...closed.length ? [closed] : []);
+      await this.act("reverted", list2, 0, ({ closed, lost }) => {
+        const kept = [...closed, ...lost];
+        this.undoLists.splice(this.undoLists.indexOf(list2), 1, ...kept.length ? [kept] : []);
         this.cooling = setTimeout(() => {
           this.cooling = null;
           this.render();
@@ -2705,13 +2728,15 @@ they i`)
       this.acting--;
       keep(result);
       skipped += result.skipped;
+      const lost = result.lost.length;
       this.notice = [
+        ...lost ? [`${lost} edit${lost === 1 ? "" : "s"} came at the same moment and ${lost === 1 ? "was" : "were"} replaced. "Revert last change" brings ${lost === 1 ? "it" : "them"} back.`] : [],
         `${result.applied} fix${result.applied === 1 ? "" : "es"} ${what}, ${skipped} skipped.`,
         ...result.unknown ? [`${result.unknown} may not have ${what === "applied" ? "applied" : "been reverted"}.`] : [],
         ...skipped ? ["A fix is skipped if the text changed or if no safe fix exists."] : [],
         ...what === "applied" && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []
       ].join(" ");
-      if (!this.panelOpen()) this.toast(this.notice);
+      if (lost || !this.panelOpen()) this.toast(this.notice);
       for (const id of new Set(changes.map((c) => c.noteId))) if (this.shownIds.has(id)) this.checker?.touch(id, { now: true });
       this.render();
     }

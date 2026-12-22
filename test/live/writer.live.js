@@ -156,25 +156,66 @@ export default async function (session) {
     }
     console.log(`  the edit came ${DELAYS.join(', ')} ms after the click: the edit stays, and nothing was written ("${SKIPPED}")`);
 
-    // Measured only: an edit at the moment of the write. No client can compare and write in one step.
-    const outcomes = {};
-    for (let i = 0; i < 12; i++) {
+    // An edit at the moment of the write. No client can compare and write in one step, so the edit can be lost. Then the message must say so, and the revert must bring the edit back.
+    const race = async (name, i, happens) => {
       expected[WAIT] = LINES[WAIT];
       await setLine(second, note, ids[WAIT], expected[WAIT]);
       await same('before the race');
       await sleep(1600);
       await until(() => found(WAIT), 'the finding is there');
-      await press('Replace with "new"');
-      await sleep(i * 3);
-      const mine = [text(`They have a zze word, race ${i}.`)];
-      await setLine(second, note, ids[WAIT], mine);
-      const notice = await ends('race');
+      const mine = [text(`They have a zze word, ${name} ${i}.`)];
+      await happens(mine);
+      const notice = await ends(name);
       await sleep(1000);
       const [a, b] = [join((await readLines(session, note))[WAIT]), join((await readLines(second, note))[WAIT])];
-      const outcome = `${a === b ? 'both clients equal' : 'clients differ'}, ${a.includes('race') ? 'the edit stays' : 'the edit is lost'}, "${notice.split('.')[0]}${notice.includes('may not') ? ', 1 unknown' : ''}"`;
-      outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
+      const lost = a !== mine[0].text;
+      assert.equal(a, b, `${name} ${i}: both clients have the same text`);
+      assert.equal(notice.startsWith('1 edit came at the same moment and was replaced.'), lost, `${name} ${i}: the line has "${a}", and the message says "${notice}"`);
+      if (lost) {
+        await press('Revert last change');
+        assert.equal(await ends(`${name}, revert`), '1 fix reverted, 0 skipped.');
+        expected[WAIT] = mine;
+        await same(`${name}, revert`);
+        await same(`${name}, revert, in the second client`, second);
+      }
+      return `${lost ? 'replaced, and back after the revert' : 'stays'}, "${notice.split('. ').filter((s) => !/Ctrl|A fix is/.test(s)).join('. ')}"`;
+    };
+    const count = (list) => JSON.stringify(Object.fromEntries(Object.entries(Object.groupBy(list, (o) => o)).map(([o, all]) => [o, all.length])));
+    const outcomes = [];
+    for (let i = 0; i < 12; i++) {
+      outcomes.push(await race('race', i, async (mine) => {
+        await press('Replace with "new"');
+        await sleep(i * 3);
+        await setLine(second, note, ids[WAIT], mine);
+      }));
     }
-    console.log(`  edit 0 to 33 ms after a click without a wait: ${JSON.stringify(outcomes)}`);
+    console.log(`  12 edits, 0 to 33 ms after a click without a wait: ${count(outcomes)}`);
+
+    // A slow connection of this client: each message of its page to the part of Thymer that both windows share leaves late.
+    const slow = [];
+    for (const [i, ms] of [100, 200, 400, 100, 200, 400].entries()) {
+      slow.push(await race('slow race', i, async (mine) => {
+        await session.evaluate((ms) => {
+          const { line } = window.proseTest;
+          const { postMessage } = MessagePort.prototype;
+          window.proseFast = () => { MessagePort.prototype.postMessage = postMessage; };
+          window.proseTest.line = async function (change) {
+            const at = await line.call(this, change);
+            return at && { ...at, write(segments) {
+              window.proseTest.line = line;
+              MessagePort.prototype.postMessage = function (...args) { setTimeout(() => postMessage.apply(this, args), ms); };
+              return at.write(segments);
+            } };
+          };
+        }, ms);
+        await press('Replace with "new"');
+        await sleep(ms / 2);
+        await setLine(second, note, ids[WAIT], mine);
+        await until(async () => (await state()).acting === 0, 'the slow action ends');
+        await session.evaluate(() => window.proseFast());
+      }));
+    }
+    console.log(`  6 edits, while the write needs 100, 200 or 400 ms: ${count(slow)}`);
     expected[WAIT] = [text('They have a plain word.')];
     await setLine(second, note, ids[WAIT], expected[WAIT]);
     await same('after the race');
@@ -278,6 +319,8 @@ export default async function (session) {
     await second?.close();
     await session.mouse(1, 1);
     await session.evaluate(() => {
+      window.proseFast?.();
+      delete window.proseFast;
       document.removeEventListener('pointerdown', window.proseCards?.onTap, true);
       delete window.proseCards;
       delete window.proseEvents;

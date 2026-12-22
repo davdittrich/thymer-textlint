@@ -370,14 +370,16 @@ A **change** holds a line, its expected segments, its new segments and the numbe
 2. Read the line. If a key was pressed meanwhile, repeat from step 1.
 3. If the line is gone or its segments differ from the expected ones, skip the line.
 4. Write the new segments once.
-5. After the last line, wait 500 ms and read each written line again. In a test of LT, Thymer reported success for a write during typing, and the editor then replaced the text.
+5. After the last line, wait 500 ms, and up to 15 seconds until Thymer reports each write with `lineitem.updated`. Then read each written line again. In a test of LT, Thymer reported success for a write during typing, and the editor then replaced the text.
+
+**A write can replace an edit** that another client makes in the same instant, because the SDK has no write with a condition. Thymer then reports that edit first and the write after it. If the line has the new text at the end, the message starts with the loss, and also appears as a message of 5 seconds. The revert list then holds the replaced text instead of the old one, so "Revert last change" brings it back. A revert that replaces something keeps that text on the list in the same way ([results](../probe-results.md#a-write-that-replaces-an-edit-ttl-zjn51-2026-12-22-thymer-1020)).
 
 If the note is not open any more, the writer skips its lines and returns their changes as `closed`. A deleted line in an open note is only skipped. If the writer returned it as `closed`, the line would be on the revert list again after each click and block all older lists.
 
 | Answer to the write | Counted as | On the revert list |
 | --- | --- | --- |
-| Success, and the line has the new text at the second reading | Applied | Yes |
-| Success, but the line has another text at the second reading | Unknown | Yes |
+| Success, Thymer reports the write, and the line has the new text at the second reading | Applied | Yes |
+| Success, but the line has another text at the second reading, or Thymer does not report the write within 15 seconds | Unknown | Yes |
 | Refused, or an error | Skipped | No |
 | None within 15 seconds, as in LT | Unknown. The message says that the fix may not have applied | Yes |
 

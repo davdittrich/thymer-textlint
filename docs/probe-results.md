@@ -718,7 +718,7 @@ Command: `npm run test:live -- test/live/writer.live.js`. Before each click that
 | A revert on a line that changed since the fix | Nothing written, 1 skipped |
 | A revert on a deleted line | Nothing written, 1 skipped |
 
-**An edit at the moment of the write can still be lost.** The test sent 12 edits from the second client, 0 to 33 ms after a click without a wait. In four runs, the edit was lost in 12, 5, 1 and 1 of 12 cases, and the message then said "1 fix applied". In the other cases the edit stayed, and the message said that 1 fix may not have applied. Thymer keeps the later change on both clients. The writer cannot compare with an edit that has not arrived yet, and the SDK has no write with a condition. LT has the same limit. See the decision list.
+**An edit at the moment of the write can still be lost.** The test sent 12 edits from the second client, 0 to 33 ms after a click without a wait. In four runs, the edit was lost in 12, 5, 1 and 1 of 12 cases, and the message then said "1 fix applied". In the other cases the edit stayed, and the message said that 1 fix may not have applied. Thymer keeps the later change on both clients. The writer cannot compare with an edit that has not arrived yet, and the SDK has no write with a condition. LT has the same limit. See the decision list. Since ttl-zjn.51, the message names the replaced edit ([results](#a-write-that-replaces-an-edit-ttl-zjn51-2026-12-22-thymer-1020)).
 
 **Beside LT.** `npm run test:live -- test/live/two-plugins.live.js` now also clicks:
 
@@ -802,3 +802,35 @@ The texts are those of T3, fetched again. The two German texts of Wikivoyage did
 | All | 567 | 536 | 104 |
 
 The two lost deletions of "very" stand after "not". The remaining 104 were read in a window of 35 characters on each side. None leaves a broken sentence.
+
+## A write that replaces an edit (ttl-zjn.51, 2026-12-22, Thymer 1.0.20)
+
+**Cause.** The writer reads the line and calls `setSegments` in the same step. An edit from another client can reach the store of Thymer after the reading and before the write. The write then replaces it. The second reading finds the text of the fix, so the message was "1 fix applied". `setSegments` takes only the new text and answers only with true or false. The types of the SDK have no write with a condition, no version of a line and no history. They have the event `lineitem.updated` with the new text of the line.
+
+**What Thymer reports.** A copy of the race logged each event of the line, before the change of the writer:
+
+| Case | Runs | Edit replaced | Order of the events |
+| --- | --- | --- | --- |
+| Edit 0 to 33 ms after the click | 24 | 4 | First the edit, 0.9 to 1.7 ms after the write, then the write |
+| The same, edit stays | 24 | 20 of the 24 | First the write, then the edit |
+| The messages of the plugin page leave 100 to 2,000 ms late | 12 | 10, each with "1 fix applied" | First the edit, then the write, in the 4 runs whose log has both. With 400 ms or more, no report came before the second reading |
+| The messages of the second window leave 100 to 5,000 ms late | 10 | 0 | First the write, then the edit. The edit stays, also with a delay of 5 seconds |
+
+The order in which the changes reach the store decides, not the time of the key press. A replaced edit always came before the report of the write. The writer now waits for that report and keeps the last other text that came before it.
+
+**Before and after**, `npm run test:live -- test/live/writer.live.js`:
+
+| Version | Edit 0 to 33 ms after the click | Write that needs 100 to 400 ms |
+| --- | --- | --- |
+| Before | 4 of 12 replaced. Each time, the message was only "1 fix applied" | 10 of 12 replaced in the separate test above, with the same message |
+| After, 5 runs (the first one without the slow part) | 8 of 60 replaced. Each message named the loss, and "Revert last change" brought each edit back in both windows | 24 of 24 replaced, all named and brought back |
+
+The test now fails if a replaced edit has no such message, if a message names a loss that did not happen, or if the revert does not bring the edit back.
+
+**Not proven:**
+
+- The edit is still replaced for a time, until the user presses the button. Only the silence is gone.
+- Both windows run on one computer and share one store. Two devices with a server between them, and a device without a connection, are not tested. If Thymer reports the write before the server has decided, an edit that arrives later can be lost without a message.
+- If another change follows the fix before the second reading, the message says only that the fix may not have applied.
+- If a late edit replaces the fix after the second reading, the message still says "1 fix applied". The edit stays, and the finding comes back.
+- The web client is not tested (ttl-zjn.45).

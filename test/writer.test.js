@@ -9,12 +9,14 @@ const change = (lineId, from, to, more) => ({ noteId: 'n1', lineId, base: seg(fr
 /** Notes whose lines are texts. The last key press was long ago. `log` names each read and each write. */
 function setup(lines, { write } = {}) {
   const clock = fakeClock();
-  const it = { clock, lines, open: new Set(['n1']), log: [], edited: {}, key: -10000, onRead() {} };
+  const it = { clock, lines, open: new Set(['n1']), log: [], edited: {}, key: -10000, onRead() {}, onWrite: (id, text) => it.event(id, text) };
+  /** Thymer reports a text of a line. It reports a write of this client too, after the edits that the write replaced. */
+  it.event = (id, text) => writer.edited(id, seg(text));
   it.type = () => { it.key = clock.now(); };
   const writer = createWriter({
     async line({ lineId }) {
       it.log.push(`read ${lineId}`);
-      const found = lineId in lines ? { segments: seg(lines[lineId]), write: write ?? (async ([{ text }]) => { it.log.push(`write ${lineId}: ${text}`); lines[lineId] = text; return true; }) } : null;
+      const found = lineId in lines ? { segments: seg(lines[lineId]), write: write ?? (async ([{ text }]) => { it.log.push(`write ${lineId}: ${text}`); lines[lineId] = text; it.onWrite(lineId, text); return true; }) } : null;
       await it.onRead(lineId);
       return found;
     },
@@ -29,9 +31,9 @@ function setup(lines, { write } = {}) {
   it.stop = writer.stop;
   return it;
 }
-const counts = ({ result: { applied, skipped, unknown, undo, closed } }) => ({ applied, skipped, unknown, undo: undo.length, closed: closed.length });
-const APPLIED = { applied: 1, skipped: 0, unknown: 0, undo: 1, closed: 0 };
-const SKIPPED = { applied: 0, skipped: 1, unknown: 0, undo: 0, closed: 0 };
+const counts = ({ result: { applied, skipped, unknown, undo, closed, lost } }) => ({ applied, skipped, unknown, undo: undo.length, closed: closed.length, lost: lost.length });
+const APPLIED = { applied: 1, skipped: 0, unknown: 0, undo: 1, closed: 0, lost: 0 };
+const SKIPPED = { applied: 0, skipped: 1, unknown: 0, undo: 0, closed: 0, lost: 0 };
 
 test('writes an idle line once, and reads it again 500 ms later', async () => {
   const it = setup({ l1: 'in order to win' });
@@ -41,7 +43,7 @@ test('writes an idle line once, and reads it again 500 ms later', async () => {
   await it.wait(499);
   assert.equal(call.result, undefined);
   await it.wait(1);
-  assert.deepEqual(call.result, { applied: 1, skipped: 0, unknown: 0, undo: [change('l1', 'to win', 'in order to win')], closed: [] });
+  assert.deepEqual(call.result, { applied: 1, skipped: 0, unknown: 0, undo: [change('l1', 'to win', 'in order to win')], closed: [], lost: [] });
   assert.deepEqual(it.log, ['read l1', 'write l1: to win', 'read l1']);
 });
 
@@ -113,7 +115,7 @@ test('a write without an answer is unknown and on the revert list, also if the t
   const call = it.apply(change('l1', 'a', 'b'));
   await it.wait();
   await it.wait(500);
-  assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, closed: 0 });
+  assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, closed: 0, lost: 0 });
 });
 
 test('a line that has another text at the second reading, or is gone, is unknown and on the revert list', async () => {
@@ -123,7 +125,53 @@ test('a line that has another text at the second reading, or is gone, is unknown
     await it.wait();
     if (later) it.lines.l1 = later; else delete it.lines.l1;
     await it.wait(500);
-    assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, closed: 0 });
+    assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, closed: 0, lost: 0 });
+  }
+});
+
+test('names an edit that the write replaced, and the revert brings that edit back', async () => {
+  const it = setup({ l1: 'a' });
+  it.onWrite = (id, text) => { it.event(id, 'a typed'); it.event(id, 'a typed more'); it.event(id, text); };
+  const call = it.apply(change('l1', 'a', 'b'));
+  await it.wait();
+  await it.wait(500);
+  const back = change('l1', 'b', 'a typed more');
+  assert.deepEqual(call.result, { applied: 1, skipped: 0, unknown: 0, undo: [back], closed: [], lost: [back] });
+});
+
+test('waits up to 15 seconds until Thymer reports the write, because a replaced edit arrives before it', async () => {
+  const it = setup({ l1: 'a' });
+  it.onWrite = () => {};
+  const call = it.apply(change('l1', 'a', 'b'));
+  await it.wait();
+  for (let i = 0; i < 4; i++) await it.wait(500);
+  it.event('l1', 'a typed');
+  await it.wait(500);
+  assert.equal(call.result, undefined);
+  it.event('l1', 'b');
+  await it.wait(500);
+  assert.deepEqual(counts(call), { ...APPLIED, lost: 1 });
+});
+
+test('a write that Thymer does not report within 15 seconds is unknown', async () => {
+  const it = setup({ l1: 'a' });
+  it.onWrite = () => {};
+  const call = it.apply(change('l1', 'a', 'b'));
+  await it.wait();
+  for (let i = 0; i < 29; i++) await it.wait(500);
+  assert.equal(call.result, undefined);
+  await it.wait(500);
+  assert.deepEqual(counts(call), { ...APPLIED, applied: 0, unknown: 1 });
+});
+
+test('no edit is lost if Thymer reports the old text again, or an edit after the write', async () => {
+  for (const events of [['a'], ['a typed', 'a'], ['b', 'b typed', 'b']]) {
+    const it = setup({ l1: 'a' });
+    it.onWrite = (id, text) => { for (const value of [...events, text]) it.event(id, value); };
+    const call = it.apply(change('l1', 'a', 'b'));
+    await it.wait();
+    await it.wait(500);
+    assert.deepEqual(counts(call), APPLIED, events.join());
   }
 });
 
@@ -157,7 +205,7 @@ test('a note that is not open, or closes during the wait or the reading, gets no
     if (close === 'wait') it.open.clear();
     if (close === 'read') it.onRead = () => it.open.clear();
     await it.wait(1500);
-    assert.deepEqual([it.writes(), call.result], [[], { applied: 0, skipped: 1, unknown: 0, undo: [], closed: [change1] }], close);
+    assert.deepEqual([it.writes(), call.result], [[], { applied: 0, skipped: 1, unknown: 0, undo: [], closed: [change1], lost: [] }], close);
   }
 });
 

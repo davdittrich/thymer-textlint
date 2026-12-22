@@ -38,6 +38,8 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   const stored = (record, l) => line(l[3] ?? record, writes ? [l[0], l[1], { ...l[2], setSegments: async (segments) => {
     writes.push([l[0], segments.map((s) => s.text).join('')]);
     l[1] = segments;
+    // As Thymer, report the edits that the write replaced, and then the write.
+    for (const text of [...writes.replaced?.splice(0) ?? [], segments]) thymer.fire('lineitem.updated', { ...edit(record), lineItemGuid: l[0], getSegments: () => text });
     return true;
   } }] : l);
   const panel = (record) => ({
@@ -131,7 +133,7 @@ const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last
 const STATES = 'off | recommended | all';
 const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | ${STATES} | Use "to" instead of "in order to". | Replace with "to" | Go to line | …`;
 /** An edit on this device or on another one. */
-const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal } });
+const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal }, getSegments: () => null });
 
 test('an open note with a wordy phrase shows its finding in the panel, without a network and without LT', async () => {
   const thymer = start(NOTE);
@@ -722,8 +724,8 @@ async function startWriting(lines = NOTE.n1.lines, { notes = {}, ...options } = 
   /** The text of a line. */
   thymer.line = (guid) => { const [, value] = Object.values(thymer.notes).flatMap((n) => n.lines).find((l) => l[0] === guid); return typeof value === 'string' ? value : value.map((s) => s.text).join(''); };
   thymer.button = (label) => all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.tagName === 'BUTTON' && e.textContent.startsWith(label));
-  /** Presses a button, and lets the action end. */
-  thymer.act = async (label) => { thymer.button(label).click(); await thymer.check(0); await thymer.check(500); };
+  /** Presses a button long after the last edit, and lets the action end. */
+  thymer.act = async (label) => { await thymer.check(1500); thymer.button(label).click(); await thymer.check(0); await thymer.check(500); };
   /** The message below the state of the note. */
   thymer.notice = () => thymer.shows().split(' | ')[2];
   thymer.close = (id) => { thymer.sdk.panels = thymer.sdk.panels.filter((p) => p.record !== id); thymer.fire('panel.closed'); };
@@ -746,6 +748,23 @@ test('CUJ 1: a click on the replacement in the panel writes only that text, and 
   assert.deepEqual(thymer.writes.slice(1), [['l1', 'We do this in order to win.']]);
   assert.equal(thymer.shows(), FINDING.replace(LANGUAGE, `1 fix reverted, 0 skipped. | ${LANGUAGE}`));
   assert.deepEqual(thymer.seen, []);
+});
+
+test('an edit that a fix or a revert replaced is named, also in a message, and "Revert last change" brings it back', async () => {
+  const [typed, again] = ['We do this in order to win, I think.', 'We do that.'].map((text) => [{ type: 'text', text }]);
+  const LOST = '1 edit came at the same moment and was replaced. "Revert last change" brings it back. ';
+  const thymer = await startWriting();
+  thymer.writes.replaced = [typed];
+  await thymer.act('Replace');
+  assert.equal(thymer.notice(), `${LOST}${DONE}`);
+  assert.deepEqual(thymer.toasts, [thymer.notice()]);
+  thymer.writes.replaced = [again];
+  await thymer.act('Revert');
+  assert.deepEqual([thymer.line('l1'), thymer.notice()], [typed[0].text, `${LOST}1 fix reverted, 0 skipped.`]);
+  await thymer.check(500);
+  await thymer.act('Revert');
+  assert.deepEqual([thymer.line('l1'), thymer.notice()], [again[0].text, '1 fix reverted, 0 skipped.']);
+  assert.equal(thymer.button('Revert').disabled, true);
 });
 
 test('a click on the replacement in the card writes it, and a message says so without a panel', async () => {
@@ -840,6 +859,7 @@ test('a second click on "Revert last change" does nothing while the first one ru
   await thymer.act('Replace');
   await thymer.act('Replace');
   thymer.writes.length = 0;
+  await thymer.check(1500);
   const revert = thymer.button('Revert');
   revert.click();
   revert.click();

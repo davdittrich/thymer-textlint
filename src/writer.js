@@ -6,12 +6,15 @@ import { segmentsEqual } from 'thymer-languagetool/src/text.js';
 const IDLE_MS = 1500;
 /** The editor can replace the text after a write that Thymer called a success. */
 const AGAIN_MS = 500;
+/** How often the writer waits so for the report of its write. 15 seconds, as for an answer of Thymer. */
+const TRIES = 30;
 
 /** @typedef {import('thymer-languagetool/src/text.js').Segment[]} Segments */
 /** base: the segments that the line must have. fixes: the number of findings. @typedef {{ noteId: string, lineId: string, base: Segments, next: Segments, fixes: number }} Change */
 /**
  * The counts are findings. undo: the changes that restore the old text. closed: the changes of a note that is not open, which also count as skipped.
- * @typedef {{ applied: number, skipped: number, unknown: number, undo: Change[], closed: Change[] }} Result
+ * lost: the changes that bring back an edit that a write replaced. They are in `undo` too.
+ * @typedef {{ applied: number, skipped: number, unknown: number, undo: Change[], closed: Change[], lost: Change[] }} Result
  */
 
 /**
@@ -29,6 +32,8 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
   /** One call runs at a time, so one timer is enough. @type {any} */
   let timer = null;
   let stopped = false;
+  /** The changes on their way, by line. edit: the text of an edit that Thymer got before the write, so the write replaced it. reported: Thymer reported the write. @type {Map<string, Change & { edit: Segments | null, reported: boolean }>} */
+  const watched = new Map();
   const sleep = (/** @type {number} */ ms) => new Promise((resolve) => { timer = clock.setTimeout(() => resolve(undefined), ms); });
   const read = async (/** @type {Change} */ change) => {
     try {
@@ -52,6 +57,7 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
       // Something happened during the reading, so the line can be old.
       if (left() > 0 || !open()) continue;
       if (!at || !segmentsEqual(at.segments, change.base)) return 'skipped';
+      watched.set(change.lineId, { ...change, edit: null, reported: false });
       const answer = await at.write(change.next).catch(() => false);
       return answer === 'timeout' ? 'unknown' : answer ? 'written' : 'skipped';
     }
@@ -60,24 +66,32 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
   /** @param {Change[]} changes */
   async function run(changes) {
     /** @type {Result} */
-    const result = { applied: 0, skipped: 0, unknown: 0, undo: [], closed: [] };
-    /** @type {Change[]} */
-    const written = [];
+    const result = { applied: 0, skipped: 0, unknown: 0, undo: [], closed: [], lost: [] };
+    /** The changes of `undo` whose write had an answer. @type {Set<Change>} */
+    const written = new Set();
     for (const change of changes) {
       const how = await write(change);
       if (how === 'closed') result.closed.push(change);
       if (how === 'closed' || how === 'skipped') {
         result.skipped += change.fixes;
+        watched.delete(change.lineId);
         continue;
       }
-      if (how === 'written') written.push(change);
-      else result.unknown += change.fixes;
-      result.undo.push({ ...change, base: change.next, next: change.base });
+      const back = { ...change, base: change.next, next: change.base };
+      if (how === 'written') written.add(back);
+      result.undo.push(back);
     }
-    if (written.length && !stopped) await sleep(AGAIN_MS);
-    for (const change of written) {
-      const at = await read(change);
-      result[at && segmentsEqual(at.segments, change.next) ? 'applied' : 'unknown'] += change.fixes;
+    const waits = () => [...written].some((back) => !watched.get(back.lineId)?.reported);
+    for (let i = 0; written.size && !stopped && (i === 0 || i < TRIES && waits()); i++) await sleep(AGAIN_MS);
+    for (const back of result.undo) {
+      const at = await read(back);
+      const there = Boolean(at && segmentsEqual(at.segments, back.base));
+      const { edit = null, reported = false } = watched.get(back.lineId) ?? {};
+      result[there && reported && written.has(back) ? 'applied' : 'unknown'] += back.fixes;
+      watched.delete(back.lineId);
+      if (!there || !edit) continue;
+      back.next = edit;
+      result.lost.push(back);
     }
     return result;
   }
@@ -88,6 +102,13 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
       const result = last.then(() => run(changes));
       last = result.catch(() => {});
       return result;
+    },
+    /** Tells the writer each text that Thymer reports for a line. The SDK has no write with a condition, so this alone shows a replaced edit. @param {string} lineId @param {Segments} segments */
+    edited(lineId, segments) {
+      const change = watched.get(lineId);
+      if (!change || change.reported) return;
+      change.reported = segmentsEqual(segments, change.next);
+      if (!change.reported) change.edit = segmentsEqual(segments, change.base) ? null : segments;
     },
     stop() {
       stopped = true;
