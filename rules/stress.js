@@ -25,7 +25,7 @@ const BASE = ['a', 'A', '1', '-', 'a ', '1,', 'a, ', 'was ', 'was quickly ', ...
 const literals = (source) => [...new Set(source.replace(/\\[a-zA-Z](\{[^}]*\})?/g, ' ').replace(/[\\()[\]{}|?*+^$]/g, ' ').match(/[\p{L}\p{N}]+|[^\s\p{L}\p{N}]/gu) ?? [])].slice(0, 12);
 
 /** One word that fits a position. @param {any} position @returns {string} */
-function wordOf(position) {
+export function wordOf(position) {
   if (typeof position === 'string') return position;
   const tests = position.word ?? [];
   return tests.find((/** @type {any} */ t) => typeof t === 'string') ?? tests.flatMap((/** @type {any} */ t) => t.is ?? (t.re ? literals(t.re) : []))[0] ?? (tests[0]?.at ? '' : 'a');

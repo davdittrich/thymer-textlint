@@ -134,6 +134,16 @@ const switchLt = async (key, on) => {
   if (on) localStorage.removeItem(key);
 };
 
+/** The findings of LT in a request: one for each "mistaek", a made-up word of the speed test. @param {string} [postData] */
+function ltMatches(postData) {
+  const { annotation = [] } = JSON.parse(new URLSearchParams(postData).get('data') ?? '{}');
+  const text = annotation.map((a) => a.text ?? a.markup).join('');
+  return [...text.matchAll(/mistaek/g)].map(({ index, 0: { length } }) => ({
+    message: 'Possible spelling mistake.', offset: index, length, replacements: [{ value: 'mistake' }],
+    rule: { id: 'PROSE_TEST', issueType: 'misspelling', category: { id: 'TYPOS', name: 'Possible Typo' } },
+  }));
+}
+
 /** Answers each request of LT after 200 ms. None is ever continued, so no text leaves the computer. */
 async function answerLt({ Network, Fetch }) {
   const pending = new Set();
@@ -141,7 +151,7 @@ async function answerLt({ Network, Fetch }) {
     const { pathname } = new URL(request.url);
     const body = pathname.endsWith('/languages') ? []
       : pathname.endsWith('/words/add') ? { added: false }
-        : { language: { code: 'en-US' }, matches: [] };
+        : { language: { code: 'en-US' }, matches: ltMatches(request.postData) };
     const job = new Promise((done) => setTimeout(done, 200)).then(() => Fetch.fulfillRequest({
       requestId,
       responseCode: 200,
@@ -234,6 +244,8 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
     const stoppedLt = `thymer-prose-live:${ws}:lt`;
     const session = {
       evaluate,
+      /** Makes the page `rate` times slower. 1 is the normal speed, which also returns when the runner disconnects. @param {number} rate */
+      slow: (rate) => client.Emulation.setCPUThrottlingRate({ rate }),
       // While Thymer reloads its list of notes, getRecord does not find a new note for some milliseconds.
       async createNote() {
         const guid = await evaluate(createScratch, notes);

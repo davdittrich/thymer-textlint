@@ -255,6 +255,19 @@ test('answers a request of LT locally after 200 ms and never passes it on', asyn
   assert.deepEqual(JSON.parse(Buffer.from(answer.body, 'base64')), { language: { code: 'en-US' }, matches: [] });
 });
 
+test('answers LT with one finding for each made-up word "mistaek", at its offset in the text', async (t) => {
+  const page = fakePage();
+  await openOn(page);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const annotation = [{ text: 'A mistaek.' }, { markup: '\n\n', interpretAs: '\n\n' }, { text: 'No mistake, one mistaek' }];
+  const postData = new URLSearchParams({ data: JSON.stringify({ annotation }), language: 'auto' }).toString();
+  page.pause({ requestId: 'r1', request: { url: 'https://api.languagetoolplus.com/v2/check', postData } });
+  t.mock.timers.tick(200);
+  await flush();
+  const { matches } = JSON.parse(Buffer.from(page.calls[2][1].body, 'base64'));
+  assert.deepEqual(matches.map((m) => [m.offset, m.length, m.replacements]), [[2, 7, [{ value: 'mistake' }]], [28, 7, [{ value: 'mistake' }]]]);
+});
+
 test('saves the placeholder key only in the LT workspace and only if no key is stored', async () => {
   const key = 'thymer-lt:ws1:creds';
   const alone = fakePage();

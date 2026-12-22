@@ -53,7 +53,7 @@ async function worker(session) {
   assert.equal((await readTrial(session)).ticks, stopped.ticks, 'the worker still runs after terminate()');
 }
 
-const readLt = (session) => session.evaluate(async () => {
+export const readLt = (session) => session.evaluate(async () => {
   const lt = (await window.proseHelper.data.getAllGlobalPlugins()).filter((p) => p.getName() === 'LanguageTool');
   const text = JSON.stringify(lt.map((p) => [p.getGuid(), p.getExistingCodeAndConfig()]));
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));

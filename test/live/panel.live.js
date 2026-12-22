@@ -8,22 +8,24 @@ const PLAIN = 'We do this to win.';
 const GERMAN = 'Das ist sehr gut, und wir tun es in order to win.';
 // Thymer drops a write when the page closes right after it.
 const SETTLE_MS = 10000;
-// The SDK cannot run a command, so the test reaches the instance. The German rules and the count of commas are off at first, so the test turns them on.
-const EXPOSE = `
+/** Code after the bundle: the SDK cannot run a command, so a test reaches the instance. It also turns on all rules of these files, as "en". @param {string[]} files */
+export const expose = (files) => `
 plugins = { Plugin: class Plugin extends plugins.Plugin {
   onLoad() { super.onLoad(); window.proseTest = this; }
   onUnload() { super.onUnload(); delete window.proseTest; }
   configure() {
     const { configure } = this.client;
     const on = (rules) => rules.replaceAll('"on":false', '"on":true');
-    this.client.configure = ({ rules, ...more }) => configure({ ...more, rules: { ...rules, any: on(rules.any), de: on(rules.de) } });
+    this.client.configure = ({ rules, ...more }) => configure({ ...more, rules: { ...rules, ${files.map((name) => `${name}: on(rules.${name})`).join(', ')} } });
     super.configure();
     this.client.configure = configure;
   }
 } };`;
+// The German rules and the count of commas are off at first.
+const EXPOSE = expose(['any', 'de']);
 
 /** While Thymer reloads its list of notes, getRecord does not find a note for some milliseconds. So the page waits for it. */
-const findRecord = (session) => session.evaluate(() => {
+export const findRecord = (session) => session.evaluate(() => {
   window.proseRecord = async (id) => {
     for (let i = 0; i < 100; i++) {
       const record = window.proseHelper.data.getRecord(id);
@@ -38,7 +40,7 @@ const addLine = (session, note, text) => session.evaluate(async (id, value) => {
   if (!line) throw new Error('Thymer did not create the line');
 }, note, text);
 /** Adds lines in this order. Each one is a text, or a heading with its size. */
-const addLines = (session, note, lines) => session.evaluate(async (id, values) => {
+export const addLines = (session, note, lines) => session.evaluate(async (id, values) => {
   const record = await window.proseRecord(id);
   let last = null;
   for (const [text, size] of values) {
@@ -54,7 +56,7 @@ const readLines = (session, note) => session.evaluate(async (id) => (await (awai
 const titleOf = (session, note) => session.evaluate(async (id) => (await window.proseRecord(id)).getName(), note);
 
 /** Shows `note` in each panel except the one of the plugin, so the plugin never sees another one. The page keeps what the panels showed. */
-async function show(session, note) {
+export async function show(session, note) {
   await session.evaluate((id) => {
     const { ui, ws } = window.proseHelper;
     const panels = ui.getPanels().filter((p) => !p.getNavigation()?.subId?.endsWith('-prose-panel'));
@@ -75,7 +77,7 @@ const showBefore = (session) => session.evaluate(() => {
   delete window.proseRecord;
 });
 
-async function until(read, what) {
+export async function until(read, what) {
   for (const end = Date.now() + 15000; Date.now() < end; await sleep(100)) if (await read()) return;
   throw new Error(`waited 15 seconds: ${what}`);
 }
@@ -127,13 +129,31 @@ async function reload(session) {
 }
 
 /** The stored settings of Prose. The test puts them back, because a choice of the user is among them. */
-const settings = (session) => session.evaluate(() => ['general', 'languages'].map((name) => {
+export const settings = (session) => session.evaluate(() => ['general', 'languages'].map((name) => {
   const key = `thymer-prose:${window.proseHelper.ws}:${name}`;
   return [key, localStorage.getItem(key)];
 }));
 const putBack = (session, entries) => session.evaluate((old) => {
   for (const [key, value] of old) value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
 }, entries);
+
+/** Removes the plugin and its panel, puts the settings of Prose back, and shows again what the panels showed. */
+export async function cleanUp(session, stored) {
+  // The plugin ends before the panels show other notes again. Thymer would keep an open panel of it, also after a restart.
+  const ours = () => session.evaluate(() => {
+    const { ui } = window.proseHelper;
+    const panels = ui.getPanels().filter((p) => p.getNavigation()?.subId?.endsWith('-prose-panel'));
+    for (const p of panels) ui.closePanel(p);
+    return panels.length;
+  });
+  await until(async () => await ours() === 0, 'the panel of the plugin closes');
+  await removePlugin(session);
+  await until(() => session.evaluate(() => !window.proseTest), 'the plugin ends');
+  await putBack(session, stored);
+  assert.deepEqual(await settings(session), stored);
+  console.log(`stored settings as before: ${stored.filter(([, value]) => value !== null).length} entries`);
+  await showBefore(session);
+}
 
 /**
  * A note with a wordy phrase shows its finding in the panel, and stays checked while it changes and after a second start.
@@ -249,19 +269,6 @@ export default async function (session) {
     assert.deepEqual(await readLines(session, german), [[{ type: 'text', text: GERMAN }]], 'the plugin changed the note');
     console.log('"Automatic": German again');
   } finally {
-    // The plugin ends before the panels show other notes again. Thymer would keep an open panel of it, also after a restart.
-    const ours = () => session.evaluate(() => {
-      const { ui } = window.proseHelper;
-      const panels = ui.getPanels().filter((p) => p.getNavigation()?.subId?.endsWith('-prose-panel'));
-      for (const p of panels) ui.closePanel(p);
-      return panels.length;
-    });
-    await until(async () => await ours() === 0, 'the panel of the plugin closes');
-    await removePlugin(session);
-    await until(() => session.evaluate(() => !window.proseTest), 'the plugin ends');
-    await putBack(session, stored);
-    assert.deepEqual(await settings(session), stored);
-    console.log(`stored settings as before: ${stored.filter(([, value]) => value !== null).length} entries`);
-    await showBefore(session);
+    await cleanUp(session, stored);
   }
 }

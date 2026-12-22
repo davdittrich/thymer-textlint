@@ -10,7 +10,7 @@ const EDITED_MS = 1000;
 const FIRST_LINES = 20;
 const LINES = 200;
 /** The stress test of the compiler covers lines up to this length. */
-const MAX_LENGTH = 5000;
+export const MAX_LENGTH = 5000;
 /** A line that hangs costs a time limit, so a note full of them costs about 20 seconds per check. */
 const MAX_HUNG = 3;
 /** The language of a shorter text can change with the next words, so it is not kept. */

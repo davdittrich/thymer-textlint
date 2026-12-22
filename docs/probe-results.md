@@ -552,3 +552,93 @@ pass desktop .../test/live/start.live.js
 - **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 231,010 of 5,242,880 bytes. Most of the growth is the licence texts in `NOTICE.md`.
 - **Only in Node:** a section that holds only an embedded note, because no script can create such a line. Also only there: no answer for the whole note, and the second case of the table for empty sections (`## A`, `# B`, text).
 - **No finding:** an empty section whose heading holds only a link, because the finding needs a word to mark.
+
+## T3 at stage 1: findings, size and speed (ttl-zjn.11, 2026-12-22)
+
+Before the change, `rules/report.js` and `test/live/speed.live.js` did not exist. The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+**Limits.** The size holds (G10). The speed holds with the start settings (G4). With all groups on, one part fails: the panel blocks the page for too long at a quarter of the processor speed. The noise limit is only proposed (G13).
+
+### Findings
+
+`node rules/report.js` ran on public texts. No collection was named, and no note of the owner was read.
+
+| Text | Version | Licence |
+| --- | --- | --- |
+| en.wikipedia.org: Bicycle, Coffee, Project management, Sleep | Revisions 1391606886, 1392147729, 1389772573, 1391768194 | CC BY-SA 4.0 |
+| de.wikipedia.org: Fahrrad, Kaffee, Projektmanagement, Schlaf | Revisions 272944453, 272651883, 267419653, 272417979 | CC BY-SA 4.0 |
+| en.wikivoyage.org: Kyoto, Lisbon | Revisions 5463478, 5463699 | CC BY-SA 4.0 |
+| de.wikivoyage.org: Lissabon, Wien | Revisions 1816935, 1807865 | CC BY-SA 4.0 |
+| Project Gutenberg 205: Thoreau, "Walden", 300 paragraphs | Fetched 2026-12-22 | Public domain in the USA |
+| Project Gutenberg 22367: Kafka, "Die Verwandlung" | Fetched 2026-12-22 | Public domain in the USA, and the author died in 1924 |
+
+They were fetched as data into a temporary folder and deleted. A line is a paragraph. The marks of headings were removed.
+
+| Measure | Start settings | All rules on |
+| --- | --- | --- |
+| Findings in 3,543 lines (1,572 English, 1,971 German) | 2,616, 73.8 per 100 lines | 8,449, 238.5 per 100 lines |
+| English rules alone, in the English texts | 2,606, 166 per 100 lines, or 24 per 1,000 words | Not counted alone |
+
+The rules above 2 findings per 100 lines of their language, with the start settings:
+
+| Rule | Findings | Per 100 lines |
+| --- | --- | --- |
+| `en.passive` | 1,268 | 80.7 |
+| `en.it-is` | 239 | 15.2 |
+| `en.very` | 112 | 7.1 |
+| `en.there-is` | 95 | 6.0 |
+| `en.there-are` | 83 | 5.3 |
+| `en.however` | 66 | 4.2 |
+| `en.shall` | 34 | 2.2 |
+
+159 other rules gave at most 1.7 each. Rules that gave nothing are not in the output. With all rules on, the groups with the most findings per 100 lines are word choice (102.2), weak words (46.4), wordy phrases (38.0) and passive voice (35.8). Length has 15.6, and each other group at most 0.3.
+
+- **Deletions (ttl-zjn.48).** `en.it-is` offers a deletion in 235 of 239 findings, `en.there-is` in 94 of 95, `en.there-are` in 83 of 83, and `en.type` in 20 of 26. 168 of these 432 stand at the start of a sentence.
+- **German.** No German rule is on, so only the neutral rules report in a German text. They gave 10 findings in all texts together.
+- **Not measured:** `any.empty-section`. A `.txt` file has no headings.
+- **Pairs.** 505 pairs for 326 rules. None is an example of a source, because `rules/built/examples.json` is empty. The doubtful ones stand on the decision list.
+
+| Source | Rules | On | Only in this source |
+| --- | --- | --- | --- |
+| `write-good` | 1,170 | 203 | 969 |
+| `retext-simplify` | 327 | 326 | 126 |
+| `weasel-words-german` | 28 | 0 | 28 |
+| `max-comma` | 1 | 0 | 1 |
+| `no-empty-section` | 1 | 1 | 1 |
+| `no-unmatched-pair` | 1 | 1 | 1 |
+
+### Speed
+
+`npm run test:live -- test/live/speed.live.js` in the desktop app. The note has 500 made-up lines with 43,059 characters. Each time is the median of 10 runs. It starts when the note opens, and ends when the plugin has written its last finding into the panel or, for LT, into its status label. The panel of Prose is open.
+
+| Run | Start settings, 550 findings | All groups on, 1,565 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 730 ms | 728 ms |
+| B, both: LT | 730 ms | 728 ms |
+| B, both: Prose, first and last finding | 322 and 331 ms | 323 and 340 ms |
+| C, Prose alone, first and last finding | 315 and 327 ms | 315 and 337 ms |
+| Longest task on the page while the note opens, in A, B and C | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 7 and 11 ms | 21 and 29 ms |
+| C: the same at a quarter of the processor speed | 30 and 53 ms | **87 and 139 ms, above the limit of 50 ms** |
+
+300 ms of each time are the wait after the opening, in both plugins. The runner answers LT after 200 ms.
+
+- **"Without LT"** means that LT was in the trash of the only workspace for these runs. The runner stopped and started it as in the T6 test, and compared its code and configuration before and after. They are the same. A Thymer where LT was never installed is not measured.
+- **The block that is too long** is the layout of the list in the panel. In a trace with all groups on, one task had 91 ms of layout at a quarter of the speed. The tasks that handle an answer of the worker needed at most 28 ms, and once 56 ms, with 22 ms of garbage collection in it. ttl-zjn.15 limits a group to 100 findings.
+- **The measurement of a block** is an upper bound, because the work of Thymer is in it. Control: 4 ms without work, and 60 ms with a task of 60 ms. The first version did not ask for the layout and showed 27 ms in place of 87 ms, because a window in the background seldom draws a frame.
+- **Two earlier runs** gave the same results for A, B and C within 60 ms. In the first one, the page had tasks of up to 147 ms with all groups on, and 72 ms without any work of Prose. The cause was not found.
+
+Batches, all groups on, without LT:
+
+| First batch, later ones | First finding | Last finding | Longest block |
+| --- | --- | --- | --- |
+| **20, 200** (used now) | 315 ms | 336 ms | 22 ms |
+| 5, 200 | 316 ms | 338 ms | 21 ms |
+| 100, 200 | 319 ms | 335 ms | 21 ms |
+| 20, 50 | 315 ms | 346 ms | 21 ms |
+| 20, 500 | 314 ms | 333 ms | 21 ms |
+| 500, 500 | 329 ms | 337 ms | 21 ms |
+
+**Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 231,133 of 5,242,880 bytes.
+
+**Not measured:** a German note, a block in B at a quarter of the speed, the first check after the start of the worker, and underlines, which do not exist yet. The slower speed holds for the page, not for the worker.

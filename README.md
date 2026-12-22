@@ -32,6 +32,7 @@ Open an issue with an example sentence, the better sentence and the source of th
 Node 26 or newer is necessary. Run `npm ci` first.
 
 - `npm run rules` writes `rules/built/` and `NOTICE.md` from the downloaded sources. `node rules/fetch.js` downloads them.
+- `node rules/report.js <folder>` counts the findings of each rule in the `.txt` files of a folder. It also prints the rules per source, and for each replacement a text before and after. Of your files it prints only counts, never their text or names.
 - `npm run build` writes `dist/plugin.js` and prints its size. It fails above the limit of Thymer.
 - `npm run check` checks the types, and that `dist/plugin.js` is up to date.
 - `npm test` runs the tests without Thymer.
@@ -43,7 +44,7 @@ The tests create notes with the title "Prose scratch" and a number, and move the
 
 1. Write a file `.env` with `PROSE_WORKSPACE_LT` and `PROSE_WORKSPACE_ALONE` (the names of the test workspaces with and without LanguageTool) and `PROSE_DESKTOP_APP` (the path of the desktop app). Git ignores this file. With one workspace, use its name twice.
 2. Sign in once in the desktop app. To test the web too, sign in to Thymer in Thorium, leave its tab open and close Thorium. The runner starts Thorium with your normal profile and restores the last session.
-3. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`.
+3. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`. The speed test, `test/live/speed.live.js`, takes about three minutes. Use no other heavy program meanwhile.
 
 The runner skips a client that is not signed in and prints `NOT TESTED`. It does the same for the web if Thorium already runs without port 9222: it never closes or changes a browser that it did not start. Any program with "thorium" in its command line counts as Thorium. The runner fails if it tested no client.
 
