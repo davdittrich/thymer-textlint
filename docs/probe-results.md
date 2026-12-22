@@ -692,3 +692,62 @@ Command: `npm run test:live -- test/live/two-plugins.live.js`. LT is the install
 The underlines made no difference that this test can see. The value above the limit was there before them (87 ms), and the list in the panel causes it (ttl-zjn.15). "Check this note" keeps equal findings, so it draws few underlines again. The runs that open the note draw each underline.
 
 **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 246,553 of 5,242,880 bytes.
+
+## Fix one finding and revert it, T4a (ttl-zjn.13, 2026-12-22, Thymer 1.0.20)
+
+Before the change, `grep -c setSegments dist/plugin.js` gave 0: nothing could write to a note. T4a, the buttons of T5, CUJ 1 and CUJ 4 pass on the desktop. The web is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+**Hidden screen.** From this ticket on, the runner starts the app with `gamescope --backend headless -W 1600 -H 1000`. No window of Thymer appeared on the screen of the owner (`xprop` counted 0, also with two windows open), and no process was left after a run. The page has 833 x 555 pixels, as before.
+
+- **Speed numbers from here on can differ** from the earlier ones. The hidden screen gave the app 1 or 2 frames per second. So the runner starts the app with `--disable-frame-rate-limit`. The page then had between 59 and 9,788 frames per second.
+- **Focus.** Without a call, the page has no focus there. The runner sets it with `Page.bringToFront`. The case in which the test types depends on it.
+
+**The second client** is a second window of the desktop app, opened with the call that the app itself uses (`newWindow`). It needs no sign-in. Thymer reports its edits as those of another device (`isLocal` is false). Both windows run on one computer, so a slow network is not tested.
+
+Command: `npm run test:live -- test/live/writer.live.js`. Before each click that writes, the test checks that each open note, each finding and each revert list belongs to its scratch note.
+
+| Case | Result |
+| --- | --- |
+| Control: a click, no edit | The fix is there on both clients, and the revert restores the line |
+| The second client edits the line 0, 200, 400, 600, 800, 1,000 and 1,200 ms after the click, during the wait | In all 7 cases, the edit stays on both clients, nothing was written, and the panel says "0 fixes applied, 1 skipped" |
+| The user types in the line during the wait | The typed text stays, nothing was written, 1 skipped |
+| A fix that empties a bold part, and its revert | "It is **zza** good." became "It is good.", then the old text and format |
+| A fix that takes a space from the segment before, or after, and its revert | The old text and format are back |
+| A deleted word at the start of a sentence | "It works. Zzd this works." became "It works. This works." |
+| CUJ 1: a click in the card | "We do this in order to win." became "We do this to win.". No other line changed, and the revert restored it |
+| A revert on a line that changed since the fix | Nothing written, 1 skipped |
+| A revert on a deleted line | Nothing written, 1 skipped |
+
+**An edit at the moment of the write can still be lost.** The test sent 12 edits from the second client, 0 to 33 ms after a click without a wait. In four runs, the edit was lost in 12, 5, 1 and 1 of 12 cases, and the message then said "1 fix applied". In the other cases the edit stayed, and the message said that 1 fix may not have applied. Thymer keeps the later change on both clients. The writer cannot compare with an edit that has not arrived yet, and the SDK has no write with a condition. LT has the same limit. See the decision list.
+
+**Beside LT.** `npm run test:live -- test/live/two-plugins.live.js` now also clicks:
+
+| Place | Click in our card | Click in LT's card |
+| --- | --- | --- |
+| Page of 833 x 555, middle | Wrote the replacement | Wrote the replacement |
+| Top and bottom | Our card is closed, no room | Wrote the replacement |
+| "another mistaek here", longer than LT's underline | Wrote "a mistake here" | Wrote "mistake" |
+| Page of 560 x 419, middle | Wrote the replacement | Wrote the replacement |
+| Page of 560 x 261, middle | Our card is closed, no room | Wrote the replacement |
+
+**What the test found out about Thymer**
+
+- Thymer drops empty text segments and joins neighbours of the same type. The checker therefore plans this form. Otherwise, the second reading would report each fix that empties a segment as unknown.
+- A run that crashes can leave a second panel open in the app. It then shows a trashed scratch note in the next runs, and the lines wrap earlier. One such panel was closed here.
+- `windowClose()` of the app did not close the second window in some runs. The runner closes it through the debugger.
+
+**The speed test fails on the hidden screen with the fix buttons.** The limit is 50 ms at a quarter of the processor speed, with the start settings. It counts the longest block during "Check this note", as median and worst run:
+
+| Plugin and screen | Full speed | A quarter of the speed |
+| --- | --- | --- |
+| Before this ticket, screen of the owner (ttl-zjn.12) | 7 and 9 ms | 28 and 58 ms |
+| Before this ticket, hidden screen | 11 and 14 ms | 49 and 77 ms |
+| With the fix buttons, hidden screen | 16 and 34 ms | **69 and 149 ms** |
+
+- **Two causes.** The hidden screen makes the same plugin slower. The buttons then add about 20 ms, because each of the 550 findings has one more button.
+- With all groups on (1,565 findings), the panel now also blocks the page for 55 ms at full speed. Before, it was 41 ms on the hidden screen.
+- The new plugin was not measured on the screen of the owner.
+- ttl-zjn.15 shows at most 100 findings per group. An attempt with `content-visibility: auto` on the items was slower (172 ms), so it is not in the plugin.
+- As this test fails, `npm run test:live` stops there. The other files pass when they run by name.
+
+**Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 261,910 of 5,242,880 bytes.

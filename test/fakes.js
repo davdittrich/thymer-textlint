@@ -10,6 +10,7 @@ export function fakeClock() {
   const timers = new Map();
   return {
     timers,
+    now: () => time,
     setTimeout(fn, ms) { timers.set(++ids, { at: time + ms, fn }); return ids; },
     clearTimeout(id) { timers.delete(id); },
     tick(ms) {
@@ -41,7 +42,8 @@ export function fakeDocument() {
         tagName: tag.toUpperCase(), ownerDocument: this, children: [], textContent: '', className: '', shadowRoot: null,
         listeners: {},
         addEventListener(name, fn) { el.listeners[name] = fn; },
-        click() { el.listeners.click(); },
+        /** detail: 2 is the second click of a double-click. */
+        click(detail = 1) { if (!el.disabled) el.listeners.click({ detail }); },
         focus() { focused = el; },
         // As in a browser, only the shadow root knows what has the focus. The document has no activeElement here.
         getRootNode: () => ({ activeElement: all(el).includes(focused) ? focused : null }),

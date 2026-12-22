@@ -1,6 +1,7 @@
 // The runner of the tests inside Thymer: node test/live/run.js [file]. See "Inside Thymer" in the design.
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
@@ -204,22 +205,71 @@ async function enableHotReload(client, evaluate, { timeoutMs, settleMs }) {
   throw new Error('Thymer did not enable hot reload on "Prose helper"');
 }
 
+/** Runs functions in the page of a debugger client. */
+const evaluator = ({ Runtime }) => async (fn, ...args) => {
+  const { result, exceptionDetails } = await Runtime.evaluate({ expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text);
+  return result.value;
+};
+
+/** Opens a window of the desktop app for the same account. The browser gets a tab. */
+const openWindow = async () => {
+  if (!window.thymerDesktopAPI) return false;
+  const account = (await window.accounts.getAccounts()).find(({ url }) => new URL(url).origin === location.origin);
+  if (!account) throw new Error('the app does not list this account');
+  await window.thymerDesktopAPI.newWindow(account.url);
+  return true;
+};
+
+/**
+ * A second client of the same account and workspace, without a sign-in. Thymer reports its edits as those of another device.
+ * It has `evaluate`, `window.proseHelper` and no other member of a session.
+ */
+async function openSecond(first, { cdp, expected, delay, timeoutMs }) {
+  const { port } = first;
+  const pages = async () => (await cdp.List({ port })).filter((t) => t.type === 'page');
+  const known = new Set((await pages()).map((t) => t.id));
+  if (!await evaluator(first)(openWindow)) await first.Target.createTarget({ url: await evaluator(first)(() => location.origin) });
+  const target = await until(async () => (await pages()).find((t) => !known.has(t.id)), timeoutMs);
+  if (!target) throw new Error('no second window opened');
+  const client = await cdp({ port, target });
+  const evaluate = evaluator(client);
+  // The plugins of this window run too, so no request of LT may leave it either.
+  const answered = await answerLt(client, delay);
+  const close = async () => {
+    await answered();
+    await client.close();
+    // `windowClose()` of the app did nothing in some runs.
+    await cdp.Close({ port, id: target.id });
+    if (!await until(async () => !(await pages()).some((t) => t.id === target.id), timeoutMs)) throw new Error('the second window did not close');
+    await first.Page.bringToFront();
+  };
+  try {
+    const name = await until(() => evaluate(readAccount, WORKSPACE_NAME).then((a) => a?.name).catch(() => null), timeoutMs);
+    if (name !== expected) throw new Error('the second window shows another workspace, or none');
+    const ws = await evaluator(first)(() => window.proseHelper.ws);
+    const ready = await until(() => withPlugin(client, ({ data, ui }, ws) => {
+      window.proseHelper ??= { data, ui, ws };
+      return true;
+    }, ws).catch(() => false), timeoutMs);
+    if (!ready) throw new Error('the second window loaded no plugin');
+    return { evaluate, close };
+  } catch (error) {
+    await close();
+    throw error;
+  }
+}
+
 /**
  * A session in the test workspace `workspace` ('ALONE' or 'LT'). It refuses before it changes anything, then removes
  * what a stopped run left.
- * @param {{ env: Record<string, string | undefined>, workspace?: 'ALONE' | 'LT', connect: () => Promise<any>, timeoutMs?: number, settleMs?: number }} options
+ * @param {{ env: Record<string, string | undefined>, workspace?: 'ALONE' | 'LT', connect: () => Promise<any>, cdp?: any, timeoutMs?: number, settleMs?: number }} options
  */
-export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 60000, settleMs = SETTLE_MS }) {
+export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, timeoutMs = 60000, settleMs = SETTLE_MS }) {
   const missing = VARIABLES.filter((name) => !env[name]);
   if (missing.length) throw new Error(`set ${missing.join(', ')}`);
   const client = await connect();
-  const evaluate = async (fn, ...args) => {
-    const { result, exceptionDetails } = await client.Runtime.evaluate({
-      expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true,
-    });
-    if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text);
-    return result.value;
-  };
+  const evaluate = evaluator(client);
   try {
     const expected = env[`PROSE_WORKSPACE_${workspace}`];
     const account = await until(() => evaluate(readAccount, WORKSPACE_NAME), timeoutMs);
@@ -249,6 +299,17 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
       slow: (rate) => client.Emulation.setCPUThrottlingRate({ rate }),
       /** Moves the mouse to a point of the page. @param {number} x @param {number} y */
       mouse: (x, y) => client.Input.dispatchMouseEvent({ type: 'mouseMoved', x, y }),
+      /** Presses and releases the left button of the mouse at a point. @param {number} x @param {number} y */
+      async click(x, y) {
+        for (const type of ['mousePressed', 'mouseReleased']) await client.Input.dispatchMouseEvent({ type, x, y, button: 'left', clickCount: 1 });
+      },
+      /** Presses a key: a name such as "Shift", or one character, which the page gets as text. @param {string} key */
+      async key(key) {
+        await client.Input.dispatchKeyEvent({ type: 'keyDown', key, ...(key.length === 1 && { text: key }) });
+        await client.Input.dispatchKeyEvent({ type: 'keyUp', key });
+      },
+      /** Opens a second client of the workspace. The test closes it. */
+      second: () => openSecond(client, { cdp, expected, delay, timeoutMs }),
       /** Taps on a point with a finger. @param {number} x @param {number} y */
       async tap(x, y) {
         await client.Input.dispatchTouchEvent({ type: 'touchStart', touchPoints: [{ x, y }] });
@@ -285,6 +346,8 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
         }
       },
     };
+    // Without the focus, the page gets no key.
+    await client.Page.bringToFront();
     await session.sweep();
     if (workspace === 'LT') await evaluate(savePlaceholder, credentials);
     return session;
@@ -298,13 +361,69 @@ function launch(command, args) {
   const child = spawn(command, args, { detached: true, stdio: 'ignore' });
   child.on('error', (error) => console.error(`cannot start ${command} (${error.code})`));
   child.unref();
+  return child;
 }
 
-/** The desktop app. @param {Record<string, string | undefined>} env @param {() => void} [onStart] */
+/** The desktop app on the screen of the user, for `npm run dev`. @param {Record<string, string | undefined>} env @param {() => void} [onStart] */
 export const connectDesktop = (env, onStart) => connectOrStart({
   port: 9223,
   start: () => { launch(env.PROSE_DESKTOP_APP, ['--remote-debugging-port=9223']); onStart?.(); },
 });
+
+/** Whether the desktop app runs. Electron keeps a link to "host-pid" while it does, and a crash leaves the link behind. */
+function appRuns() {
+  try {
+    const link = readlinkSync(join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'Thymer', 'SingletonLock'));
+    process.kill(Number(link.split('-').at(-1)), 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+/**
+ * Starts the desktop app on a screen that nobody sees, so a test never opens a window on the screen of the user.
+ * A running app would open that window itself, so it is left alone.
+ */
+export function startDesktop({ app, running = appRuns, run = spawnSync, start = launch }) {
+  if (running()) throw notTested('the desktop app already runs');
+  if (run('gamescope', ['--version']).error) throw notTested('gamescope is not installed, and the tests open no window on your screen');
+  // The hidden screen paces only one window. The last option makes the app draw 60 frames per second without that.
+  return start('gamescope', ['--backend', 'headless', '-W', '1600', '-H', '1000', '--', app, '--remote-debugging-port=9223', '--disable-frame-rate-limit']);
+}
+
+/** The desktop app for the tests: `connect` starts it once, `close` ends it and its screen, and `kill` ends both at once. */
+export function hiddenDesktop({ app, start = startDesktop, connect = connectOrStart, close = closeProgram, timeoutMs = 60000, settleMs = SETTLE_MS, closeMs = 15000 }) {
+  let child;
+  let up = false;
+  const kill = (signal = 'SIGKILL') => {
+    if (!child?.pid) return;
+    // The whole group: gamescope, its X server and the app.
+    try { process.kill(-child.pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+  };
+  return {
+    kill,
+    async connect() {
+      child ??= start({ app });
+      try {
+        const client = await connect({ port: 9223, start: () => {}, timeoutMs });
+        up = true;
+        return client;
+      } catch (error) {
+        throw up ? error : notTested(`the desktop app did not start on the hidden screen (${error.message})`);
+      }
+    },
+    async close() {
+      if (!child) return;
+      if (up) {
+        await sleep(settleMs);
+        await close({ port: 9223 }).catch(() => {});
+        await until(() => child.exitCode !== null || child.signalCode !== null, closeMs);
+      }
+      kill();
+    },
+  };
+}
 
 /** Starts the owner's browser with the debugger port. A running Thorium would open a window instead, so it is left alone. */
 export function startWeb({ run = spawnSync, start = launch } = {}) {
@@ -342,20 +461,31 @@ export async function runClients({ clients, files, env, log = console.log, ...op
 
 async function main(args, env) {
   const files = args.length ? args : readdirSync(import.meta.dirname).filter((f) => f.endsWith('.live.js')).map((f) => join(import.meta.dirname, f));
-  const started = [];
+  let web = false;
+  const desktop = hiddenDesktop({ app: env.PROSE_DESKTOP_APP });
+  // Nobody sees the hidden app, so a stopped run must end it.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.once(signal, () => {
+      desktop.kill('SIGTERM');
+      setTimeout(() => { desktop.kill(); process.exit(1); }, 3000);
+    });
+  }
   try {
     await runClients({
       env,
       files: files.map((f) => pathToFileURL(resolve(f)).href),
       clients: [
-        ['web', () => connectOrStart({ port: 9222, start: () => { startWeb(); started.push(9222); } })],
-        ['desktop', () => connectDesktop(env, () => started.push(9223))],
+        ['web', () => connectOrStart({ port: 9222, start: () => { startWeb(); web = true; } })],
+        ['desktop', desktop.connect],
       ],
     });
   } finally {
     // An open debugger port lets any local program control Thymer, so the runner closes what it started.
-    if (started.length) await sleep(SETTLE_MS);
-    for (const port of started) await closeProgram({ port }).catch((error) => console.error(`the program on port ${port} did not close (${error.code ?? error.name})`));
+    await desktop.close();
+    if (web) {
+      await sleep(SETTLE_MS);
+      await closeProgram({ port: 9222 }).catch((error) => console.error(`the program on port 9222 did not close (${error.code ?? error.name})`));
+    }
   }
 }
 

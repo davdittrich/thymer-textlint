@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { renderCard, renderPanel } from '../src/view.js';
 import { all, fakeDocument, text } from './fakes.js';
 
-const finding = (message) => ({ message });
+const finding = (message, more) => ({ id: message, message, matchedText: 'in fact', replacements: [], fixable: true, ...more });
 const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
-const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {} };
+const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], groups: [], ...model }, actions);
+  renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, groups: [], ...model }, actions);
   return root;
 };
 const LANGUAGE = 'Automatic | English | German';
-const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off`;
+const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change`;
 const press = (root, label) => all(root).find((e) => e.tagName === 'BUTTON' && e.textContent === label).click();
 
 test('shows the note, its language, the number of findings, and each group with its findings', () => {
@@ -26,7 +26,7 @@ test('shows each state', () => {
   assert.equal(text(draw({ title: '', state: undefined })), 'Open a note to check it.');
   assert.equal(text(draw({ state: state('checking') })), `My note | English: checking | ${BUTTONS}`);
   assert.equal(text(draw({ state: state('error', { error: 'No answer.' }) })), `My note | No answer. | ${BUTTONS}`);
-  assert.equal(text(draw({ state: state('off') })), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on`);
+  assert.equal(text(draw({ state: state('off') })), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change`);
   assert.equal(text(draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.')] }] })), `My note | English: 1 finding | ${BUTTONS} | A (1) | F. | Go to line`);
   assert.equal(text(draw({})), `My note | English: 0 findings | ${BUTTONS}`);
 });
@@ -36,7 +36,7 @@ test('asks for the language of an undecided note', () => {
   const undecided = (kind) => ({ state: { ...state(kind), language: null } });
   assert.equal(text(draw(undecided('checking'))), `My note | Undecided language: checking | ${BUTTONS}`);
   assert.equal(text(draw(undecided('done'))), `My note | Undecided language: 0 findings | ${ask} | ${BUTTONS}`);
-  assert.equal(text(draw(undecided('off'))), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on`);
+  assert.equal(text(draw(undecided('off'))), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change`);
 });
 
 test('the language of the note is a list with the choice of the user, and a redraw keeps its focus', () => {
@@ -121,12 +121,56 @@ test('a second call replaces what the first one drew', () => {
   assert.equal(text(root), `Other | English: 0 findings | ${BUTTONS}`);
 });
 
-test('the card shows the message and each replacement as text', () => {
-  const card = (more) => {
-    const root = fakeDocument().createElement('div');
-    renderCard(root, { ...finding('A <b>message</b>.'), matchedText: 'in fact', replacements: [], ...more });
-    return text(root);
-  };
-  assert.equal(card(), 'A <b>message</b>.');
-  assert.equal(card({ replacements: ['<i>so</i>', ''] }), 'A <b>message</b>. | Replace with "<i>so</i>" | Delete "in fact"');
+const FIX = { replacements: ['<i>so</i>', ''] };
+const drawCard = (f, onFix = () => {}) => {
+  const root = fakeDocument().createElement('div');
+  renderCard(root, f, { onFix });
+  return root;
+};
+
+test('the card shows the message as text and a button for each replacement', () => {
+  assert.equal(text(drawCard(finding('A <b>message</b>.'))), 'A <b>message</b>.');
+  const fixes = [];
+  const f = finding('A <b>message</b>.', FIX);
+  const root = drawCard(f, (...args) => fixes.push(args));
+  assert.equal(text(root), 'A <b>message</b>. | Replace with "<i>so</i>" | Delete "in fact"');
+  press(root, 'Replace with "<i>so</i>"');
+  press(root, 'Delete "in fact"');
+  assert.deepEqual(fixes, [[f, '<i>so</i>'], [f, '']]);
+});
+
+test('the panel shows the same buttons at a finding, but none for a title or a match across segments', () => {
+  const fixes = [];
+  const [f, title] = [finding('First.', FIX), finding('Second.', { ...FIX, fixable: false })];
+  const root = draw({ groups: [{ id: 'a', title: 'A', findings: [f, title] }] }, { ...none, onFix: (...args) => fixes.push(args) });
+  assert.equal(text(root), `My note | English: 2 findings | ${BUTTONS} | A (2) | First. | Replace with "<i>so</i>" | Delete "in fact" | Go to line | Second. | Go to line`);
+  press(root, 'Delete "in fact"');
+  assert.deepEqual(fixes, [[f, '']]);
+  assert.equal(text(drawCard(title)), 'Second.');
+});
+
+test('the second click of a double-click fixes nothing, because another button can stand there now', () => {
+  const fixes = [];
+  const f = finding('First.', FIX);
+  for (const root of [draw({ groups: [{ id: 'a', title: 'A', findings: [f] }] }, { ...none, onFix: (...args) => fixes.push(args) }), drawCard(f, (...args) => fixes.push(args))]) {
+    all(root).find((e) => e.textContent === 'Delete "in fact"').click(2);
+  }
+  assert.deepEqual(fixes, []);
+});
+
+test('"Revert last change" names its note, and is off without one', () => {
+  const calls = [];
+  const actions = { ...none, onRevert: () => calls.push('revert') };
+  const button = (model) => all(draw(model, actions)).find((e) => e.textContent.startsWith('Revert last change'));
+  assert.equal(button({}).disabled, true);
+  const on = button({ undoTitle: 'Other note' });
+  assert.deepEqual([on.textContent, on.disabled], ['Revert last change in "Other note"', false]);
+  on.click();
+  assert.deepEqual(calls, ['revert']);
+});
+
+test('shows the counts of the last action, and meanwhile that it waits', () => {
+  assert.equal(text(draw({ notice: '1 fix applied.' })), `My note | English: 0 findings | 1 fix applied. | ${BUTTONS}`);
+  assert.equal(text(draw({ notice: '1 fix applied.', waiting: true })), `My note | English: 0 findings | Waiting for a pause in typing. | ${BUTTONS}`);
+  assert.equal(text(draw({ notice: '1 fix applied.', state: undefined })), '1 fix applied. | Open a note to check it.');
 });

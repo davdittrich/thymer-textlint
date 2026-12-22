@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import vm from 'node:vm';
-import { setImmediate as flush } from 'node:timers/promises';
-import { closeProgram, connectOrStart, open, runClients, startWeb, thymerTarget } from './live/run.js';
+import { setImmediate as flush, setTimeout as sleep } from 'node:timers/promises';
+import { closeProgram, connectOrStart, hiddenDesktop, open, runClients, startDesktop, startWeb, thymerTarget } from './live/run.js';
 import { loadPlugin, removePlugin } from './live/plugin.js';
 import scratch from './live/scratch.live.js';
 
@@ -95,7 +97,7 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
         result: { value: await vm.runInContext(`(${functionDeclaration})`, globals).apply([{}, { data }, { data, getWorkspaceGuid: () => 'ws1' }], args.map((a) => a.value)) },
       }),
     },
-    Page: { reload: async () => { reloads++; load(); } },
+    Page: { reload: async () => { reloads++; load(); }, bringToFront: async () => {} },
     Network: { enable: async () => {}, setBypassServiceWorker: async (a) => { calls.push(['bypass', a]); } },
     Fetch: {
       enable: async (a) => { calls.push(['enable', a]); },
@@ -362,6 +364,56 @@ test('skips the web client when Thorium runs without the port, and tests the des
   const web = () => connectOrStart({ cdp, port: 9222, start: () => startWeb({ run: () => ({ status: 0 }), start: () => assert.fail('started Thorium') }), timeoutMs: 50 });
   await runClients({ env: ENV, files: [file], log: (line) => lines.push(line), timeoutMs: 50, settleMs: 0, clients: [['web', web], ['desktop', fakePage().connect]] });
   assert.deepEqual(lines, ['NOT TESTED web: Thorium runs without debugger port 9222', `pass desktop ${file}`]);
+});
+
+test('starts the desktop app on a hidden screen, and never on the screen of the user', () => {
+  const launched = [];
+  const desktop = ({ running = false, error } = {}) => startDesktop({ app: '/opt/thymer', running: () => running, run: () => ({ error }), start: (...args) => { launched.push(args); } });
+  assert.throws(() => desktop({ running: true }), { code: 'NOT_TESTED' });
+  assert.throws(() => desktop({ error: Object.assign(new Error(), { code: 'ENOENT' }) }), { code: 'NOT_TESTED' });
+  assert.deepEqual(launched, []);
+  desktop();
+  assert.deepEqual(launched, [['gamescope', ['--backend', 'headless', '-W', '1600', '-H', '1000', '--', '/opt/thymer', '--remote-debugging-port=9223', '--disable-frame-rate-limit']]]);
+});
+
+/** A program that starts another one, as gamescope does. */
+const screen = () => spawn('sh', ['-c', 'sleep 60 & wait'], { detached: true, stdio: 'ignore' });
+/** Resolves when no process of the group is left. The test fails by its time limit otherwise. */
+const ended = async (child) => {
+  for (;;) {
+    try { process.kill(-child.pid, 0); } catch (error) { assert.equal(error.code, 'ESRCH'); return; }
+    await sleep(10);
+  }
+};
+
+test('a hidden app that does not start is not tested, and leaves no process', async () => {
+  const child = screen();
+  const exit = once(child, 'exit');
+  const desktop = hiddenDesktop({ app: 'x', start: () => child, connect: async () => { throw new Error('no page'); } });
+  await assert.rejects(desktop.connect(), { code: 'NOT_TESTED' });
+  await desktop.close();
+  await exit;
+  await ended(child);
+});
+
+test('starts the hidden app once, and ends its screen when the app closes or hangs', async () => {
+  for (const hangs of [false, true]) {
+    const child = screen();
+    const exit = once(child, 'exit');
+    let started = 0;
+    const desktop = hiddenDesktop({
+      app: 'x', settleMs: 0, closeMs: 100, connect: async () => 'client',
+      start: () => { started++; return child; },
+      close: async () => { if (!hangs) process.kill(-child.pid, 'SIGTERM'); },
+    });
+    assert.equal(await desktop.connect(), 'client');
+    assert.equal(await desktop.connect(), 'client');
+    assert.equal(started, 1);
+    await desktop.close();
+    await exit;
+    assert.equal(child.signalCode, hangs ? 'SIGKILL' : 'SIGTERM');
+    await ended(child);
+  }
 });
 
 test('closes a program that ends the connection before it answers', async () => {

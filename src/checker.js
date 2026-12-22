@@ -1,7 +1,8 @@
 // @ts-check
 // When a note is checked, and what its findings are. Text enters only through `read`.
-import { buildChunks, mapMatches, parts, proseLines, SEGMENT_MARK, segmentsEqual, TITLE } from 'thymer-languagetool/src/text.js';
+import { applyFix, buildChunks, mapMatches, parts, proseLines, SEGMENT_MARK, segmentsEqual, TITLE } from 'thymer-languagetool/src/text.js';
 import { detect } from './language.js';
+import { sentences } from './words.js';
 
 /** An opened note waits, so a quick look at it starts no check. An edit waits longer, and later edits do not restart the wait. */
 const OPENED_MS = 300;
@@ -42,7 +43,57 @@ const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.li
   && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]);
 
 /** LT also sets `fixable` for a match without a replacement. @param {Finding} f */
-const hasFix = (f) => f.fixable && f.replacements.length > 0;
+export const hasFix = (f) => f.fixable && f.replacements.length > 0;
+
+/** @typedef {import('thymer-languagetool/src/text.js').Segment} Segment */
+/** @param {Segment | undefined} s @returns {s is Segment} */
+const editable = (s) => Boolean(s && /^(?:text|bold|italic)$/.test(s.type) && typeof s.text === 'string');
+
+/** The segments as Thymer stores them: without an empty text, and with neighbours of one type as one. Otherwise the line would look changed after the write. @param {Segment[]} segments */
+function stored(segments) {
+  /** @type {Segment[]} */
+  const out = [];
+  for (const s of segments) {
+    const last = out.at(-1);
+    if (editable(s) && editable(last) && last.type === s.type) out[out.length - 1] = { ...last, text: last.text + s.text };
+    else if (!editable(s) || s.text !== '') out.push(s);
+  }
+  return out;
+}
+
+/**
+ * The segments of the line with the replacement, or null if there is no safe one. A deleted word also takes one space,
+ * and gives its capital at the start of a sentence to the next word.
+ * @param {Line} line @param {Finding} finding @param {string} replacement @param {import('./words.js').Language} language
+ */
+function fixed({ segments, chunk }, finding, replacement, language) {
+  const next = applyFix(finding, replacement, segments);
+  if (!next) return null;
+  if (replacement) return stored(next);
+  const i = /** @type {number} */ (finding.segmentIndex);
+  let at = finding.offset;
+  const cut = (/** @type {number} */ k, /** @type {number} */ from, text = '') => {
+    next[k] = { ...next[k], text: next[k].text.slice(0, from) + text + next[k].text.slice(from + 1) };
+  };
+  const { text } = next[i];
+  const [before, after] = [next[i - 1], next[i + 1]];
+  if (text[at - 1] === ' ') cut(i, --at);
+  else if (text[at] === ' ') cut(i, at);
+  else if (at === 0 && editable(before) && before.text.endsWith(' ')) cut(i - 1, before.text.length - 1);
+  else if (at === text.length && editable(after) && after.text.startsWith(' ')) cut(i + 1, 0);
+  const place = chunk.spans[i].start + finding.offset;
+  const starts = sentences(chunk.plainText, language).some(({ words }) => words.find((w) => !/^["“”„«»'‘’([]$/.test(w.text))?.start === place);
+  if (!starts || !/^\p{Lu}/u.test(finding.matchedText)) return stored(next);
+  for (let k = i; k < next.length; k++, at = 0) {
+    if (!editable(next[k])) return null;
+    const word = /\S+/.exec(next[k].text.slice(at));
+    if (!word) continue;
+    // "iPhone" keeps its form.
+    if (word[0] === word[0].toLowerCase()) cut(k, at + word.index, word[0][0].toUpperCase());
+    break;
+  }
+  return stored(next);
+}
 
 /**
  * `read` gives null if the note may not be checked, and throws if Thymer does not give it.
@@ -230,12 +281,13 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     }
   }
 
-  /** The note was opened or edited. @param {string} noteId */
-  function touch(noteId) {
+  /** The note was opened or edited. now: the check does not wait. @param {string} noteId @param {{ now?: boolean }} [options] */
+  function touch(noteId, { now = false } = {}) {
     const known = notes.get(noteId);
     const note = known ?? { timer: null, raw: [], lines: new Map(), language: null, kept: null, run: null, changed: false };
     notes.set(noteId, note);
     if (note.run) note.changed = true;
+    else if (now) run(noteId, note);
     else note.timer ??= clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
   }
 
@@ -251,6 +303,22 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     touch,
     /** The note was closed. */
     drop,
+    /**
+     * The changes that make these fixes, from the segments of the last check. The writer compares them with the line.
+     * skipped: the number of findings without a safe fix, or whose text changed.
+     * @param {{ finding: Finding, replacement: string }[]} picks
+     */
+    plan(picks) {
+      /** @type {import('./writer.js').Change[]} */
+      const changes = [];
+      for (const { finding, replacement } of picks) {
+        const note = notes.get(finding.recordId);
+        const line = note?.lines.get(finding.lineId ?? TITLE);
+        const next = note && line?.checked && line.findings.includes(finding) && hasFix(finding) ? fixed(line, finding, replacement, note.language) : null;
+        if (line && next) changes.push({ noteId: finding.recordId, lineId: line.id, base: line.segments, next, fixes: 1 });
+      }
+      return { changes, skipped: picks.length - changes.length };
+    },
     /** Checks all lines of the open notes at once, also the skipped ones, and decides their languages again. */
     refresh() {
       hung.clear();

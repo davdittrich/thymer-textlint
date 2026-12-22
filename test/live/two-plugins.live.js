@@ -22,7 +22,7 @@ LINES[NESTED] = [`We made ${LONGER} today.`];
 const [ROOM, EDGE] = [120, 8];
 
 /** The functions of the page. They read only the lines whose IDs they get. */
-const install = (session) => session.evaluate(() => {
+export const install = (session) => session.evaluate(() => {
   const box = (rect) => rect && { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
   const range = (name, id) => [...CSS.highlights.get(name) ?? []].find((r) => r.startContainer.parentElement?.closest('.listitem')?.dataset.guid === id);
   window.proseCards = {
@@ -63,7 +63,7 @@ const install = (session) => session.evaluate(() => {
   document.addEventListener('pointerdown', window.proseCards.onTap, true);
 });
 
-const middle = ({ left, right, top, bottom }) => [(left + right) / 2, (top + bottom) / 2];
+export const middle = ({ left, right, top, bottom }) => [(left + right) / 2, (top + bottom) / 2];
 const side = (card, word) => (!card ? 'closed' : card.top >= word.bottom - 1 ? 'below' : card.bottom <= word.top + 1 ? 'above' : 'ON THE WORD');
 
 export default async function (session) {
@@ -131,6 +131,41 @@ export default async function (session) {
     }
     return seen;
   };
+  /** Clicks the replacement in each open card at the word, and restores the line after each click. */
+  const clicks = async (name, line, block, results) => {
+    const text = expected[line];
+    for (const [card, label, result] of results) {
+      await scroll(line, block);
+      await sleep(300);
+      await session.mouse(...middle(await word(line, 'lt-issue')));
+      await until(async () => (await cards()).lt, `${name}: the card of LT opens`);
+      await sleep(600);
+      if (card === 'ours' && !(await cards()).ours) {
+        console.log(`  ${name}: ours is closed, as there is no room`);
+        continue;
+      }
+      const at = await session.evaluate((id, selector, start) => {
+        const { ui } = window.proseHelper;
+        const shown = ui.getPanels().flatMap((p) => p.getActiveRecord()?.guid ?? []);
+        if (!shown.length || shown.some((guid) => guid !== id)) throw new Error('another note is open');
+        const found = [...document.querySelectorAll(`${selector} button`)].filter((b) => b.textContent === start);
+        if (found.length !== 1) return null;
+        const { left, right, top, bottom } = found[0].getBoundingClientRect();
+        return found[0] === document.elementFromPoint((left + right) / 2, (top + bottom) / 2) && { left, right, top, bottom };
+      }, note, card === 'ours' ? '.prose-card' : '.lt-card', label);
+      assert.ok(at, `${name}: the button in the card of ${card} is not free`);
+      const [x, y] = middle(at);
+      await session.mouse(x, y);
+      await session.click(x, y);
+      expected[line] = result;
+      await until(async () => JSON.stringify(await texts()) === JSON.stringify(expected), `${name}: a click in the card of ${card} writes the replacement`);
+      console.log(`  ${name}: a click on "${label}" in the card of ${card} gave "${result}"`);
+      await setLine(line, text);
+      await until(async () => await word(line) && await word(line, 'lt-issue'), `${name}: both underlines are back`);
+    }
+  };
+  /** The clicks on a word that both plugins found. */
+  const both = (line) => [['ours', 'Replace with "mistake"', expected[line].replace('mistaek', 'mistake')], ['lt', 'mistake', expected[line].replace('mistaek', 'mistake')]];
   const pageSize = () => session.evaluate(() => [innerWidth, innerHeight]);
   const size = await pageSize();
   /** Gives the page this size in its own pixels. Thymer has a zoom, so the debugger needs other numbers. */
@@ -156,7 +191,8 @@ export default async function (session) {
     await until(() => session.evaluate(() => Boolean(window.proseTest)), 'the plugin starts');
     await underlined('prose-issue');
     await underlined('lt-issue');
-    const [ours, theirs] = [await word(MIDDLE), await word(MIDDLE, 'lt-issue')];
+    // In one call, because the page can still move a little after it opened.
+    const [ours, theirs] = await session.evaluate((id) => ['prose-issue', 'lt-issue'].map((name) => window.proseCards.word(name, id)), ids[MIDDLE]);
     assert.deepEqual(ours, theirs, 'both underlines are on the same word');
     assert.equal(ours.text, 'mistaek');
     const styles = await session.evaluate((id) => ['prose-issue', 'lt-issue'].map((name) => window.proseCards.style(name, id)), ids[MIDDLE]);
@@ -169,6 +205,10 @@ export default async function (session) {
     // The control: the checks of this test see a card on the word.
     const w0 = await word(BOTTOM);
     assert.throws(() => check('control', w0, { width: 1000, height: 800, ours: w0 }), /covers the word/);
+
+    console.log('CUJ 4: a click in each card');
+    for (const [line, block, place] of [[MIDDLE, 'center', 'middle'], [TOP, 'start', 'top'], [BOTTOM, 'end', 'bottom']]) await clicks(place, line, block, both(line));
+    await clicks('longer underline', NESTED, 'center', [['ours', 'Replace with "a mistake here"', 'We made a mistake here today.'], ['lt', 'mistake', 'We made another mistake here today.']]);
 
     console.log('the user edits another line');
     await scroll(MIDDLE, 'center');
@@ -218,6 +258,7 @@ export default async function (session) {
       // The sidebar of Thymer takes about 290 pixels of the width.
       await resize(560, height);
       await places('small window');
+      await clicks('small window', MIDDLE, 'center', both(MIDDLE));
     }
 
     console.log('a small window, with a finger');

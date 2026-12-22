@@ -1,11 +1,12 @@
 // @ts-check
-// The only module that calls Thymer. It never writes to a note.
+// The only module that calls Thymer. It writes to a note only through src/writer.js, and only after a click.
 import { createCard } from 'thymer-languagetool/src/card.js';
 import { createMarks } from 'thymer-languagetool/src/marks.js';
 import { createChecker } from './src/checker.js';
 import { createWorkerClient } from './src/worker-client.js';
 import { createStore } from './src/store.js';
 import { renderCard, renderPanel } from './src/view.js';
+import { createWriter } from './src/writer.js';
 
 const PANEL = 'prose-panel';
 const HIGHLIGHT = 'prose-issue';
@@ -16,15 +17,38 @@ const ROOM = 120;
 const EDGE = 8;
 /** Makes one side of a word look full or endless to LT's code. It is finite, so the card still follows a word that moves. */
 const FAR = 1e6;
+/** So many fix actions can be reverted. */
+const KEPT = 20;
+/** The revert button stays off this long after a revert, so a double-click reverts one action. */
+const DOUBLE_CLICK_MS = 500;
+const SDK_TIMEOUT_MS = 15000;
 /** What the notices call the entries of the store. */
 const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes' };
 
 /** @typedef {import('./src/checker.js').Finding} Finding */
 /** A side of a word. Null: LT's code chooses it. @typedef {'above' | 'below' | null} Side */
 /** @typedef {import('./src/store.js').Entries} Entries */
+/** @typedef {import('./src/writer.js').Change} Change */
 
-/** The underlines and the card at an underlined word, both by LT's code. */
-function createUnderlines() {
+/**
+ * Copy of `within` in LT's plugin.js: the value of the promise, or 'timeout' if Thymer does not answer.
+ * @template T @param {Promise<T>} promise @returns {Promise<T | 'timeout'>}
+ */
+function within(promise) {
+  /** @type {any} */
+  let id;
+  const late = new Promise((resolve) => { id = setTimeout(() => resolve('timeout'), SDK_TIMEOUT_MS); });
+  return Promise.race([promise, /** @type {Promise<'timeout'>} */ (late)]).finally(() => clearTimeout(id));
+}
+/** Copy of `sdk` in LT's plugin.js: the value of a call of the SDK. Throws if Thymer does not answer. @template T @param {Promise<T>} promise @returns {Promise<T>} */
+async function sdk(promise) {
+  const value = await within(promise);
+  if (value === 'timeout') throw new Error('Thymer did not answer');
+  return value;
+}
+
+/** The underlines and the card at an underlined word, both by LT's code. @param {Parameters<typeof renderCard>[2]} actions */
+function createUnderlines(actions) {
   /** @type {ReturnType<typeof createCard> | null} */
   let card = null;
   /** Why LT's code asks for the word at a point: for the pointer, or because the open card follows its word or must close. @type {'point' | 'follow' | 'close'} */
@@ -67,7 +91,7 @@ function createUnderlines() {
     draw(root, finding) {
       taken = free;
       root.className = 'prose-card';
-      renderCard(root, finding);
+      renderCard(root, finding, actions);
     },
     clock: { setTimeout: (fn, ms) => setTimeout(fn, ms + LATER_MS), clearTimeout: (id) => clearTimeout(id) },
   });
@@ -90,22 +114,30 @@ export class Plugin extends AppPlugin {
   /** @type {Map<string, Finding[]>} */ findings = new Map();
   /** @type {Map<string, import('./src/checker.js').State>} */ states = new Map();
   /** The notes that a panel showed at the last event. @type {Set<string>} */ shownIds = new Set();
-  /** The note that had the focus last. @type {string | null} */ activeId = null;
+  /** The note that had the focus last. Copy of `activeId` in LT's plugin.js, with its rules in `focus` and `sync`. @type {string | null} */ activeId = null;
   /** @type {PluginPanel | null} */ panel = null;
   /** Null in a browser without `CSS.highlights`. The panel then works alone. @type {ReturnType<typeof createUnderlines> | null} */ underlines = null;
   /** The damaged entries that the store reset. @type {Set<keyof Entries>} */ reset = new Set();
   /** The entries that the browser did not save. @type {Set<keyof Entries>} */ unsaved = new Set();
+  /** When the last key was pressed, for the writer. */ lastKey = -Infinity;
+  /** When each line was edited last, for the writer. @type {Map<string, number>} */ edits = new Map();
+  /** The changes that revert the last actions, from the oldest to the newest. Each list belongs to one note. @type {Change[][]} */ undoLists = [];
+  /** The fixes and reverts that wait or write now. */ acting = 0;
+  /** Runs for a moment after a revert. @type {any} */ cooling = null;
+  /** The counts of the last action. */ notice = '';
   /** @type {string[]} */ handlers = [];
   /** @type {PluginCommandPaletteCommand[]} */ commands = [];
   /** Whether an `open` is creating our panel now. */ opening = false;
   /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
+
+  onKey = () => { this.lastKey = Date.now(); };
 
   onLoad() {
     const store = this.store = createStore(localStorage, this.getWorkspaceGuid(), (name) => this.reset.add(name));
     this.workerUrl = URL.createObjectURL(new Blob([PROSE_WORKER], { type: 'text/javascript' }));
     this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis });
     this.configure();
-    if (globalThis.CSS?.highlights) this.underlines = createUnderlines();
+    if (globalThis.CSS?.highlights) this.underlines = createUnderlines({ onFix: (finding, replacement) => { this.fix(finding, replacement); } });
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
@@ -113,6 +145,12 @@ export class Plugin extends AppPlugin {
       clock: globalThis,
       onFindings: (id, findings) => { this.findings.set(id, findings); this.render(); },
       onState: (id, state) => { this.states.set(id, state); this.render(); },
+    });
+    this.writer = createWriter({
+      line: (change) => this.line(change),
+      isOpen: (id) => this.shown().has(id),
+      idleFor: (id) => Date.now() - Math.max(this.lastKey, this.edits.get(id) ?? -Infinity),
+      clock: globalThis,
     });
     this.ui.registerCustomPanelType(PANEL, (panel) => {
       panel.setTitle('Prose');
@@ -136,7 +174,11 @@ export class Plugin extends AppPlugin {
       this.events.on('panel.navigated', (ev) => { this.sync(); if (ev.panel.isActive()) this.focus(ev.panel); }),
       this.events.on('panel.closed', () => this.sync()),
       this.events.on('reload', () => { this.sync(); this.checker?.refresh(); }),
-      ...(/** @type {const} */ (['lineitem.created', 'lineitem.updated', 'lineitem.undeleted'])).map((name) => this.events.on(name, edited)),
+      ...(/** @type {const} */ (['lineitem.created', 'lineitem.undeleted'])).map((name) => this.events.on(name, edited)),
+      this.events.on('lineitem.updated', (ev) => {
+        if (ev.lineItemGuid) this.edits.set(ev.lineItemGuid, Date.now());
+        edited(ev);
+      }),
       this.events.on('lineitem.deleted', edited),
       this.events.on('record.updated', (ev) => {
         if (!ev.trashed || !ev.recordGuid) return edited(ev);
@@ -147,12 +189,17 @@ export class Plugin extends AppPlugin {
       this.events.on('lineitem.moved', () => this.touchShown()),
       this.events.on('record.moved', () => this.touchShown()),
     ];
+    // In the capture phase, so the editor cannot stop the event. Nothing in the event is read.
+    window.addEventListener('keydown', this.onKey, true);
     this.focus(this.ui.getActivePanel());
     this.sync();
   }
 
   onUnload() {
     this.unloaded = true;
+    window.removeEventListener('keydown', this.onKey, true);
+    this.writer?.stop();
+    clearTimeout(this.cooling);
     for (const id of this.handlers) this.events.off(id);
     for (const command of this.commands) command.remove();
     this.checker?.stop();
@@ -266,6 +313,67 @@ export class Plugin extends AppPlugin {
     };
   }
 
+  /**
+   * The line of a change, for the writer. Copy of the reading and the write in `writeFix` in LT's plugin.js, with their time limit.
+   * @param {Change} change
+   */
+  async line({ noteId, lineId }) {
+    const item = await sdk(this.data.getLineItem(lineId))
+      ?? (await sdk(this.data.getRecord(noteId)?.getLineItems(false) ?? Promise.resolve([]))).find((l) => l.guid === lineId);
+    // A line can move into another note, and an embedded line belongs to one.
+    if (item?.record.guid !== noteId) return null;
+    return {
+      segments: item.segments,
+      // The segments are those of Thymer, with some texts changed.
+      write: (/** @type {import('./src/writer.js').Segments} */ segments) => within(item.setSegments(/** @type {PluginLineItemSegment[]} */ (segments))),
+    };
+  }
+
+  /** @param {Finding} finding @param {string} replacement */
+  fix(finding, replacement) {
+    const { changes, skipped } = /** @type {NonNullable<typeof this.checker>} */ (this.checker).plan([{ finding, replacement }]);
+    return this.act('applied', changes, skipped, ({ undo }) => {
+      if (undo.length) this.undoLists = [...this.undoLists, undo].slice(-KEPT);
+    });
+  }
+
+  /** The list that a revert takes: the newest one of an open note. While an action waits there is none, so a click never reverts an older action. */
+  newest() {
+    if (this.acting || this.cooling !== null) return undefined;
+    const shown = this.shown();
+    return [...this.undoLists].reverse().find(([change]) => shown.has(change.noteId));
+  }
+
+  async revert() {
+    const list = this.newest();
+    if (!list) return;
+    await this.act('reverted', list, 0, ({ closed }) => {
+      // The lines of a note that closed stay on the list.
+      this.undoLists.splice(this.undoLists.indexOf(list), 1, ...(closed.length ? [closed] : []));
+      this.cooling = setTimeout(() => { this.cooling = null; this.render(); }, DOUBLE_CLICK_MS);
+    });
+  }
+
+  /** Writes the changes, and says how many findings got them. @param {'applied' | 'reverted'} what @param {Change[]} changes @param {number} skipped @param {(result: import('./src/writer.js').Result) => void} keep */
+  async act(what, changes, skipped, keep) {
+    this.acting++;
+    this.render();
+    const result = await /** @type {NonNullable<typeof this.writer>} */ (this.writer).apply(changes);
+    if (this.unloaded) return;
+    this.acting--;
+    keep(result);
+    skipped += result.skipped;
+    this.notice = [
+      `${result.applied} fix${result.applied === 1 ? '' : 'es'} ${what}, ${skipped} skipped.`,
+      ...(result.unknown ? [`${result.unknown} may not have ${what === 'applied' ? 'applied' : 'been reverted'}.`] : []),
+      ...(skipped ? ['A fix is skipped if the text changed or if no safe fix exists.'] : []),
+      ...(what === 'applied' && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []),
+    ].join(' ');
+    if (!this.panelOpen()) this.toast(this.notice);
+    for (const id of new Set(changes.map((c) => c.noteId))) if (this.shownIds.has(id)) this.checker?.touch(id, { now: true });
+    this.render();
+  }
+
   /** Whether the panel shows our type. A test copy of this plugin has the same type, but another ID. @param {PluginPanel} panel */
   showsUs(panel) {
     return Boolean(panel.getNavigation()?.subId?.endsWith(`-${this.getGuid()}-${PANEL}`));
@@ -355,6 +463,7 @@ export class Plugin extends AppPlugin {
       group.findings.push(finding);
       groups.set(group.id, group);
     }
+    const undoId = this.newest()?.[0].noteId;
     // This can find a damaged entry, so it stands before the notices.
     const languageChoice = this.store?.get('languages')[id] ?? 'auto';
     renderPanel(this.root(element), {
@@ -365,12 +474,17 @@ export class Plugin extends AppPlugin {
         ...[...this.reset].map((name) => `Prose could not read ${SETTINGS[name]}, so it reset them.`),
         ...[...this.unsaved].map((name) => `This browser did not save ${SETTINGS[name]}. Your last change holds until the reload.`),
       ],
+      notice: this.notice,
+      waiting: this.acting > 0,
+      undoTitle: undoId ? this.data.getRecord(undoId)?.getName() ?? '' : null,
       groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
     }, {
       onJump: ({ lineId }) => { this.jump(id, lineId); },
       onCheckNow: () => this.checkNow(),
       onGeneral: (change) => this.general(change),
       onLanguage: (choice) => this.chooseLanguage(id, choice),
+      onFix: (finding, replacement) => { this.fix(finding, replacement); },
+      onRevert: () => { this.revert(); },
     });
   }
 }

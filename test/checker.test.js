@@ -502,3 +502,105 @@ test('a setting that changes during the check of the whole note turns no rule of
   await settle();
   assert.deepEqual([it.log.requests.map(texts), it.log.states.at(-1)[1].kind, it.log.states.at(-1)[1].detail.noteRulesOff], [[['Plain.'], ['Plain.']], 'done', false]);
 });
+
+/** Checks a note with one line, and plans the first replacement of its finding on `word`. Gives the new text with a bar between the segments, or null. */
+async function planned(word, fix, ...parts) {
+  const segments = parts.map((p) => (typeof p === 'string' ? { type: 'text', text: p } : p));
+  const check = async (request) => ({ n: 1, failed: [], matches: Object.fromEntries(request.lines.map(({ id, text: t }) => [id, t.includes(word) ? [
+    { offset: t.indexOf(word), length: word.length, message: 'm', replacements: [{ value: fix }], rule: { id: 'r', category: { id: 'wordy', name: 'Wordy phrases' } } }] : []])) });
+  const { checker, log } = await opened({ note: { title: '', lines: [line('l1', '', { segments })] }, check });
+  const [finding] = log.findings.at(-1)[1];
+  const { changes, skipped } = checker.plan([{ finding, replacement: fix }]);
+  if (!changes.length) return skipped === 1 ? null : 'not counted';
+  const [change] = changes;
+  assert.deepEqual([changes.length, skipped, change.noteId, change.lineId, change.fixes, change.base], [1, 0, 'n1', 'l1', 1, segments]);
+  return change.next.map((s) => (s.type === 'bold' ? `*${s.text}*` : typeof s.text === 'string' ? s.text : `<${s.type}>`)).join('|');
+}
+const bold = (text) => ({ type: 'bold', text });
+const LINK = { type: 'ref', text: { guid: 'x' } };
+
+test('plans a replacement in its own segment, and changes no other text', async () => {
+  assert.equal(await planned('in order to', 'to', 'We do this in order to win.'), 'We do this to win.');
+  assert.equal(await planned('utilize', 'use', 'We  utilize it ', bold('here'), LINK, '.'), 'We  use it |*here*|<ref>|.');
+});
+
+test('a deleted word takes one space: before it, after it, from the segment before, from the segment after', async () => {
+  assert.equal(await planned('very', '', 'It is very good.'), 'It is good.');
+  assert.equal(await planned('very', '', LINK, 'very good.'), '<ref>|good.');
+  assert.equal(await planned('very', '', 'It is ', bold('very big'), '.'), 'It is |*big*|.');
+  assert.equal(await planned('very', '', 'It is ', bold('very'), ' good.'), 'It is good.');
+  assert.equal(await planned('very', '', LINK, bold('very'), ' good.'), '<ref>|good.');
+  assert.equal(await planned('very', '', bold('It is '), 'very', bold(' good.')), '*It is good.*');
+  // Only a space beside the word goes, and only one.
+  assert.equal(await planned('very', '', 'It is ', bold('(very)'), ' good.'), 'It is |*()*| good.');
+  assert.equal(await planned('very', '', 'It is  very  good.'), 'It is   good.');
+});
+
+test('the new segments have the form that Thymer stores: no empty text, and no two neighbours of one type', async () => {
+  assert.equal(await planned('very', '', 'It is ', bold('very'), ' good ', LINK, LINK), 'It is good |<ref>|<ref>');
+});
+
+test('at the start of a sentence, the next word gets the capital of a deleted word', async () => {
+  assert.equal(await planned('Actually', '', 'Actually this works.'), 'This works.');
+  assert.equal(await planned('Actually', '', 'It works. Actually this works.'), 'It works. This works.');
+  assert.equal(await planned('Actually', '', '“Actually this works.”'), '“This works.”');
+  assert.equal(await planned('Actually', '', bold('Actually'), ' this works.'), 'This works.');
+  assert.equal(await planned('Actually', '', 'Actually ', bold('über all')), '*Über all*');
+  // Not at the start, a deleted word without a capital, and a word with its own capitals.
+  assert.equal(await planned('Very', '', 'The Very big one.'), 'The big one.');
+  assert.equal(await planned('Very', '', 'Ask Dr. Very big.'), 'Ask Dr. big.');
+  assert.equal(await planned('actually', '', 'actually this works.'), 'this works.');
+  assert.equal(await planned('Actually', '', 'Actually iPhones work.'), 'iPhones work.');
+});
+
+test('no fix if the word that needs the capital is in a link', async () => {
+  assert.equal(await planned('Actually', '', 'Actually ', LINK, ' works.'), null);
+  assert.equal(await planned('actually', '', 'actually ', LINK, ' works.'), '<ref>| works.');
+});
+
+test('no fix in the title or across segments', async () => {
+  assert.equal(await planned('in order to', 'to', 'We go in ', bold('order'), ' to win.'), null);
+  const check = async (request) => ({ n: 1, failed: [], matches: { title: [{ offset: 0, length: 7, message: 'm', replacements: [{ value: 'use' }], rule: { id: 'r', category: { id: 'w', name: 'W' } } }] } });
+  // The first line has the same text as the title.
+  const { checker, log } = await opened({ note: { title: 'utilize', lines: [line('l1', 'utilize')] }, check });
+  const [finding] = log.findings.at(-1)[1];
+  assert.equal(finding.target, 'title');
+  assert.deepEqual(checker.plan([{ finding, replacement: 'use' }]), { changes: [], skipped: 1 });
+});
+
+test('plans nothing for a finding that is no longer current', async () => {
+  const note = { title: '', lines: [line('l1', 'We utilize it.')] };
+  let hold = async () => {};
+  const { checker, clock, log } = await opened({ note, check: async (request) => {
+    await hold();
+    const result = answer(request);
+    for (const m of Object.values(result.matches).flat()) m.replacements = [{ value: 'use' }];
+    return result;
+  } });
+  const [finding] = log.findings.at(-1)[1];
+  const pick = [{ finding, replacement: 'use' }];
+  assert.equal(checker.plan(pick).changes.length, 1);
+  note.lines = [line('l1', 'So utilize it, and utilize that.')];
+  let release;
+  hold = () => new Promise((done) => { release = done; });
+  checker.touch('n1');
+  clock.tick(1000);
+  await settle();
+  // The new text was read, and its check has no answer yet.
+  assert.deepEqual(checker.plan(pick), { changes: [], skipped: 1 });
+  release();
+  await settle();
+  assert.deepEqual(checker.plan(pick), { changes: [], skipped: 1 });
+  checker.drop('n1');
+  assert.deepEqual(checker.plan(pick), { changes: [], skipped: 1 });
+});
+
+test('touch with `now` checks an open note at once, also if an edit already waits', async () => {
+  const note = { title: '', lines: [line('l1', 'We utilize it.')] };
+  const { checker, clock, log } = await opened({ note });
+  note.lines = [line('l1', 'We use it.')];
+  checker.touch('n1');
+  checker.touch('n1', { now: true });
+  await settle();
+  assert.deepEqual([log.requests.length, log.findings.at(-1)[1], clock.timers.size], [2, [], 0]);
+});

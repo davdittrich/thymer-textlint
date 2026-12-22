@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { fakeEditorDom } from 'thymer-languagetool/test/fakes.js';
+import { fakeEditorDom, fakeTarget } from 'thymer-languagetool/test/fakes.js';
 import { createCard } from 'thymer-languagetool/src/card.js';
 import { build } from '../dev.js';
 import { all, fakeClock, fakeDocument, fakeStorage, settle, text } from './fakes.js';
@@ -21,8 +21,8 @@ const only = (target, seen, name = 'SDK') => new Proxy(target, {
   },
 });
 
-/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. `rules` can change the rules on their way to the worker. `page`: the globals of a browser that draws underlines. */
-function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage(), rules = (built) => built, page = {}, noteElement } = {}) {
+/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. `rules` can change the rules on their way to the worker. `page`: the globals of a browser that draws underlines. `writes`: the notes can change, and it collects each write. */
+function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage(), rules = (built) => built, page = {}, noteElement, writes } = {}) {
   const clock = fakeClock();
   const doc = fakeDocument();
   const seen = [];
@@ -34,7 +34,12 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   let commands = [];
   let ids = 0;
 
-  const line = (record, [guid, value, more]) => only({ guid, parent_guid: null, type: 'text', segments: Object.freeze([Object.freeze({ type: 'text', text: value })]), record: { guid: record }, getBlockStyle: () => null, getHeadingSize: () => 1, ...more }, seen, 'line');
+  const line = (record, [guid, value, more]) => only({ guid, parent_guid: null, type: 'text', segments: Object.freeze(typeof value === 'string' ? [Object.freeze({ type: 'text', text: value })] : value), record: { guid: record }, getBlockStyle: () => null, getHeadingSize: () => 1, ...more }, seen, 'line');
+  const stored = (record, l) => line(l[3] ?? record, writes ? [l[0], l[1], { ...l[2], setSegments: async (segments) => {
+    writes.push([l[0], segments.map((s) => s.text).join('')]);
+    l[1] = segments;
+    return true;
+  } }] : l);
   const panel = (record) => ({
     id: `p${++ids}`, record, type: null, element: (record && noteElement?.(record)) || doc.createElement('div'),
     getId() { return this.id; },
@@ -49,7 +54,8 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   const sdk = {
     panels: shown.map(panel),
     data: only({
-      getRecord: (guid) => (notes[guid] ? only({ getName: () => notes[guid].title, getLineItems: async () => notes[guid].lines.map((l) => line(l[3] ?? guid, l)) }, seen, 'record') : null),
+      getRecord: (guid) => (notes[guid] ? only({ getName: () => notes[guid].title, getLineItems: async () => notes[guid].lines.map((l) => stored(guid, l)) }, seen, 'record') : null),
+      ...(writes && { getLineItem: async (guid) => Object.entries(notes).flatMap(([record, { lines }]) => lines.filter((l) => l[0] === guid).map((l) => stored(record, l)))[0] ?? null }),
     }, seen, 'data'),
     ui: only({
       getPanels: () => sdk.panels, getActivePanel: () => sdk.panels[0] ?? null,
@@ -81,8 +87,9 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
 
     terminate() { this.ended = true; }
   }
+  const window = page.window ?? fakeTarget();
   const globals = vm.createContext({
-    ...page, ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker, localStorage: storage, navigator: only({}, seen, 'navigator'),
+    window, Date: { now: clock.now }, ...page, ...blocked, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, Worker, localStorage: storage, navigator: only({}, seen, 'navigator'),
     AppPlugin: class { data = sdk.data; ui = sdk.ui; events = sdk.events; getWorkspaceGuid() { return 'ws1'; } getGuid() { return 'plugin1'; } },
     Blob: class { constructor(parts) { this.text = parts.join(''); } },
     URL: { createObjectURL: (blob) => { urls.set(`blob:${++ids}`, blob.text); return `blob:${ids}`; }, revokeObjectURL: (url) => urls.delete(url) },
@@ -93,7 +100,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
     return plugin;
   };
   const thymer = {
-    plugin: load(), sdk, seen, handlers, urls, workers, clock, storage, toasts, jumps,
+    plugin: load(), sdk, seen, window, handlers, urls, workers, clock, storage, toasts, jumps,
     commands: () => commands.map((c) => c.label),
     /** Runs a command of the plugin. */
     async command(label) { commands.find((c) => c.label === label).onSelected(); for (let i = 0; i < 10; i++) await settle(); },
@@ -107,7 +114,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
       for (let i = 0; i < 10; i++) await settle();
     },
     /** The marked words of the findings in the panel. */
-    found: () => [...thymer.shows().matchAll(/(?:consider another word for|instead of|Delete) "([^"]+)"/g)].map(([, word]) => word),
+    found: () => [...thymer.shows().matchAll(/(?:consider another word for|instead of|Delete) "([^"]+)"\./g)].map(([, word]) => word),
     restart() { thymer.plugin.onUnload(); thymer.plugin = load(); },
     fire: (name, ev = {}) => { for (const [id, fn] of handlers) if (id.startsWith(`${name}#`)) fn(ev); },
     /** Runs the waiting check to its end. */
@@ -119,8 +126,8 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
 }
 const NOTE = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'A plain line.']] } };
 const LANGUAGE = 'Automatic | English | German';
-const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off`;
-const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | Use "to" instead of "in order to". | Go to line`;
+const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change`;
+const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | Use "to" instead of "in order to". | Replace with "to" | Go to line`;
 /** An edit on this device or on another one. */
 const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal } });
 
@@ -277,7 +284,7 @@ test('the panel lists the findings of a group with a replacement first', async (
   const thymer = start({ n1: { title: 'My note', lines: [['l1', 'Put simply, they went to the market.'], ['l2', 'We utilize it.']] } });
   await thymer.plugin.open();
   await thymer.check();
-  assert.equal(thymer.shows(), `My note | English: 2 findings | ${BUTTONS} | Wordy phrases (2) | Use "use" instead of "utilize". | Go to line`
+  assert.equal(thymer.shows(), `My note | English: 2 findings | ${BUTTONS} | Wordy phrases (2) | Use "use" instead of "utilize". | Replace with "use" | Go to line`
     + ' | Wordy phrases: consider another word for "Put simply". | Go to line');
 });
 
@@ -337,7 +344,7 @@ test('checking stays off after a reload, reads no note and starts no worker, unt
   await thymer.plugin.open();
   await thymer.check();
   await thymer.command('Prose: Turn checking on or off');
-  const off = `My note | Off | ${LANGUAGE} | Check this note | Turn checking on`;
+  const off = `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change`;
   assert.equal(thymer.shows(), off);
   thymer.restart();
   await thymer.check();
@@ -457,7 +464,7 @@ test('the first code rules report in the panel, and an embedded note is the cont
   await thymer.check();
   const [, count, ...rest] = thymer.shows().split(' | ');
   assert.equal(count, 'English: 5 findings');
-  assert.deepEqual(rest.slice(5).filter((t) => t !== 'Go to line').sort(), [
+  assert.deepEqual(rest.slice(6).filter((t) => t !== 'Go to line').sort(), [
     'Empty sections (1)', 'Length and readability (1)', 'Passive voice (1)', 'Repeated words (1)', 'This mark has no partner.', 'This may be passive voice. Consider an active verb.',
     'This section is empty.', 'This sentence has many commas. Consider two sentences.', 'This word stands twice in a row.', 'Unmatched brackets and quotes (1)',
   ]);
@@ -517,7 +524,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, highlights = true,
   };
   const thymer = start(notes, {
     ...options,
-    page: { document: doc, MutationObserver: doc.defaultView.MutationObserver, CSS: highlights ? { highlights: dom.highlights } : {} },
+    page: { window: doc.defaultView, document: doc, MutationObserver: doc.defaultView.MutationObserver, CSS: highlights ? { highlights: dom.highlights } : {} },
     noteElement(id) {
       const element = dom.el('panel');
       panels.set(id, element);
@@ -676,4 +683,217 @@ test('unload removes the underlines, the open card and each listener of the page
   const { doc, highlights, observers } = thymer.dom;
   assert.deepEqual([thymer.card(), [...highlights.keys()], observers.filter((o) => o.target).length, thymer.clock.timers.size], [null, [], 0, 0]);
   assert.deepEqual([doc, doc.defaultView, doc.documentElement].map((t) => t.listeners.length), [0, 0, 0]);
+});
+
+const TIP = 'Ctrl+Z does not undo it reliably. Use "Revert last change".';
+const DONE = `1 fix applied, 0 skipped. ${TIP}`;
+const WHY = 'A fix is skipped if the text changed or if no safe fix exists.';
+const WAITING = 'Waiting for a pause in typing.';
+/** A Thymer whose notes can change, with an open panel. */
+async function startWriting(lines = NOTE.n1.lines, { notes = {}, ...options } = {}) {
+  const it = { notes: structuredClone({ n1: { title: 'My note', lines }, ...notes }), writes: [] };
+  const thymer = Object.assign(start(it.notes, { writes: it.writes, ...options }), it);
+  await thymer.plugin.open();
+  await thymer.check();
+  /** The text of a line. */
+  thymer.line = (guid) => { const [, value] = Object.values(thymer.notes).flatMap((n) => n.lines).find((l) => l[0] === guid); return typeof value === 'string' ? value : value.map((s) => s.text).join(''); };
+  thymer.button = (label) => all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.tagName === 'BUTTON' && e.textContent.startsWith(label));
+  /** Presses a button, and lets the action end. */
+  thymer.act = async (label) => { thymer.button(label).click(); await thymer.check(0); await thymer.check(500); };
+  /** The message below the state of the note. */
+  thymer.notice = () => thymer.shows().split(' | ')[2];
+  thymer.close = (id) => { thymer.sdk.panels = thymer.sdk.panels.filter((p) => p.record !== id); thymer.fire('panel.closed'); };
+  thymer.reopen = async (id) => { thymer.sdk.panels.unshift({ ...thymer.sdk.panels[0], id: `again-${id}`, record: id, type: null }); thymer.fire('panel.navigated', { panel: thymer.sdk.panels[0] }); await thymer.check(); };
+  return thymer;
+}
+
+test('CUJ 1: a click on the replacement in the panel writes only that text, and "Revert last change" restores it', async () => {
+  const thymer = await startWriting();
+  assert.equal(thymer.button('Revert').disabled, true);
+  thymer.button('Replace').click();
+  assert.equal(thymer.notice(), WAITING);
+  await thymer.check(0);
+  assert.deepEqual(thymer.writes, [['l1', 'We do this to win.']]);
+  assert.equal(thymer.notice(), WAITING);
+  await thymer.check(500);
+  assert.equal(thymer.shows(), `My note | English: 0 findings | ${DONE} | ${BUTTONS} in "My note"`);
+  assert.equal(thymer.line('l2'), 'A plain line.');
+  await thymer.act('Revert');
+  assert.deepEqual(thymer.writes.slice(1), [['l1', 'We do this in order to win.']]);
+  assert.equal(thymer.shows(), FINDING.replace(LANGUAGE, `1 fix reverted, 0 skipped. | ${LANGUAGE}`));
+  assert.deepEqual(thymer.seen, []);
+});
+
+test('a click on the replacement in the card writes it, and a message says so without a panel', async () => {
+  const writes = [];
+  const thymer = startOnPage(structuredClone(NOTE), { writes });
+  await thymer.check();
+  thymer.point('l1');
+  await thymer.wait(350);
+  all(thymer.card()).find((e) => e.textContent === 'Replace with "to"').listeners.click({ detail: 1 });
+  await thymer.check(0);
+  await thymer.check(500);
+  assert.deepEqual([writes, thymer.toasts], [[['l1', 'We do this to win.']], [DONE]]);
+});
+
+test('a key press, or an edit of the line on any device, delays the write by 1,500 ms', async () => {
+  for (const [name, happens] of [
+    ['key', (thymer) => thymer.window.fire('keydown')],
+    ['edit', (thymer) => thymer.fire('lineitem.updated', { ...edit('n1', false), lineItemGuid: 'l1' })],
+  ]) {
+    const thymer = await startWriting();
+    happens(thymer);
+    await thymer.check(1000);
+    happens(thymer);
+    thymer.button('Replace').click();
+    await thymer.check(1499);
+    assert.deepEqual([thymer.writes, thymer.notice()], [[], WAITING], name);
+    await thymer.check(1);
+    assert.equal(thymer.writes.length, 1, name);
+  }
+});
+
+test('an edit of the line during the wait leads to no write, and the message counts it as skipped', async () => {
+  const thymer = await startWriting();
+  thymer.window.fire('keydown');
+  thymer.button('Replace').click();
+  await thymer.check(700);
+  thymer.notes.n1.lines[0][1] = 'We do this in order to win, I think.';
+  thymer.fire('lineitem.updated', { ...edit('n1', false), lineItemGuid: 'l1' });
+  await thymer.check(1500);
+  await thymer.check(500);
+  assert.deepEqual([thymer.writes, thymer.line('l1'), thymer.notice()], [[], 'We do this in order to win, I think.', `0 fixes applied, 1 skipped. ${WHY}`]);
+  assert.equal(thymer.button('Revert').disabled, true);
+});
+
+test('finds a line that getLineItem does not give among the lines of the note, and never writes on a line of another note', async () => {
+  const thymer = await startWriting();
+  const { getLineItem } = thymer.sdk.data;
+  Object.defineProperty(thymer.plugin, 'data', { value: { getRecord: thymer.sdk.data.getRecord, getLineItem: async () => null } });
+  await thymer.act('Replace');
+  assert.deepEqual(thymer.writes, [['l1', 'We do this to win.']]);
+  // The line moved into another note, with the same text.
+  thymer.plugin.data.getLineItem = getLineItem;
+  const [moved] = thymer.notes.n1.lines.splice(0, 1);
+  thymer.notes.n2 = { title: 'Other', lines: [moved] };
+  await thymer.act('Revert');
+  assert.deepEqual([thymer.writes.length, thymer.notice()], [1, `0 fixes reverted, 1 skipped. ${WHY}`]);
+});
+
+test('a write without an answer ends after 15 seconds, and a reading without one is skipped', async () => {
+  const never = () => new Promise(() => {});
+  for (const [getLineItem, notice, off] of [
+    [async () => ({ record: { guid: 'n1' }, segments: [{ type: 'text', text: NOTE.n1.lines[0][1] }], setSegments: never }), `0 fixes applied, 0 skipped. 1 may not have applied. ${TIP}`, false],
+    [never, `0 fixes applied, 1 skipped. ${WHY}`, true],
+  ]) {
+    const thymer = await startWriting();
+    Object.defineProperty(thymer.plugin, 'data', { value: { getRecord: thymer.sdk.data.getRecord, getLineItem } });
+    thymer.button('Replace').click();
+    await thymer.check(0);
+    await thymer.check(14999);
+    assert.equal(thymer.notice(), WAITING);
+    await thymer.check(1);
+    assert.deepEqual([thymer.notice(), thymer.button('Revert').disabled], [notice, off]);
+  }
+});
+
+test('keeps the last 20 lists, and reverts them from the newest to the oldest', async () => {
+  const lines = Array.from({ length: 21 }, (_, i) => [`l${i}`, `We utilize line ${i}.`]);
+  const thymer = await startWriting(lines);
+  for (let i = 0; i < 21; i++) await thymer.act('Replace');
+  assert.deepEqual(thymer.writes.map(([id]) => id), lines.map(([id]) => id));
+  thymer.writes.length = 0;
+  for (let i = 0; i < 20; i++) {
+    await thymer.act('Revert');
+    await thymer.check(500);
+  }
+  assert.deepEqual(thymer.writes.map(([id]) => id), lines.slice(1).map(([id]) => id).reverse());
+  assert.equal(thymer.button('Revert').disabled, true);
+});
+
+test('a second click on "Revert last change" does nothing while the first one runs, and for 500 ms after it', async () => {
+  const thymer = await startWriting([['l1', 'We utilize it.'], ['l2', 'They utilize it.']]);
+  await thymer.act('Replace');
+  await thymer.act('Replace');
+  thymer.writes.length = 0;
+  const revert = thymer.button('Revert');
+  revert.click();
+  revert.click();
+  assert.equal(thymer.button('Revert').disabled, true);
+  await thymer.check(0);
+  await thymer.check(500);
+  revert.click();
+  assert.equal(thymer.button('Revert').disabled, true);
+  await thymer.check(499);
+  assert.deepEqual([thymer.writes, thymer.button('Revert').disabled], [[['l2', 'They utilize it.']], true]);
+  await thymer.check(1);
+  assert.equal(thymer.button('Revert').disabled, false);
+});
+
+test('while a fix waits, a revert cannot take an older action', async () => {
+  const thymer = await startWriting([['l1', 'We utilize it.'], ['l2', 'They utilize it.']]);
+  await thymer.act('Replace');
+  thymer.window.fire('keydown');
+  const revert = thymer.button('Revert');
+  thymer.button('Replace').click();
+  assert.equal(thymer.button('Revert').disabled, true);
+  revert.click();
+  await thymer.check(1500);
+  await thymer.check(500);
+  assert.deepEqual(thymer.writes, [['l1', 'We use it.'], ['l2', 'They use it.']]);
+});
+
+test('a closed note keeps its list and blocks no older one, and a deleted line does not block either', async () => {
+  const notes = { n2: { title: 'Other', lines: [['k1', 'They utilize it.'], ['k2', 'You utilize it.']] } };
+  const thymer = await startWriting([['l1', 'We utilize it.']], { notes, shown: ['n1', 'n2'] });
+  const [first, second] = thymer.sdk.panels;
+  thymer.fire('panel.focused', { panel: second });
+  await thymer.act('Replace');
+  await thymer.act('Replace');
+  thymer.fire('panel.focused', { panel: first });
+  await thymer.act('Replace');
+  thymer.writes.length = 0;
+  thymer.close('n1');
+  assert.equal(thymer.button('Revert').textContent, 'Revert last change in "Other"');
+  thymer.notes.n2.lines.pop();
+  await thymer.act('Revert');
+  await thymer.check(500);
+  assert.deepEqual(thymer.writes, []);
+  await thymer.act('Revert');
+  await thymer.check(500);
+  assert.deepEqual([thymer.writes, thymer.button('Revert').disabled], [[['k1', 'They utilize it.']], true]);
+  await thymer.reopen('n1');
+  assert.equal(thymer.button('Revert').textContent, 'Revert last change in "My note"');
+  await thymer.act('Revert');
+  assert.deepEqual(thymer.writes[1], ['l1', 'We utilize it.']);
+});
+
+test('a note that closes during the revert keeps its list', async () => {
+  const thymer = await startWriting();
+  await thymer.act('Replace');
+  thymer.window.fire('keydown');
+  thymer.button('Revert').click();
+  thymer.close('n1');
+  await thymer.check(1500);
+  await thymer.check(500);
+  assert.equal(thymer.writes.length, 1);
+  await thymer.reopen('n1');
+  await thymer.act('Revert');
+  assert.deepEqual(thymer.writes[1], ['l1', 'We do this in order to win.']);
+});
+
+test('unload during the wait writes nothing, and removes the listener and the timers', async () => {
+  const thymer = await startWriting();
+  thymer.window.fire('keydown');
+  thymer.button('Replace').click();
+  await thymer.check(0);
+  thymer.plugin.onUnload();
+  assert.deepEqual([thymer.window.listeners.length, thymer.clock.timers.size], [0, 0]);
+  await thymer.check(5000);
+  assert.deepEqual(thymer.writes, []);
+  const again = await startWriting();
+  await again.act('Replace');
+  await again.act('Revert');
+  again.plugin.onUnload();
+  assert.equal(again.clock.timers.size, 0);
 });
