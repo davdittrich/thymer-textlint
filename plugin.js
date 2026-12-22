@@ -6,8 +6,11 @@ import { createStore } from './src/store.js';
 import { renderPanel } from './src/view.js';
 
 const PANEL = 'prose-panel';
+/** What the notices call the entries of the store. */
+const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes' };
 
 /** @typedef {import('./src/checker.js').Finding} Finding */
+/** @typedef {import('./src/store.js').Entries} Entries */
 
 export class Plugin extends AppPlugin {
   /** @type {Map<string, Finding[]>} */ findings = new Map();
@@ -15,19 +18,22 @@ export class Plugin extends AppPlugin {
   /** The notes that a panel showed at the last event. @type {Set<string>} */ shownIds = new Set();
   /** The note that had the focus last. @type {string | null} */ activeId = null;
   /** @type {PluginPanel | null} */ panel = null;
+  /** The damaged entries that the store reset. @type {Set<keyof Entries>} */ reset = new Set();
+  /** The entries that the browser did not save. @type {Set<keyof Entries>} */ unsaved = new Set();
   /** @type {string[]} */ handlers = [];
   /** @type {PluginCommandPaletteCommand[]} */ commands = [];
   /** Whether an `open` is creating our panel now. */ opening = false;
   /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
 
   onLoad() {
-    this.store = createStore(localStorage, this.getWorkspaceGuid());
+    const store = this.store = createStore(localStorage, this.getWorkspaceGuid(), (name) => this.reset.add(name));
     this.workerUrl = URL.createObjectURL(new Blob([PROSE_WORKER], { type: 'text/javascript' }));
     this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis });
     this.configure();
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
+      settings: () => ({ languages: store.get('languages'), undecided: store.get('general').undecided }),
       clock: globalThis,
       onFindings: (id, findings) => { this.findings.set(id, findings); this.render(); },
       onState: (id, state) => { this.states.set(id, state); this.render(); },
@@ -91,12 +97,23 @@ export class Plugin extends AppPlugin {
     this.checker?.refresh();
   }
 
+  /** Changes an entry of the settings. The panel says if the browser does not save it. @template {keyof Entries} K @param {K} name @param {(old: Entries[K]) => Entries[K]} change */
+  save(name, change) {
+    if (this.store?.set(name, change)) this.unsaved.delete(name);
+    else this.unsaved.add(name);
+  }
+
   /** Saves a general setting. @param {{ checking: boolean }} change */
   general(change) {
-    const saved = this.store?.set('general', (old) => ({ ...old, ...change }));
-    const state = `Checking is ${change.checking ? 'on' : 'off'}`;
-    this.toast(saved ? `${state} in this browser.` : `${state} until the reload. This browser did not save the setting.`);
+    this.save('general', (old) => ({ ...old, ...change }));
+    this.toast(`Checking is ${change.checking ? 'on' : 'off'} in this browser.`);
     this.checkNow();
+  }
+
+  /** Saves the language of a note. "auto" removes it. @param {string} noteId @param {import('./src/view.js').Choice} choice */
+  chooseLanguage(noteId, choice) {
+    this.save('languages', ({ [noteId]: _, ...others }) => (choice === 'auto' ? others : { ...others, [noteId]: choice }));
+    this.checker?.refresh();
   }
 
   /** @param {string} message */
@@ -235,14 +252,22 @@ export class Plugin extends AppPlugin {
       group.findings.push(finding);
       groups.set(group.id, group);
     }
+    // This can find a damaged entry, so it stands before the notices.
+    const languageChoice = this.store?.get('languages')[id] ?? 'auto';
     renderPanel(this.root(element), {
       title: this.data.getRecord(id)?.getName() ?? '',
       state: this.states.get(id),
+      languageChoice,
+      notices: [
+        ...[...this.reset].map((name) => `Prose could not read ${SETTINGS[name]}, so it reset them.`),
+        ...[...this.unsaved].map((name) => `This browser did not save ${SETTINGS[name]}. Your last change holds until the reload.`),
+      ],
       groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
     }, {
       onJump: ({ lineId }) => { this.jump(id, lineId); },
       onCheckNow: () => this.checkNow(),
       onGeneral: (change) => this.general(change),
+      onLanguage: (choice) => this.chooseLanguage(id, choice),
     });
   }
 }

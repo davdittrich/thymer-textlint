@@ -9,12 +9,14 @@ const answer = ({ lines }) => ({ n: 1, failed: [], matches: Object.fromEntries(l
   offset: m.index, length: 7, message: 'm', replacements: [], rule: { id: 'en.utilize', category: { id: 'wordy', name: 'Wordy phrases' } },
 }))])) });
 
-function setup({ note = {}, read, check = async (request) => answer(request) } = {}) {
+/** A note without a decision counts as English here, because most tests are not about the language. */
+function setup({ note = {}, read, settings = {}, check = async (request) => answer(request) } = {}) {
   const clock = fakeClock();
   const log = { requests: [], findings: [], states: [] };
   const checker = createChecker({
     read: read ?? (async (id) => ({ recordId: id, title: 'Title', titleEditable: false, lines: [], ...note })),
     check: (request) => { log.requests.push(request); return check(request); },
+    settings: () => ({ languages: {}, undecided: 'en', ...settings }),
     clock,
     onFindings: (id, findings) => log.findings.push([id, findings]),
     onState: (id, state) => log.states.push([id, state]),
@@ -303,4 +305,92 @@ test('stop() ends each waiting check', async () => {
   clock.tick(300);
   await settle();
   assert.deepEqual([clock.timers.size, log.states], [0, []]);
+});
+
+const DE = 'Wir sind am Morgen zum Markt gegangen, weil zu Hause nichts mehr da war, und es war kalt.';
+const EN = 'We went to the market in the morning because there was nothing left at home and it was cold.';
+const languages = (log) => log.requests.map((r) => r.language);
+/** Changes the note, and runs the check after the edit. */
+async function edit({ checker, clock }, change) {
+  change();
+  checker.touch('n1');
+  clock.tick(1000);
+  await settle();
+}
+
+test('checks a note in the language of its text, and says so', async () => {
+  for (const [text, language] of [[DE, 'de'], [EN, 'en'], ['Milch, Brot', null]]) {
+    const { log } = await opened({ note: { title: '', lines: [line('l1', text)] }, settings: { undecided: 'ask' } });
+    assert.deepEqual(languages(log), [language]);
+    assert.deepEqual(log.states.map(([, s]) => [s.kind, s.language]), [['checking', language], ['done', language]]);
+  }
+});
+
+test('the title and the mark of a link do not count for the language', async () => {
+  const link = { type: 'link', text: { link: 'https://example.test' } };
+  const lines = [line('l1', '', { segments: [{ type: 'text', text: 'Zu ' }, ...Array.from({ length: 20 }, () => link)] })];
+  const it = await opened({ note: { title: 'This is the title of the note', lines } });
+  assert.deepEqual(languages(it.log), ['de']);
+  // Also not for the 80 characters: the result was not kept.
+  await edit(it, () => { lines[0] = line('l1', 'The end.'); });
+  assert.deepEqual(languages(it.log), ['de', 'en']);
+});
+
+test('the choice of the user comes first, then the text, then the setting for undecided notes', async () => {
+  const run = async (text, settings) => languages((await opened({ note: { title: '', lines: [line('l1', text)] }, settings })).log)[0];
+  assert.equal(await run(DE, { languages: { n1: 'en' }, undecided: 'de' }), 'en');
+  assert.equal(await run(DE, { languages: { n2: 'en' }, undecided: 'en' }), 'de');
+  assert.equal(await run('Milch, Brot', { undecided: 'de' }), 'de');
+  assert.equal(await run('Milch, Brot', { undecided: 'en' }), 'en');
+});
+
+test('an English heading before German text does not decide the language, and all lines are checked again', async () => {
+  const lines = [line('l1', 'How we utilize the market', { type: 'heading' })];
+  const it = await opened({ note: { title: '', lines } });
+  assert.equal(it.log.findings.at(-1)[1].length, 1);
+  await edit(it, () => lines.push(line('l2', DE)));
+  assert.deepEqual(it.log.requests.map((r) => [r.language, r.lines.length]), [['en', 1], ['de', 2]]);
+  // The findings of the other language are gone before the first answer in the new one.
+  assert.deepEqual(it.log.findings.map(([, f]) => f.length), [1, 0, 1]);
+});
+
+test('keeps the language of a note with 80 characters until a refresh or until the note closes', async () => {
+  const lines = [line('l1', DE)];
+  const it = await opened({ note: { title: '', lines } });
+  await edit(it, () => lines.push(line('l2', EN), line('l3', EN)));
+  assert.deepEqual(it.log.requests.map((r) => [r.language, r.lines.length]), [['de', 1], ['de', 2]]);
+  it.checker.refresh();
+  await settle();
+  assert.deepEqual(it.log.requests.slice(2).map((r) => [r.language, r.lines.length]), [['en', 3]]);
+  lines.splice(1);
+  it.checker.drop('n1');
+  it.checker.touch('n1');
+  it.clock.tick(300);
+  await settle();
+  assert.equal(languages(it.log).at(-1), 'de');
+});
+
+test('keeps a language only from 80 characters on, and never the one of the setting', async () => {
+  const start = 'Das ist der Anfang ';
+  for (const [length, second] of [[79, 'en'], [80, 'de']]) {
+    const lines = [line('l1', start.padEnd(length, 'x'))];
+    const it = await opened({ note: { title: '', lines } });
+    await edit(it, () => { lines[0] = line('l1', EN); });
+    assert.deepEqual(languages(it.log), ['de', second], `${length}`);
+  }
+  const lines = [line('l1', 'Milch '.repeat(20))];
+  const it = await opened({ note: { title: '', lines }, settings: { undecided: 'en' } });
+  await edit(it, () => { lines[0] = line('l1', DE); });
+  assert.deepEqual(languages(it.log), ['en', 'de']);
+});
+
+test('a choice of the user works at the next refresh, and "Automatic" removes it', async () => {
+  const settings = { languages: {} };
+  const { checker, log } = await opened({ note: { title: '', lines: [line('l1', DE)] }, settings });
+  for (const languagesNow of [{ n1: 'en' }, {}]) {
+    settings.languages = languagesNow;
+    checker.refresh();
+    await settle();
+  }
+  assert.deepEqual(languages(log), ['de', 'en', 'de']);
 });

@@ -5,11 +5,20 @@ import { loadPlugin, removePlugin } from './plugin.js';
 
 const PHRASE = 'We do this in order to win.';
 const PLAIN = 'We do this to win.';
-// The SDK cannot run a command, so the test reaches the instance.
+const GERMAN = 'Das ist sehr gut, und wir tun es in order to win.';
+// Thymer drops a write when the page closes right after it.
+const SETTLE_MS = 10000;
+// The SDK cannot run a command, so the test reaches the instance. The German rules are off at first, so the test turns them on.
 const EXPOSE = `
 plugins = { Plugin: class Plugin extends plugins.Plugin {
   onLoad() { super.onLoad(); window.proseTest = this; }
   onUnload() { super.onUnload(); delete window.proseTest; }
+  configure() {
+    const { configure } = this.client;
+    this.client.configure = ({ rules, ...more }) => configure({ ...more, rules: { ...rules, de: rules.de.replaceAll('"on":false', '"on":true') } });
+    super.configure();
+    this.client.configure = configure;
+  }
 } };`;
 
 /** While Thymer reloads its list of notes, getRecord does not find a note for some milliseconds. So the page waits for it. */
@@ -78,17 +87,51 @@ async function shows(session, title, expected) {
 
 const FOUND = ['English: 1 finding', 'Wordy phrases (1)', 'Wordy phrases: consider another word for "in order to".'];
 const NOTHING = ['English: 0 findings'];
+const FOUND_GERMAN = ['German: 1 finding', 'Weak and vague words (1)', 'Weak and vague words: consider another word for "sehr".'];
+
+const choose = (session, value) => session.evaluate((language) => {
+  const select = document.querySelector('.prose-host').shadowRoot.querySelector('select');
+  select.value = language;
+  select.dispatchEvent(new Event('change'));
+}, value);
+
+/** Loads the page again. The panels can have other IDs after it, but the same order. */
+async function reload(session) {
+  const before = await session.evaluate(() => window.proseBefore);
+  await sleep(SETTLE_MS);
+  await session.evaluate(() => { window.proseOld = true; setTimeout(() => location.reload()); });
+  await until(() => session.evaluate(() => Boolean(!window.proseOld && window.proseHelper && window.proseTest)).catch(() => false), 'the page and both plugins start again');
+  await findRecord(session);
+  await until(() => session.evaluate((old) => {
+    const panels = window.proseHelper.ui.getPanels().filter((p) => !p.getNavigation()?.subId?.endsWith('-prose-panel'));
+    if (panels.length < old.length) return false;
+    window.proseBefore = old.map(([, navigation], i) => [panels[i].getId(), navigation]);
+    return true;
+  }, before), 'the panels open again');
+}
+
+/** The stored settings of Prose. The test puts them back, because a choice of the user is among them. */
+const settings = (session) => session.evaluate(() => ['general', 'languages'].map((name) => {
+  const key = `thymer-prose:${window.proseHelper.ws}:${name}`;
+  return [key, localStorage.getItem(key)];
+}));
+const putBack = (session, entries) => session.evaluate((old) => {
+  for (const [key, value] of old) value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
+}, entries);
 
 /**
  * A note with a wordy phrase shows its finding in the panel, and stays checked while it changes and after a second start.
  * The control: the same note without the phrase shows none.
+ * A German and an English note get only the rules of their language, and the language that the user chose stays after a reload.
  */
 export default async function (session) {
   await findRecord(session);
-  const [note, other] = [await session.createNote(), await session.createNote()];
-  const [title, otherTitle] = [await titleOf(session, note), await titleOf(session, other)];
+  const stored = await settings(session);
+  const [note, other, german] = [await session.createNote(), await session.createNote(), await session.createNote()];
+  const [title, otherTitle, germanTitle] = [await titleOf(session, note), await titleOf(session, other), await titleOf(session, german)];
   await addLine(session, note, PHRASE);
   await addLine(session, other, 'A plain line.');
+  await addLine(session, german, GERMAN);
   try {
     await show(session, note);
     const { code, css, conf, size } = await build();
@@ -159,6 +202,24 @@ export default async function (session) {
     await show(session, note);
     await shows(session, title, NOTHING);
     console.log(`control: ${NOTHING.join(' | ')}`);
+
+    await setLine(session, note, `${PHRASE} Sehr gut.`);
+    await shows(session, title, FOUND);
+    await show(session, german);
+    await shows(session, germanTitle, FOUND_GERMAN);
+    console.log(`German note: ${FOUND_GERMAN.join(' | ')} (the English note does not report "Sehr")`);
+    await choose(session, 'en');
+    await shows(session, germanTitle, FOUND);
+    await reload(session);
+    await show(session, german);
+    await session.evaluate(() => window.proseTest.open());
+    await shows(session, germanTitle, FOUND);
+    assert.equal(await session.evaluate(() => document.querySelector('.prose-host').shadowRoot.querySelector('select').value), 'en');
+    console.log(`language "English" chosen, page loaded again: ${FOUND.join(' | ')}`);
+    await choose(session, 'auto');
+    await shows(session, germanTitle, FOUND_GERMAN);
+    assert.deepEqual(await readLines(session, german), [[{ type: 'text', text: GERMAN }]], 'the plugin changed the note');
+    console.log('"Automatic": German again');
   } finally {
     // The plugin ends before the panels show other notes again. Thymer would keep an open panel of it, also after a restart.
     const ours = () => session.evaluate(() => {
@@ -170,6 +231,9 @@ export default async function (session) {
     await until(async () => await ours() === 0, 'the panel of the plugin closes');
     await removePlugin(session);
     await until(() => session.evaluate(() => !window.proseTest), 'the plugin ends');
+    await putBack(session, stored);
+    assert.deepEqual(await settings(session), stored);
+    console.log(`stored settings as before: ${stored.filter(([, value]) => value !== null).length} entries`);
     await showBefore(session);
   }
 }

@@ -468,3 +468,28 @@ pass desktop .../test/live/panel.live.js
 - **The panel itself can have the focus.** Then no event names the note beside it. The panel now shows the first open note.
 - **Compared with `docs/trial/check-lines.mjs`:** the same order of requests (batch, empty request, single lines, stop after three). One difference: an edit during a check does not stop the search for a line that hangs. The checker first ends the batch and then reads the note again. So a user who types without a pause cannot hide the line.
 - **Only in Node:** a line that hangs, a broken worker, an edit from another device, the setting for checking, and a rule that fails. The live test does not open the command palette. It calls the function of "Open panel" and sees that the three commands were added.
+
+## The language of a note (ttl-zjn.7, 2026-12-22)
+
+In the desktop app, a German scratch note gets only German rules and an English one only English rules. The language that was chosen in the panel stays after the page loads again. The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+```
+$ ls src/language.js        (before the change)
+ls: cannot access 'src/language.js': No such file or directory
+
+$ npm run test:live -- test/live/panel.live.js
+NOT TESTED web: Thorium runs without debugger port 9222
+panel without LT: English: 1 finding | Wordy phrases (1) | Wordy phrases: consider another word for "in order to". (157219 bytes)
+German note: German: 1 finding | Weak and vague words (1) | Weak and vague words: consider another word for "sehr". (the English note does not report "Sehr")
+language "English" chosen, page loaded again: English: 1 finding | Wordy phrases (1) | Wordy phrases: consider another word for "in order to".
+"Automatic": German again
+stored settings as before: 0 entries
+pass desktop .../test/live/panel.live.js
+```
+
+- **German rules in the live test.** They are off in the plugin (see the decision list). The test turns them on in its own copy.
+- **The stored language.** The test reads the two settings of Prose first, and puts them back at the end. There were none before, and there are none now.
+- **Loading the page again.** The test waits 10 seconds first, because Thymer drops a write when the page closes right after it. The panel, the helper plugin and "Prose (test)" came back without a person.
+- **Rules.** `weasel-words-german` has 28 entries and gives 28 rules. "zu viele" and "zu wenige" give no finding.
+- **`detect`** has the 88 German and 80 English words of the prototype. `test/language.test.js` has one own text of four sentences in each of the six other languages, and each is undecided. The measurement with Wikipedia was not repeated.
+- **Only in Node:** an undecided note, a damaged setting, a browser that does not save, and the stored language for undecided notes. No neutral rule is built yet, so the Node test adds one.

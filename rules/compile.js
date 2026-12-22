@@ -8,7 +8,7 @@ import { fetchSources, readCached } from './fetch.js';
 import { read as lists } from './readers/lists.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'write-good';
+export const LAST = 'weasel-words-german';
 const READERS = { lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */

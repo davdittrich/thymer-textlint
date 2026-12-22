@@ -8,6 +8,7 @@ There is nothing to install yet. The user guide grows with the plugin.
 
 - Prose checks each note that you open, and again about a second after an edit, also after an edit from another device. The panel shows the findings of the note that you used last. "Go to line" shows the place in the note.
 - Three commands are in the command palette: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". "Check this note" checks all open notes again. The panel has buttons for the first and the third.
+- Prose checks each note in one language, English or German. It takes the language from the common words of the note, without the title. The panel shows it, and you can choose another one there. Your choice stays until you choose "Automatic". If the language is unclear, the panel asks, and only rules for all languages check the note.
 - If a line takes too long, Prose skips it and names it in the panel. It checks this line again after a change of its text or after "Check this note".
 
 [LanguageTool for Thymer](https://github.com/davdittrich/thymer-languagetool) is optional. Prose works without it. LanguageTool adds spelling and more grammar.
@@ -18,7 +19,7 @@ Checking runs on your device and needs no network. No note text leaves the devic
 
 ## Limits
 
-Prose checks style, not spelling. It knows English and German only. It does not check a line with more than 5,000 characters, and the panel names such a line. The setting for checking stays in this browser.
+Prose checks style, not spelling. It knows English and German only. It does not check a line with more than 5,000 characters, and the panel names such a line. Your settings, also the languages that you chose, stay in this browser. If Prose cannot read or save them, the panel says so.
 
 ## Propose a rule
 

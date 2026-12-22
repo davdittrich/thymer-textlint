@@ -84,13 +84,18 @@ test('a notice names its archive, and a source without a licence file gets no te
   assert.doesNotMatch(notice, /package\.json of/);
 });
 
-test('the committed files hold each of the 1,191 entries of write-good once', () => {
+test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'write-good');
-  const entries = Object.values(json('built/coverage.json'));
-  assert.equal(entries.reduce((sum, { n = 1 }) => sum + n, 0), 1191);
-  assert.equal(json('sources.json').find((s) => s.name === 'write-good').count, 1191);
-  assert.deepEqual(entries.filter((e) => !e.rules).map((e) => e.reason), ['Not built yet', 'Not built yet']);
+  assert.equal(LAST, 'weasel-words-german');
+  const coverage = Object.entries(json('built/coverage.json'));
+  for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28]]) {
+    assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
+    assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
+  }
+  assert.deepEqual(coverage.filter(([, e]) => !e.rules).map(([, e]) => e.reason), ['Not built yet', 'Not built yet']);
   const rule = json('built/en.json').find((r) => r.id === 'en.in-order-to');
   assert.deepEqual([rule.group, rule.pattern, rule.on], ['wordy', ['in', 'order', 'to'], true]);
+  const de = json('built/de.json');
+  assert.equal(de.length, 28);
+  assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });
 });

@@ -1,6 +1,7 @@
 // @ts-check
 // When a note is checked, and what its findings are. Text enters only through `read`.
-import { buildChunks, mapMatches, parts, segmentsEqual } from 'thymer-languagetool/src/text.js';
+import { buildChunks, mapMatches, parts, SEGMENT_MARK, segmentsEqual, TITLE } from 'thymer-languagetool/src/text.js';
+import { detect } from './language.js';
 
 /** An opened note waits, so a quick look at it starts no check. An edit waits longer, and later edits do not restart the wait. */
 const OPENED_MS = 300;
@@ -12,6 +13,8 @@ const LINES = 200;
 const MAX_LENGTH = 5000;
 /** A line that hangs costs a time limit, so a note full of them costs about 20 seconds per check. */
 const MAX_HUNG = 3;
+/** The language of a shorter text can change with the next words, so it is not kept. */
+const KEEP_LENGTH = 80;
 
 /** @typedef {import('thymer-languagetool/src/text.js').Issue} Finding */
 /**
@@ -25,8 +28,10 @@ const MAX_HUNG = 3;
  *   checked: boolean, findings: Finding[] }} Line
  */
 /**
- * lines: in the order of the note. run: the check that runs now. changed: the note must be read again.
- * @typedef {{ timer: any, lines: Map<string, Line>, run: object | null, changed: boolean }} Note
+ * lines: in the order of the note. language: of the last check. kept: the language that the text of the note decided.
+ * run: the check that runs now. changed: the note must be read again.
+ * @typedef {{ timer: any, lines: Map<string, Line>, language: import('./words.js').Language, kept: import('./words.js').Language,
+ *   run: object | null, changed: boolean }} Note
  */
 
 /** @param {Finding} a @param {Finding} b */
@@ -38,12 +43,13 @@ const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.li
  * @param {{
  *   read: (noteId: string) => Promise<import('thymer-languagetool/src/text.js').NoteInput | null>,
  *   check: (request: import('./worker-client.js').Request) => Promise<import('./worker-client.js').Answer | null>,
+ *   settings: () => { languages: import('./store.js').Entries['languages'], undecided: import('./store.js').Entries['general']['undecided'] },
  *   clock: import('./worker-client.js').Clock,
  *   onFindings: (noteId: string, findings: Finding[]) => void,
  *   onState: (noteId: string, state: State) => void,
  * }} deps
  */
-export function createChecker({ read, check, clock, onFindings, onState }) {
+export function createChecker({ read, check, settings, clock, onFindings, onState }) {
   /** The open notes. @type {Map<string, Note>} */
   const notes = new Map();
   /** The texts that got no answer. @type {Set<string>} */
@@ -52,8 +58,6 @@ export function createChecker({ read, check, clock, onFindings, onState }) {
   const skip = (l) => l.chunk.plainText.length > MAX_LENGTH || hung.has(l.chunk.plainText);
   /** @type {string[]} */
   let failedRules = [];
-  // shortcut: each note counts as English, because only English rules exist. ttl-zjn.7 decides the language.
-  const language = 'en';
 
   /** Takes the lines of a note that was read. A line whose segments did not change stays the same object. @param {Note} note @param {import('thymer-languagetool/src/text.js').NoteInput} input */
   function update(note, input) {
@@ -65,6 +69,17 @@ export function createChecker({ read, check, clock, onFindings, onState }) {
     }));
   }
 
+  /** The user decides, then the kept result, then the text without the title, then the setting. @param {string} noteId @param {Note} note */
+  function decide(noteId, note) {
+    const { languages, undecided } = settings();
+    if (languages[noteId]) return languages[noteId];
+    if (note.kept) return note.kept;
+    const texts = [...note.lines.values()].filter((l) => l.id !== TITLE).map((l) => l.chunk.plainText);
+    const found = detect(texts);
+    if (texts.join('').replaceAll(SEGMENT_MARK, '').length >= KEEP_LENGTH) note.kept = found;
+    return found ?? (undecided === 'ask' ? null : undecided);
+  }
+
   /** @param {string} noteId @param {Note} note */
   async function run(noteId, note) {
     const mine = note.run = {};
@@ -72,11 +87,11 @@ export function createChecker({ read, check, clock, onFindings, onState }) {
     const old = () => note.run !== mine;
     const show = () => onFindings(noteId, [...note.lines.values()].flatMap((l) => (skip(l) ? [] : l.findings)));
     const state = (/** @type {State['kind']} */ kind, /** @type {string} */ error = '') => onState(noteId, {
-      kind, language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, ...(error && { error }) },
+      kind, language: note.language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, ...(error && { error }) },
     });
     /** Whether an answer came for this check. @param {Line[]} lines */
     const send = async (lines) => {
-      const answer = await check({ language, lines: lines.map((l) => ({ id: l.id, text: l.chunk.plainText })) });
+      const answer = await check({ language: note.language, lines: lines.map((l) => ({ id: l.id, text: l.chunk.plainText })) });
       if (old() || !answer) return false;
       failedRules = answer.failed;
       for (const line of lines) {
@@ -127,6 +142,14 @@ export function createChecker({ read, check, clock, onFindings, onState }) {
             return state('off');
           }
           update(note, input);
+          const language = decide(noteId, note);
+          if (language !== note.language) {
+            note.language = language;
+            const lines = [...note.lines.values()];
+            const shown = lines.some((l) => l.findings.length);
+            for (const line of lines) Object.assign(line, { checked: false, findings: [] });
+            if (shown) show();
+          }
           todo = [...note.lines.values()].filter((l) => !l.checked && !skip(l));
           if (todo.length) state('checking');
           else show();
@@ -155,7 +178,7 @@ export function createChecker({ read, check, clock, onFindings, onState }) {
   /** The note was opened or edited. @param {string} noteId */
   function touch(noteId) {
     const known = notes.get(noteId);
-    const note = known ?? { timer: null, lines: new Map(), run: null, changed: false };
+    const note = known ?? { timer: null, lines: new Map(), language: null, kept: null, run: null, changed: false };
     notes.set(noteId, note);
     if (note.run) note.changed = true;
     else note.timer ??= clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
@@ -173,10 +196,11 @@ export function createChecker({ read, check, clock, onFindings, onState }) {
     touch,
     /** The note was closed. */
     drop,
-    /** Checks all lines of the open notes at once, also the skipped ones. */
+    /** Checks all lines of the open notes at once, also the skipped ones, and decides their languages again. */
     refresh() {
       hung.clear();
       for (const [noteId, note] of notes) {
+        note.kept = null;
         for (const line of note.lines.values()) line.checked = false;
         run(noteId, note);
       }

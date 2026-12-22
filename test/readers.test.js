@@ -27,6 +27,16 @@ test('write-good: one entry per list item and check, and a rule for each but two
   assert.equal(rule('write-good:illusion:illusion'), undefined);
 });
 
+test('weasel-words-german: one entry and one rule per word, also with umlauts, and "zu viele" is an exception', () => {
+  const { entries, rules } = read({ 'package/weasel.js': "var weasels = [\n  'überaus',\n  'ganz schön',\n  'viele'\n];\nvar exceptions = ['viele'];" }, { name: 'weasel-words-german' });
+  assert.deepEqual(entries.map((e) => e.id), ['überaus', 'ganz schön', 'viele'].map((word) => `weasel-words-german:list:${word}`));
+  assert.deepEqual(rules, [
+    { from: ['weasel-words-german:list:überaus'], pattern: 'überaus' },
+    { from: ['weasel-words-german:list:ganz schön'], pattern: 'ganz schön' },
+    { from: ['weasel-words-german:list:viele'], pattern: 'viele', not: ['zu viele'] },
+  ]);
+});
+
 test('reads the source as data: a list that is no plain list of texts stops the build', () => {
   globalThis.ran = false;
   assert.throws(() => read({ ...FILES, 'package/e-prime.js': "var toBe = ['a', (globalThis.ran = true, 'b')];" }, { name: 'write-good' }), /toBe/);

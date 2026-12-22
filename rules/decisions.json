@@ -12,7 +12,8 @@
     "write-good:cliches": "cliche",
     "write-good:e-prime": "usage",
     "write-good:so": "weak",
-    "write-good:there-is": "wordy"
+    "write-good:there-is": "wordy",
+    "weasel-words-german": "weak"
   },
   "defaultOn": ["wordy"],
   "cannotApply": {

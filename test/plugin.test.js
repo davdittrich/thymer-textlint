@@ -19,8 +19,8 @@ const only = (target, seen, name = 'SDK') => new Proxy(target, {
   },
 });
 
-/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. */
-function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage() } = {}) {
+/** Runs the real bundle, with the real worker code, in a Thymer that allows only reads. `rules` can change the rules on their way to the worker. */
+function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage(), rules = (built) => built } = {}) {
   const clock = fakeClock();
   const doc = fakeDocument();
   const seen = [];
@@ -75,7 +75,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
       workers.push(this);
     }
 
-    postMessage(data) { const copy = structuredClone(data); setImmediate(() => this.ended || this.scope.onmessage({ data: copy })); }
+    postMessage(data) { const copy = structuredClone(data.rules ? { ...data, rules: rules(data.rules) } : data); setImmediate(() => this.ended || this.scope.onmessage({ data: copy })); }
 
     terminate() { this.ended = true; }
   }
@@ -97,6 +97,15 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
     async command(label) { commands.find((c) => c.label === label).onSelected(); for (let i = 0; i < 10; i++) await settle(); },
     /** Presses a button of the panel. */
     press: (label) => all(sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.tagName === 'BUTTON' && e.textContent === label).click(),
+    /** Chooses the language of the note in the panel. */
+    async choose(value) {
+      const select = all(sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.tagName === 'SELECT');
+      select.value = value;
+      select.listeners.change();
+      for (let i = 0; i < 10; i++) await settle();
+    },
+    /** The marked words of the findings in the panel. */
+    found: () => [...thymer.shows().matchAll(/consider another word for "([^"]+)"/g)].map(([, word]) => word),
     restart() { thymer.plugin.onUnload(); thymer.plugin = load(); },
     fire: (name, ev = {}) => { for (const [id, fn] of handlers) if (id.startsWith(`${name}#`)) fn(ev); },
     /** Runs the waiting check to its end. */
@@ -107,7 +116,8 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   return thymer;
 }
 const NOTE = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'A plain line.']] } };
-const BUTTONS = 'Check this note | Turn checking off';
+const LANGUAGE = 'Automatic | English | German';
+const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off`;
 const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | Wordy phrases: consider another word for "in order to". | Go to line`;
 /** An edit on this device or on another one. */
 const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal } });
@@ -150,7 +160,7 @@ test('checks no line of another note that stands in the open note', async () => 
 });
 
 test('follows the note that has the focus, and forgets a closed note', async () => {
-  const thymer = start({ ...NOTE, n2: { title: 'Other', lines: [['k1', 'Plain.']] } }, { shown: ['n1', 'n2'] });
+  const thymer = start({ ...NOTE, n2: { title: 'Other', lines: [['k1', 'This is plain.']] } }, { shown: ['n1', 'n2'] });
   await thymer.plugin.open();
   await thymer.check();
   assert.equal(thymer.shows(), FINDING);
@@ -167,7 +177,7 @@ test('follows the note that has the focus, and forgets a closed note', async () 
 });
 
 test('shows a note that opens while the panel itself has the focus', async () => {
-  const thymer = start({ ...NOTE, n2: { title: 'Other', lines: [['k1', 'Plain.']] } });
+  const thymer = start({ ...NOTE, n2: { title: 'Other', lines: [['k1', 'This is plain.']] } });
   await thymer.plugin.open();
   thymer.sdk.panels.reverse();
   const note = thymer.sdk.panels[1];
@@ -317,7 +327,7 @@ test('checking stays off after a reload, reads no note and starts no worker, unt
   await thymer.plugin.open();
   await thymer.check();
   await thymer.command('Prose: Turn checking on or off');
-  const off = 'My note | Off | Check this note | Turn checking on';
+  const off = `My note | Off | ${LANGUAGE} | Check this note | Turn checking on`;
   assert.equal(thymer.shows(), off);
   thymer.restart();
   await thymer.check();
@@ -330,13 +340,80 @@ test('checking stays off after a reload, reads no note and starts no worker, unt
   assert.deepEqual(thymer.toasts, ['Checking is off in this browser.', 'Checking is on in this browser.']);
 });
 
-test('says when the browser does not save the setting', async () => {
+test('the panel says when the browser does not save a setting, until it saves it', async () => {
   const thymer = start(NOTE);
   await thymer.plugin.open();
+  const { setItem } = thymer.storage;
   thymer.storage.setItem = () => { throw new Error('QuotaExceededError'); };
   await thymer.command('Prose: Turn checking on or off');
-  assert.match(thymer.shows(), / \| Off \| /);
-  assert.deepEqual(thymer.toasts, ['Checking is off until the reload. This browser did not save the setting.']);
+  assert.match(thymer.shows(), /^This browser did not save the general settings\. Your last change holds until the reload\. \| My note \| Off \| /);
+  await thymer.choose('de');
+  assert.match(thymer.shows(), /\| This browser did not save the languages that you chose for notes\. Your last change holds until the reload\. \| My note/);
+  thymer.storage.setItem = setItem;
+  await thymer.command('Prose: Turn checking on or off');
+  await thymer.choose('en');
+  assert.equal(thymer.shows(), FINDING);
+});
+
+/** Each rule is on, and one more is for every language. */
+const allRules = ({ en, de }) => {
+  const on = (text) => JSON.stringify(JSON.parse(text).map((rule) => ({ ...rule, on: true })));
+  return { en: on(en), de: on(de), any: JSON.stringify([{ id: 'any.neutral', group: 'usage', pattern: ['neutral'], on: true }]) };
+};
+
+test('CUJ 6: a German note gets only German and neutral rules, an English one only English and neutral, an undecided one only neutral', async () => {
+  const words = 'neutral, sehr, very';
+  for (const [text, name, found] of [
+    [`Das ist ein Satz auf Deutsch, und er hat Wörter: ${words}`, 'German', ['neutral', 'sehr']],
+    [`They went to the market with some words: ${words}`, 'English', ['neutral', 'very']],
+    ['Milch, Brot, Butter, Salz, Pfeffer, neutral, sehr, very', 'Undecided language', ['neutral']],
+  ]) {
+    const thymer = start({ n1: { title: 'My note', lines: [['l1', text]] } }, { rules: allRules });
+    await thymer.plugin.open();
+    await thymer.check();
+    assert.deepEqual([thymer.shows().split(' | ')[1], thymer.found().sort()], [`${name}: ${found.length} finding${found.length === 1 ? '' : 's'}`, found]);
+  }
+});
+
+test('CUJ 7: the language that the user chose changes the findings, also after a reload, until "Automatic"', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'Sehr gut: The Voice of Germany, very British']] } }, { rules: allRules });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.deepEqual([thymer.shows().split(' | ')[1], thymer.found()], ['English: 1 finding', ['very']]);
+  await thymer.choose('de');
+  assert.deepEqual([thymer.shows().split(' | ')[1], thymer.found()], ['German: 1 finding', ['Sehr']]);
+  thymer.restart();
+  await thymer.check();
+  assert.deepEqual([thymer.shows().split(' | ')[1], thymer.found()], ['German: 1 finding', ['Sehr']]);
+  await thymer.choose('auto');
+  assert.deepEqual([thymer.shows().split(' | ')[1], thymer.found()], ['English: 1 finding', ['very']]);
+  assert.equal(thymer.storage.getItem('thymer-prose:ws1:languages'), '{}');
+  assert.deepEqual(thymer.seen, []);
+});
+
+test('the stored language for undecided notes works', async () => {
+  const storage = fakeStorage([['thymer-prose:ws1:general', '{"checking":true,"undecided":"de"}']]);
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'Milch, Brot']] } }, { storage });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.equal(thymer.shows(), `My note | German: 0 findings | ${BUTTONS}`);
+});
+
+test('CUJ 5: a damaged entry is reset alone, and the panel says so until the reload', async () => {
+  const [general, languages] = ['thymer-prose:ws1:general', 'thymer-prose:ws1:languages'];
+  const DAMAGED = { [general]: 'the general settings', [languages]: 'the languages that you chose for notes' };
+  for (const [damaged, label] of Object.entries(DAMAGED)) {
+    const storage = fakeStorage([[general, '{"checking":true,"undecided":"de"}'], [languages, '{"n1":"en"}'], [damaged, '{']]);
+    const thymer = start(NOTE, { storage });
+    await thymer.plugin.open();
+    await thymer.check();
+    assert.equal(thymer.shows(), `Prose could not read ${label}, so it reset them. | ${FINDING}`);
+    assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask"}' : '{"checking":true,"undecided":"de"}');
+    assert.equal(storage.getItem(languages), damaged === languages ? '{}' : '{"n1":"en"}');
+    thymer.restart();
+    await thymer.check();
+    assert.equal(thymer.shows(), FINDING);
+  }
 });
 
 test('"Go to line" shows the line in the panel of the note, and the first line for the title', async () => {

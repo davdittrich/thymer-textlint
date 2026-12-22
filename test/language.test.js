@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { detect } from '../src/language.js';
+
+const EN = 'We went to the market in the morning because there was nothing left at home.';
+const DE = 'Wir sind am Morgen zum Markt gegangen, weil zu Hause nichts mehr da war.';
+
+test('English and German, also as one sentence, in capitals, and with umlauts', () => {
+  assert.equal(detect([EN]), 'en');
+  assert.equal(detect([DE]), 'de');
+  assert.equal(detect([DE.toUpperCase()]), 'de');
+  assert.equal(detect(['Tee für Gäste']), 'de');
+});
+
+test('undecided without common words, without any word, and in a tie', () => {
+  for (const texts of [[], ['', '12 % – !'], ['Milch, Brot, Butter'], ['the der']]) assert.equal(detect(texts), null, texts.join());
+});
+
+test('a mixed note has the language with more common words', () => {
+  assert.equal(detect([EN, DE, 'Das ist der Rest, und er ist auf Deutsch.']), 'de');
+  assert.equal(detect([DE, EN, 'This is the rest, and it is in English.']), 'en');
+});
+
+test('the common words must be 15% of all words', () => {
+  const others = (n) => Array.from({ length: n }, () => 'Milch').join(' ');
+  assert.equal(detect([`the of and ${others(17)}`]), 'en');
+  assert.equal(detect([`the of and ${others(18)}`]), null);
+});
+
+test('the mark for a link is no word', () => {
+  assert.equal(detect([`the ${'<seg/> '.repeat(20)}`]), 'en');
+});
+
+// The six other languages of the measurement in the design. The texts are written for this test.
+const OTHERS = {
+  French: 'La ville se trouve au bord de la mer. Les habitants vivent de la pêche et du commerce depuis des siècles. En été, les touristes arrivent pour les plages et pour le vieux port. Le musée raconte son histoire, et une grande fête a lieu en août.',
+  Spanish: 'La ciudad está junto al mar. Sus habitantes viven de la pesca y del comercio desde hace siglos. En verano llegan los turistas por las playas y por el puerto antiguo. El museo cuenta su historia, y en agosto se celebra una gran fiesta.',
+  Dutch: 'De stad ligt aan zee. De inwoners leven al eeuwen van de visserij en de handel. In de zomer komen toeristen voor het strand en de oude haven. Het museum vertelt de geschiedenis van de stad, en elk jaar wordt er een groot feest gevierd.',
+  Italian: 'La città si trova sul mare. Gli abitanti vivono da secoli di pesca e di commercio. In estate arrivano i turisti per le spiagge e per il vecchio porto. Il museo racconta la sua storia, e in agosto si tiene una grande festa.',
+  Portuguese: 'A cidade fica junto ao mar. Os habitantes vivem da pesca e do comércio há séculos. No verão chegam os turistas para ver as praias e o porto antigo. O museu conta a sua história, e em agosto há uma grande festa.',
+  Swedish: 'Staden ligger vid havet. Invånarna har levt av fiske och handel i flera hundra år. På sommaren kommer turister till stränderna och den gamla hamnen. Museet berättar om stadens historia, och varje år hålls en stor fest på torget.',
+};
+for (const [name, text] of Object.entries(OTHERS)) test(`${name} is undecided`, () => assert.equal(detect(text.split(/(?<=\.) /)), null));

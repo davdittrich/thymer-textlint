@@ -19,14 +19,21 @@ function list(code, name) {
 /** @typedef {{ from: string[], pattern: string | import('../../src/engine.js').Position[], not?: string[] }} SourceRule a text is a phrase */
 /** @typedef {{ entries: { id: string }[], rules: SourceRule[] }} Read */
 
+/** @param {string} name @param {string[]} texts */
+const phrases = (name, texts) => texts.map((entry) => ({ list: name, entry, pattern: entry }));
+
+/** The words of a `weasel.js`. Its exceptions give no finding after the word `too`. @param {string} code @param {string} name @param {string} too */
+function weasels(code, name, too) {
+  const exceptions = list(code, 'exceptions');
+  return phrases(name, list(code, 'weasels')).map((e) => (exceptions.includes(e.entry) ? { ...e, not: [`${too} ${e.entry}`] } : e));
+}
+
 /** @type {Record<string, (files: Record<string, string>) => { list: string, entry: string, pattern?: SourceRule['pattern'], not?: string[] }[]>} */
 const SOURCES = {
   'write-good': (files) => {
-    const phrases = (/** @type {string} */ name, /** @type {string[]} */ texts) => texts.map((entry) => ({ list: name, entry, pattern: entry }));
     const start = { word: [{ at: /** @type {const} */ ('start') }] };
-    const exceptions = list(files['package/weasel.js'], 'exceptions');
     return [
-      ...phrases('weasel', list(files['package/weasel.js'], 'weasels')).map((e) => (exceptions.includes(e.entry) ? { ...e, not: [`too ${e.entry}`] } : e)),
+      ...weasels(files['package/weasel.js'], 'weasel', 'too'),
       // The list holds stems, and the expression of the source adds the "y".
       ...phrases('adverb', [...list(files['package/adverbs.js'], 'adverbs').map((stem) => `${stem}y`), ...list(files['package/adverbs.js'], 'weakens')]),
       ...phrases('too-wordy', list(files['package/too-wordy.js'], 'wordyWords')),
@@ -38,6 +45,7 @@ const SOURCES = {
       { list: 'illusion', entry: 'illusion' },
     ];
   },
+  'weasel-words-german': (files) => weasels(files['package/weasel.js'], 'list', 'zu'),
 };
 
 /** @param {Record<string, string>} files path -> text @param {{ name: string }} source @returns {Read} */
