@@ -1657,8 +1657,8 @@ very after our just think where much before too any same well must because here 
 they i`)
   };
   var PERCENT = 15;
-  function detect(texts2) {
-    const words = texts2.flatMap(prose).flatMap((text) => text.toLowerCase().match(/\p{L}+/gu) ?? []);
+  function detect(texts) {
+    const words = texts.flatMap(prose).flatMap((text) => text.toLowerCase().match(/\p{L}+/gu) ?? []);
     const [de, en] = [WORDS.de, WORDS.en].map((common) => words.filter((word) => common.has(word)).length);
     if (de === en || Math.max(de, en) * 100 < PERCENT * words.length) return null;
     return de > en ? "de" : "en";
@@ -1738,7 +1738,7 @@ they i`)
     return fixes2 ? { noteId: picks[0].finding.recordId, lineId: line.id, base: line.segments, next: stored(next), fixes: fixes2 } : null;
   }
   __name(changeOf, "changeOf");
-  function createChecker({ read, check, settings, clock, onFindings, onState }) {
+  function createChecker({ read, check: check2, settings, clock, onFindings, onState }) {
     const notes = /* @__PURE__ */ new Map();
     const hung = /* @__PURE__ */ new Set();
     const hungNotes = /* @__PURE__ */ new Set();
@@ -1770,9 +1770,9 @@ they i`)
       const { languages: languages2, undecided } = settings();
       if (languages2[noteId]) return languages2[noteId];
       if (note.kept) return note.kept;
-      const texts2 = [...note.lines.values()].filter((l) => l.id !== TITLE).map((l) => l.chunk.plainText);
-      const found = detect(texts2);
-      if (texts2.flatMap(prose).join("").length >= KEEP_LENGTH) note.kept = found;
+      const texts = [...note.lines.values()].filter((l) => l.id !== TITLE).map((l) => l.chunk.plainText);
+      const found = detect(texts);
+      if (texts.flatMap(prose).join("").length >= KEEP_LENGTH) note.kept = found;
       return found ?? (undecided === "ask" ? null : undecided);
     }
     __name(decide, "decide");
@@ -1793,7 +1793,7 @@ they i`)
         detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), ...error && { error } }
       }), "state");
       const send = /* @__PURE__ */ __name(async (lines) => {
-        const answer = await check({ language: note.language, lines: lines.map((l) => ({ id: l.id, text: l.chunk.plainText })) });
+        const answer = await check2({ language: note.language, lines: lines.map((l) => ({ id: l.id, text: l.chunk.plainText })) });
         if (old() || !answer) return false;
         failedRules = answer.failed;
         for (const line of lines) {
@@ -1808,7 +1808,7 @@ they i`)
       }, "works");
       const checkWhole = /* @__PURE__ */ __name(async () => {
         if (hungNotes.has(noteId)) return;
-        const answer = await check({ language: note.language, note: wholeNote(note.raw) });
+        const answer = await check2({ language: note.language, note: wholeNote(note.raw) });
         if (old()) return;
         if (answer) failedRules = answer.failed;
         else {
@@ -2063,70 +2063,6 @@ they i`)
   );
   var isLimit = /* @__PURE__ */ __name((value) => Number.isSafeInteger(value) && Number(value) >= 0, "isLimit");
 
-  // src/store.js
-  var FIRST2 = { general: { checking: true, undecided: "ask" }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
-  var DISMISSALS = 5e3;
-  var texts = /* @__PURE__ */ __name((value) => value.every((text) => typeof text === "string"), "texts");
-  var isMap = /* @__PURE__ */ __name((value) => Boolean(value) && typeof value === "object" && !Array.isArray(value), "isMap");
-  var isOwn = /* @__PURE__ */ __name((item, i, list2) => isMap(item) && /^own\.\w{8}$/.test(item.id) && ["text", "fix", "message"].every((name) => typeof item[name] === "string") && ["regex", "off"].every((name) => typeof item[name] === "boolean") && ["en", "de", "any"].includes(item.language) && !list2.slice(0, i).some((other) => other?.id === item.id), "isOwn");
-  var VALID = {
-    general: /* @__PURE__ */ __name(({ checking, undecided }) => typeof checking === "boolean" && ["ask", "en", "de"].includes(undecided), "general"),
-    languages: /* @__PURE__ */ __name((value) => Object.values(value).every((language) => language === "en" || language === "de"), "languages"),
-    rules: /* @__PURE__ */ __name(({ state, limits = {} }) => isMap(state) && Object.values(state).every((on) => typeof on === "boolean") && isMap(limits) && Object.entries(limits).every(([name, value]) => !Object.hasOwn(LIMITS, name) || isLimit(value)), "rules"),
-    own: /* @__PURE__ */ __name((value) => value.every(isOwn), "own"),
-    allowed: texts,
-    dismissed: texts
-  };
-  function createStore(storage, workspaceId, onReset) {
-    const unsaved = {};
-    const key = /* @__PURE__ */ __name((name) => `thymer-prose:${workspaceId}:${name}`, "key");
-    const save = /* @__PURE__ */ __name((name, value) => {
-      try {
-        storage.setItem(key(name), JSON.stringify(value));
-        delete unsaved[name];
-        return true;
-      } catch {
-        unsaved[name] = value;
-        return false;
-      }
-    }, "save");
-    const get = /* @__PURE__ */ __name((name) => {
-      const kept = unsaved[name];
-      if (kept) return kept;
-      let first = FIRST2[name];
-      try {
-        const text = storage.getItem(key(name));
-        if (text === null) return first;
-        const stored2 = JSON.parse(text);
-        const list2 = Array.isArray(FIRST2[name]);
-        const value = list2 ? stored2 : { ...FIRST2[name], ...stored2 };
-        if (stored2 && typeof stored2 === "object" && Array.isArray(stored2) === list2 && VALID[name](value)) return value;
-        if (name === "own" && Array.isArray(stored2)) first = /** @type {typeof first} */
-        stored2.filter(isOwn);
-      } catch {
-      }
-      save(name, first);
-      onReset(name);
-      return first;
-    }, "get");
-    return {
-      get,
-      /**
-       * Reads the entry again before the change, so a second tab loses nothing. Returns false if the browser does not save it.
-       * @template {keyof Entries} K @param {K} name @param {(old: Entries[K]) => Entries[K]} change
-       */
-      set(name, change) {
-        const value = change(get(name));
-        return save(name, name === "dismissed" ? (
-          /** @type {typeof value} */
-          /** @type {string[]} */
-          value.slice(-DISMISSALS)
-        ) : value);
-      }
-    };
-  }
-  __name(createStore, "createStore");
-
   // src/own.js
   var STAR = "𐎀";
   var LETTERS = "[\\p{L}\\p{N}\\p{M}]*";
@@ -2170,9 +2106,134 @@ they i`)
   }
   __name(refusal, "refusal");
 
+  // src/store.js
+  var FIRST2 = { general: { checking: true, undecided: "ask" }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
+  var NAMES = (
+    /** @type {(keyof Entries)[]} */
+    Object.keys(FIRST2)
+  );
+  var DISMISSALS = 5e3;
+  var isMap = /* @__PURE__ */ __name((value) => Boolean(value) && typeof value === "object" && !Array.isArray(value), "isMap");
+  var isOwn = /* @__PURE__ */ __name((item, i, list2) => isMap(item) && /^own\.\w{8}$/.test(item.id) && ["text", "fix", "message"].every((name) => typeof item[name] === "string" && !/[\r\n]/.test(item[name])) && ["regex", "off"].every((name) => typeof item[name] === "boolean") && ["en", "de", "any"].includes(item.language) && !list2.slice(0, i).some((other) => other?.id === item.id), "isOwn");
+  var short = /* @__PURE__ */ __name((text) => text.length > 80 ? `${text.slice(0, 80)}…` : text, "short");
+  function damaged(value, isGood) {
+    if (!Array.isArray(value)) return named(Object.keys(value).find((key) => !isGood(value[key], key, value)));
+    const i = value.findIndex((item, n) => !isGood(item, n, value));
+    return i < 0 ? null : `number ${i + 1}`;
+  }
+  __name(damaged, "damaged");
+  var named = /* @__PURE__ */ __name((key) => key === void 0 ? null : `"${key}"`, "named");
+  var isText = /* @__PURE__ */ __name((value) => typeof value === "string", "isText");
+  var DAMAGE = {
+    general: /* @__PURE__ */ __name(({ checking, undecided }) => damaged({ checking, undecided }, (value, key) => key === "checking" ? typeof value === "boolean" : ["ask", "en", "de"].includes(value)), "general"),
+    languages: /* @__PURE__ */ __name((value) => damaged(value, (language) => language === "en" || language === "de"), "languages"),
+    rules: /* @__PURE__ */ __name(({ state, limits = {} }) => damaged({ state, limits }, isMap) ?? damaged(state, (on) => typeof on === "boolean") ?? damaged(limits, (value, name) => !Object.hasOwn(LIMITS, name) || isLimit(value)), "rules"),
+    own: /* @__PURE__ */ __name((value) => damaged(value, isOwn), "own"),
+    allowed: /* @__PURE__ */ __name((value) => damaged(value, isText), "allowed"),
+    dismissed: /* @__PURE__ */ __name((value) => damaged(value, isText), "dismissed")
+  };
+  var limited = /* @__PURE__ */ __name((name, value) => name === "dismissed" ? (
+    /** @type {typeof value} */
+    /** @type {string[]} */
+    value.slice(-DISMISSALS)
+  ) : value, "limited");
+  function check(name, stored2) {
+    const list2 = Array.isArray(FIRST2[name]);
+    if (!stored2 || typeof stored2 !== "object" || Array.isArray(stored2) !== list2) return { item: "" };
+    const value = list2 ? stored2 : { ...FIRST2[name], ...stored2 };
+    const item = DAMAGE[name](value);
+    return item === null ? { value, item } : { item };
+  }
+  __name(check, "check");
+  function createStore(storage, workspaceId, onReset) {
+    const unsaved = {};
+    const key = /* @__PURE__ */ __name((name) => `thymer-prose:${workspaceId}:${name}`, "key");
+    const save = /* @__PURE__ */ __name((name, value) => {
+      try {
+        storage.setItem(key(name), JSON.stringify(value));
+        delete unsaved[name];
+        return true;
+      } catch {
+        unsaved[name] = value;
+        return false;
+      }
+    }, "save");
+    const get = /* @__PURE__ */ __name((name) => {
+      const kept = unsaved[name];
+      if (kept) return kept;
+      let first = FIRST2[name];
+      try {
+        const text = storage.getItem(key(name));
+        if (text === null) return first;
+        const stored2 = JSON.parse(text);
+        const result = check(name, stored2);
+        if (result.item === null) return result.value;
+        if (name === "own" && Array.isArray(stored2)) first = /** @type {typeof first} */
+        stored2.filter(isOwn);
+      } catch {
+      }
+      save(name, first);
+      onReset(name);
+      return first;
+    }, "get");
+    return {
+      get,
+      /**
+       * Reads the entry again before the change, so a second tab loses nothing. Returns false if the browser does not save it.
+       * @template {keyof Entries} K @param {K} name @param {(old: Entries[K]) => Entries[K]} change
+       */
+      set(name, change) {
+        return save(name, limited(name, change(get(name))));
+      },
+      /** All entries as JSON. */
+      exportAll: /* @__PURE__ */ __name(() => JSON.stringify(Object.fromEntries(NAMES.map((name) => [name, get(name)]))), "exportAll"),
+      /**
+       * Replaces all entries, or none. The file can come from anybody.
+       * @param {string} text from `exportAll` @returns {{ ok: true } | { error: { name?: keyof Entries, text: string } }} name: the entry with the error
+       */
+      importAll(text) {
+        let file;
+        try {
+          file = JSON.parse(text);
+        } catch {
+        }
+        if (!isMap(file)) return { error: { text: "this is no export of Prose." } };
+        const values = [];
+        for (const name of NAMES) {
+          if (!Object.hasOwn(file, name)) return { error: { name, text: "they are missing in the file." } };
+          const result = check(name, file[name]);
+          if (result.item !== null) return { error: { name, text: `${short(result.item || "the whole entry")} is damaged.` } };
+          values.push([name, result.value]);
+        }
+        const more2 = Object.keys(file).find((name) => !Object.hasOwn(FIRST2, name));
+        if (more2 !== void 0) return { error: { text: `this version of Prose does not know the part "${short(more2)}" of the file.` } };
+        for (const [i, own] of file.own.entries()) {
+          const reason = refusal(own);
+          if (reason) return { error: { name: "own", text: `number ${i + 1}, "${short(own.text)}": ${reason}` } };
+        }
+        const done = [];
+        try {
+          for (const [name, value] of values) {
+            const old = get(name);
+            const isNew = storage.getItem(key(name)) === null;
+            storage.setItem(key(name), JSON.stringify(limited(name, value)));
+            done.unshift([name, old, isNew]);
+          }
+        } catch {
+          for (const [name, old, isNew] of done) isNew ? storage.removeItem(key(name)) : save(name, old);
+          return { error: { text: "this browser did not save the new settings." } };
+        }
+        for (const name of NAMES) delete unsaved[name];
+        return { ok: true };
+      }
+    };
+  }
+  __name(createStore, "createStore");
+
   // src/view.js
   var LANGUAGES = { en: "English", de: "German" };
   var STEP = 100;
+  var MAX_FILE = 2e7;
   var OWN_FIELDS = ["Kind of pattern", "Phrase or expression", "Replacement", "Message", "Language of the pattern"];
   var ownForm = /* @__PURE__ */ __name((own) => [own?.regex ? "regex" : "phrase", own?.text ?? "", own?.fix ?? "", own?.message ?? "", own?.language ?? "any"], "ownForm");
   var owners = /* @__PURE__ */ new WeakMap();
@@ -2204,11 +2265,11 @@ they i`)
   }
   __name(fixes, "fixes");
   var pick = /* @__PURE__ */ __name((finding) => ({ finding, replacement: hasFix(finding) && finding.replacements.length === 1 ? finding.replacements[0] : null }), "pick");
-  function named(texts2) {
-    const low = texts2.map((t) => t.toLowerCase());
-    return texts2.filter((_, i) => low.indexOf(low[i]) === i).map((t) => `"${t}"`).join(" or ");
+  function named2(texts) {
+    const low = texts.map((t) => t.toLowerCase());
+    return texts.filter((_, i) => low.indexOf(low[i]) === i).map((t) => `"${t}"`).join(" or ");
   }
-  __name(named, "named");
+  __name(named2, "named");
   function fixAll(doc, findings, owner, actions, label) {
     const able = findings.filter((f) => pick(f).replacement !== null);
     return able.length < 2 ? [] : [button(doc, label(able), owner, () => actions.onFixAll(findings.map(pick)))];
@@ -2234,7 +2295,7 @@ they i`)
         el(doc, "p", f.message),
         ...fixes(doc, f, actions),
         ...rule[0] === f ? fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
-          const [old, value] = [named(able.map((a) => a.matchedText)), named(able.map((a) => a.replacements[0]))];
+          const [old, value] = [named2(able.map((a) => a.matchedText)), named2(able.map((a) => a.replacements[0]))];
           return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
         }) : [],
         button(doc, "Go to line", f, () => actions.onJump(f))
@@ -2527,7 +2588,22 @@ they i`)
       ) }));
       return input;
     });
-    const { groups, notices, own, ownState, allowed, dismissed } = model;
+    const file = field("Import settings from a file", "", () => {
+      const input = (
+        /** @type {HTMLInputElement} */
+        el(doc, "input")
+      );
+      Object.assign(input, { type: "file", accept: ".json" });
+      input.addEventListener("change", async () => {
+        const [chosen] = input.files ?? [];
+        if (!chosen) return;
+        const text = chosen.size > MAX_FILE ? "" : await chosen.text().catch(() => "");
+        input.value = "";
+        actions.onImport(text);
+      });
+      return input;
+    });
+    const { groups, notices, own, ownState, allowed, dismissed, imported } = model;
     const fill = /* @__PURE__ */ __name((pattern) => {
       known.editing = pattern?.id ?? "";
       known.refused = "";
@@ -2611,6 +2687,18 @@ they i`)
         const again = button(doc, "Show ignored findings again", "ignored", () => actions.onShowIgnored());
         again.disabled = !dismissed;
         return [el(doc, "h3", `Ignored findings (${dismissed})`), again];
+      }),
+      ...part("export", "", () => [
+        el(doc, "h3", "Export and import"),
+        el(doc, "p", "The export is a file with all your settings. It contains words from your notes, such as the words that you allowed and the findings that you ignored. An import replaces all your settings, and you cannot undo it."),
+        button(doc, "Export settings", "export", () => actions.onExport())
+      ]),
+      file.label,
+      ...part("imported", imported, () => {
+        if (!imported) return [];
+        const answer = el(doc, "p", imported);
+        answer.role = "alert";
+        return [answer];
       })
     ]);
     refocus();
@@ -2886,6 +2974,8 @@ they i`)
     cooling = null;
     /** The counts of the last action. */
     notice = "";
+    /** The answer to the last import, until the user leaves the settings. */
+    imported = "";
     /** @type {string[]} */
     handlers = [];
     /** @type {PluginCommandPaletteCommand[]} */
@@ -2929,6 +3019,7 @@ they i`)
       onGroup: /* @__PURE__ */ __name((group, value) => this.setGroup(group, value), "onGroup"),
       onTab: /* @__PURE__ */ __name((tab) => {
         this.tab = tab;
+        this.imported = "";
         this.render();
       }, "onTab"),
       onLimit: /* @__PURE__ */ __name((name, value) => this.setLimit(name, value), "onLimit"),
@@ -2941,6 +3032,8 @@ they i`)
         this.save("own", (old) => old.filter((o) => o.id !== id));
         this.checkNow();
       }, "onRemoveOwn"),
+      onExport: /* @__PURE__ */ __name(() => this.exportAll(), "onExport"),
+      onImport: /* @__PURE__ */ __name((text) => this.importAll(text), "onImport"),
       onShowIgnored: /* @__PURE__ */ __name(() => {
         this.save("dismissed", () => []);
         this.checker?.filter();
@@ -3092,6 +3185,27 @@ they i`)
       const id = `own.${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}`;
       this.save("own", (old) => old.some((o) => o.id === own.id) ? old.map((o) => o.id === own.id ? own : o) : [...old, { ...own, id }]);
       this.checkNow();
+    }
+    /** Downloads a file with all settings. */
+    exportAll() {
+      const url = URL.createObjectURL(new Blob([this.store?.exportAll() ?? ""], { type: "application/json" }));
+      Object.assign(document.createElement("a"), { href: url, download: "prose-settings.json" }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 6e4);
+      this.render();
+    }
+    /** Replaces all settings with those of a file, or none of them. @param {string} text */
+    importAll(text) {
+      if (this.unloaded || !this.store) return;
+      const result = this.store.importAll(text);
+      if ("ok" in result) {
+        this.imported = "Prose imported all settings.";
+        for (const old of [this.reset, this.unsaved, this.stoppedOwn]) old.clear();
+        this.checkNow();
+      } else {
+        const { name, text: reason } = result.error;
+        this.imported = `Prose imported nothing${name ? `. In ${SETTINGS[name]}` : ""}: ${reason}`;
+      }
+      this.render();
     }
     /** @param {string} id @param {boolean} on */
     setOwn(id, on) {
@@ -3410,7 +3524,8 @@ they i`)
         own,
         ownState: groupState(state.own),
         allowed,
-        dismissed: dismissed.length
+        dismissed: dismissed.length,
+        imported: this.imported
       }, this.panelActions);
     }
     render() {

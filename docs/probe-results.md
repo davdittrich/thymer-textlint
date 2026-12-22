@@ -991,3 +991,27 @@ Time in Node: an expression that fits each single letter gave 4,991 findings on 
 - An expression that is slow but ends within 5 seconds runs at each check. Prose does not say so.
 - The web client did not run this test, because it needs the owner's browser.
 - Nobody looked at the form. The test reads only its texts and its focus.
+
+## Export and import (ttl-zjn.18, 2026-12-22, Thymer 1.0.20)
+
+`test/live/export.live.js` ran in the desktop app, with the keyboard for the export and for each import:
+
+| Step | Result |
+| --- | --- |
+| Change each of the six entries, then press "Export settings" | One download, `prose-settings.json`, 437 characters, equal to the stored settings |
+| Remove all settings and load the page again | The first findings are back |
+| Import a file with a damaged language of a note, one with the expression `(abc`, and one that is cut off | Refused each time. The panel names the item, and the stored settings stay as they were |
+| Import the good file | The six entries and the findings are as before the export, also after a reload |
+| HTML as an allowed word and as the message of an own pattern | It stands in the panel as text. The panel has no image, and no script ran |
+
+The space bar on "Import settings from a file" opens the file dialog of the page. The debugger gave the file in its place, so no window opened. `own.live.js` and `settings.live.js` also pass.
+
+The test catches the download inside the page. The app names no place for a download, so a save dialog could open on the screen of the user. In a headless Chromium with an empty profile, the same code saved the file with the right content.
+
+In Node, an import with 1,000 own patterns takes 15 ms, one with 10,000 takes 0.3 seconds, and one with 40,000 takes 2.4 seconds. The panel does not read a file above 20 MB.
+
+**Not proven:**
+
+- The save dialog of the desktop app, and the place where the file lands.
+- An import in a second real workspace. The owner has only one. `test/store.test.js` moves an export from one workspace ID to another.
+- The web client did not run this test, because it needs the owner's browser.

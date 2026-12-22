@@ -164,3 +164,96 @@ test('a damaged own pattern goes alone, once and with a report', () => {
     assert.deepEqual([createStore(fakeStorage([['thymer-prose:ws1:own', damage]]), 'ws1', (name) => resets.push(name)).get('own'), resets], [[], ['own']]);
   }
 });
+
+/** What the user can have in each entry. */
+const ALL = {
+  general: { checking: false, undecided: 'de' }, languages: { n1: 'de' }, rules: { state: { 'en.very': false, weak: true }, limits: { commasEn: 2 } },
+  own: [OWN, { ...OWN, id: 'own.zzzzzzzz', text: '(a+)+b', regex: true, off: true }], allowed: ['<b>very</b>'], dismissed: ['n1:l1:en.very:very'],
+};
+const fill = (store) => { for (const [name, value] of Object.entries(ALL)) store.set(name, () => value); return store; };
+const everything = (store) => Object.fromEntries(Object.keys(ALL).map((name) => [name, store.get(name)]));
+
+test('an export from one workspace gives another one the same settings', () => {
+  const text = fill(createStore(fakeStorage(), 'ws1', never)).exportAll();
+  assert.deepEqual(JSON.parse(text), ALL);
+  const storage = fakeStorage();
+  const other = createStore(storage, 'ws2', never);
+  other.set('allowed', () => ['gone']);
+  assert.deepEqual(other.importAll(text), { ok: true });
+  assert.deepEqual(everything(createStore(storage, 'ws2', never)), ALL);
+  assert.deepEqual([...storage.items.keys()].sort(), Object.keys(ALL).map((name) => `thymer-prose:ws2:${name}`).sort());
+  // Also without any setting of the user.
+  assert.deepEqual(other.importAll(createStore(fakeStorage(), 'ws3', never).exportAll()), { ok: true });
+  assert.deepEqual(other.get('general'), FIRST);
+});
+
+test('a file with one damaged item changes nothing, and the answer names the item', () => {
+  const [good] = ALL.own;
+  for (const [name, value, item] of [
+    ['general', { checking: 'no' }, '"checking"'], ['general', { undecided: 'fr' }, '"undecided"'], ['general', [], ''], ['general', null, ''],
+    ['languages', { n1: 'de', n2: 'fr' }, '"n2"'], ['rules', { state: { a: true, 'en.very': 'off' } }, '"en.very"'], ['rules', { limits: { commasEn: 2, commasDe: -1 } }, '"commasDe"'],
+    ['rules', { state: [] }, '"state"'], ['rules', { limits: null }, '"limits"'],
+    ['own', [good, { ...good, id: 'own.1' }], 'number 2'], ['own', [good, good], 'number 2'], ['own', {}, ''], ['own', [{ ...good, fix: 'two\nlines' }], 'number 1'],
+    ['allowed', ['a', 'b', 7], 'number 3'], ['dismissed', [null], 'number 1'],
+  ]) {
+    const storage = fakeStorage();
+    const store = fill(createStore(storage, 'ws1', never));
+    const before = [...storage.items];
+    // The damaged entry comes after good ones that differ from the stored ones.
+    const file = { general: FIRST, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [], [name]: value };
+    const result = store.importAll(JSON.stringify(file));
+    assert.equal(result.error?.name, name, JSON.stringify(value));
+    assert.ok(result.error.text.startsWith(item) && result.error.text.includes('damaged'), result.error.text);
+    assert.deepEqual([...storage.items], before);
+  }
+});
+
+test('a pattern in the file that the engine cannot use is refused, with its reason', () => {
+  const store = createStore(fakeStorage(), 'ws1', never);
+  for (const [own, reason] of [[{ text: '(abc', regex: true, off: true }, /JavaScript cannot read/], [{ text: '[^\\W]', regex: true }, /\\W inside brackets/], [{ text: 'touch *' }, /cannot stand alone/]]) {
+    const { error } = store.importAll(JSON.stringify({ ...ALL, own: [OWN, { ...OWN, id: 'own.11111111', ...own }] }));
+    assert.equal(error.name, 'own');
+    assert.ok(error.text.startsWith('number 2') && error.text.includes(own.text) && reason.test(error.text), error.text);
+    assert.deepEqual(store.get('own'), []);
+  }
+});
+
+test('a file that is no export of Prose changes nothing', () => {
+  const store = fill(createStore(fakeStorage(), 'ws1', never));
+  for (const text of ['', '{', 'null', '[]', '7', '"x"']) assert.deepEqual([store.importAll(text).error.name, everything(store)], [undefined, ALL], text);
+  const { own, ...short } = ALL;
+  assert.deepEqual([store.importAll(JSON.stringify(short)).error.name, store.importAll(JSON.stringify({ ...ALL, general: FIRST, later: [] })).error.name], ['own', undefined]);
+  assert.deepEqual(everything(store), ALL);
+});
+
+test('settings of an older version survive an update and an import, and each new setting has its first value', () => {
+  const old = { general: { checking: false }, languages: {}, rules: { state: { 'en.very': false } }, own: [], allowed: [], dismissed: [] };
+  const updated = createStore(fakeStorage(Object.entries(old).map(([name, value]) => [`thymer-prose:ws1:${name}`, JSON.stringify(value)])), 'ws1', never);
+  const imported = createStore(fakeStorage(), 'ws1', never);
+  assert.deepEqual(imported.importAll(JSON.stringify(old)), { ok: true });
+  for (const store of [updated, imported]) assert.deepEqual(everything(store), { ...old, general: { ...FIRST, checking: false } });
+});
+
+test('an import that the browser saves only in part takes back what it saved', () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, 'ws1', never);
+  store.set('general', off);
+  store.set('dismissed', () => ['old']);
+  const { setItem } = storage;
+  for (const last of ['languages', 'dismissed']) {
+    const before = [...storage.items];
+    storage.setItem = (key, value) => { if (key.endsWith(last)) throw new Error('QuotaExceededError'); setItem(key, value); };
+    assert.match(store.importAll(JSON.stringify(ALL)).error.text, /did not save/);
+    assert.deepEqual([...storage.items], before, last);
+  }
+  // A value that holds only until the reload gives way to the import.
+  assert.equal(store.set('dismissed', () => ['unsaved']), false);
+  storage.setItem = setItem;
+  assert.deepEqual([store.importAll(JSON.stringify(ALL)), everything(store)], [{ ok: true }, ALL]);
+});
+
+test('an import keeps the last 5,000 dismissals', () => {
+  const store = createStore(fakeStorage(), 'ws1', never);
+  store.importAll(JSON.stringify({ ...ALL, dismissed: Array.from({ length: 5001 }, (_, i) => `k${i}`) }));
+  assert.deepEqual([store.get('dismissed').length, store.get('dismissed')[0]], [5000, 'k1']);
+});

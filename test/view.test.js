@@ -5,7 +5,7 @@ import { all, fakeDocument, text } from './fakes.js';
 
 const finding = (message, more) => ({ id: message, message, matchedText: 'in fact', replacements: [], fixable: true, ...more });
 const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
-const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {}, onTab() {}, onLimit() {}, onDisallowWord() {}, onShowIgnored() {}, onOwn() {}, onRemoveOwn() {} };
+const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {}, onTab() {}, onLimit() {}, onDisallowWord() {}, onShowIgnored() {}, onOwn() {}, onRemoveOwn() {}, onExport() {}, onImport() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
   renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
   return root;
@@ -354,7 +354,7 @@ const RULES = [
 ];
 const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
 const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask' }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, ...model }, actions);
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask' }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
   return root;
 };
 const focusOf = (root) => root.getRootNode().activeElement;
@@ -473,7 +473,7 @@ test('a redraw of the settings keeps the field itself, so its focus, unsaved inp
   const root = drawSettings();
   const labelsOf = () => all(root).filter((e) => e.tagName === 'LABEL');
   const before = labelsOf();
-  assert.equal(before.length, 9);
+  assert.equal(before.length, 10);
   const [query, first, second] = before.map((e) => e.children[0]);
   const moved = [];
   const { insertBefore } = root;
@@ -514,7 +514,7 @@ test('each allowed word can go, the next one gets the focus, and the ignored fin
   const calls = [];
   const actions = { ...none, onDisallowWord: (...args) => calls.push(args), onShowIgnored: () => calls.push('ignored') };
   const root = drawSettings({ allowed: ['in fact', '<b>very</b>'], dismissed: 2 }, actions);
-  assert.ok(text(root).endsWith('Allowed words (2) | in fact | Remove | <b>very</b> | Remove | Ignored findings (2) | Show ignored findings again'));
+  assert.ok(text(root).includes('Allowed words (2) | in fact | Remove | <b>very</b> | Remove | Ignored findings (2) | Show ignored findings again | Export and import'), text(root));
   const remove = () => all(root).filter((e) => e.textContent === 'Remove');
   assert.equal(remove()[0].ariaLabel, 'Remove "in fact"');
   remove()[0].focus();
@@ -527,8 +527,8 @@ test('each allowed word can go, the next one gets the focus, and the ignored fin
   assert.deepEqual(calls, [['in fact'], 'ignored']);
   drawSettings({ allowed: ['<b>very</b>'], dismissed: 0 }, actions, root);
   assert.equal(again().disabled, true);
-  // A button that is off cannot keep the focus, so the last one before it gets it.
-  assert.equal(focusOf(root), remove()[0]);
+  // A button that is off cannot keep the focus, so the next one gets it.
+  assert.equal(focusOf(root).textContent, 'Export settings');
 });
 
 const OWN = { id: 'own.a1b2c3d4', text: 'touch base', regex: false, fix: 'talk', message: '', language: 'any', off: false };
@@ -609,4 +609,38 @@ test('an own pattern goes into the page as text, and is not among the rules', ()
   assert.ok(text(root).includes('"<b>x</b>", replaced with "talk" | Group is off'));
   search(root, 'x');
   assert.ok(text(root).includes('No rule has these words.'));
+});
+
+test('the settings say what an export contains and what an import replaces, and give the text of the chosen file', async () => {
+  const calls = [];
+  const root = drawSettings({}, { ...none, onExport: () => calls.push('export'), onImport: (words) => calls.push(words) });
+  assert.match(text(root), /Export and import \| [^|]*contains words from your notes[^|]*replaces all your settings[^|]*\| Export settings \| Import settings from a file$/);
+  press(root, 'Export settings');
+  const input = field(root, 'Import settings from a file');
+  assert.equal(input.type, 'file');
+  const choose = async (...files) => {
+    Object.assign(input, { files, value: 'C:\\fakepath\\x.json' });
+    await input.listeners.change();
+    return [calls.pop(), input.value];
+  };
+  // The empty value lets the user choose the same file again.
+  assert.deepEqual([calls.pop(), await choose({ size: 2, text: async () => '{}' })], ['export', ['{}', '']]);
+  // A file that is gone or cannot be an export: the import refuses the empty text.
+  assert.deepEqual(await choose({ size: 2, text: async () => { throw new Error('NotFoundError'); } }), ['', '']);
+  assert.deepEqual(await choose({ size: 1e9, text: () => assert.fail('read') }), ['', '']);
+  assert.deepEqual(await choose(), [undefined, 'C:\\fakepath\\x.json']);
+});
+
+test('the answer to an import stands beside it as text, and a redraw keeps the focus there', () => {
+  const root = drawSettings();
+  field(root, 'Import settings from a file').focus();
+  // As in a browser: only the empty text can go into this field.
+  let value = 'C:\\fakepath\\x.json';
+  Object.defineProperty(field(root, 'Import settings from a file'), 'value', { get: () => value, set(next) { assert.equal(next, ''); value = next; } });
+  for (let i = 0; i < 2; i++) drawSettings({}, none, root);
+  drawSettings({ imported: 'In <b>x</b>: damaged.' }, none, root);
+  assert.equal(all(root).find((e) => e.role === 'alert').textContent, 'In <b>x</b>: damaged.');
+  assert.equal(focusOf(root), field(root, 'Import settings from a file'));
+  drawSettings({}, none, root);
+  assert.ok(!all(root).some((e) => e.role === 'alert'));
 });

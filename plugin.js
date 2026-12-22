@@ -165,6 +165,7 @@ export class Plugin extends AppPlugin {
   /** The fixes and reverts that wait or write now. */ acting = 0;
   /** Runs for a moment after a revert. @type {any} */ cooling = null;
   /** The counts of the last action. */ notice = '';
+  /** The answer to the last import, until the user leaves the settings. */ imported = '';
   /** @type {string[]} */ handlers = [];
   /** @type {PluginCommandPaletteCommand[]} */ commands = [];
   /** Whether an `open` is creating our panel now. */ opening = false;
@@ -192,11 +193,13 @@ export class Plugin extends AppPlugin {
     onGeneral: (change) => this.general(change),
     onLanguage: (choice) => this.chooseLanguage(this.activeId ?? '', choice),
     onGroup: (group, value) => this.setGroup(group, value),
-    onTab: (tab) => { this.tab = tab; this.render(); },
+    onTab: (tab) => { this.tab = tab; this.imported = ''; this.render(); },
     onLimit: (name, value) => this.setLimit(name, value),
     onDisallowWord: (word) => { this.save('allowed', (old) => old.filter((w) => w !== word)); this.checker?.filter(); },
     onOwn: (own) => this.saveOwn(own),
     onRemoveOwn: (id) => { this.save('own', (old) => old.filter((o) => o.id !== id)); this.checkNow(); },
+    onExport: () => this.exportAll(),
+    onImport: (text) => this.importAll(text),
     onShowIgnored: () => { this.save('dismissed', () => []); this.checker?.filter(); },
   };
 
@@ -339,6 +342,31 @@ export class Plugin extends AppPlugin {
     const id = `own.${Math.random().toString(36).slice(2, 10).padEnd(8, '0')}`;
     this.save('own', (old) => (old.some((o) => o.id === own.id) ? old.map((o) => (o.id === own.id ? own : o)) : [...old, { ...own, id }]));
     this.checkNow();
+  }
+
+  /** Downloads a file with all settings. */
+  exportAll() {
+    const url = URL.createObjectURL(new Blob([this.store?.exportAll() ?? ''], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: 'prose-settings.json' }).click();
+    // The browser can still read it for a moment after the click.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    // The store can find a damaged entry.
+    this.render();
+  }
+
+  /** Replaces all settings with those of a file, or none of them. @param {string} text */
+  importAll(text) {
+    if (this.unloaded || !this.store) return;
+    const result = this.store.importAll(text);
+    if ('ok' in result) {
+      this.imported = 'Prose imported all settings.';
+      for (const old of [this.reset, this.unsaved, this.stoppedOwn]) old.clear();
+      this.checkNow();
+    } else {
+      const { name, text: reason } = result.error;
+      this.imported = `Prose imported nothing${name ? `. In ${SETTINGS[name]}` : ''}: ${reason}`;
+    }
+    this.render();
   }
 
   /** @param {string} id @param {boolean} on */
@@ -672,6 +700,7 @@ export class Plugin extends AppPlugin {
       ownState: groupState(state.own),
       allowed,
       dismissed: dismissed.length,
+      imported: this.imported,
     }, this.panelActions);
   }
 

@@ -1,6 +1,7 @@
 // @ts-check
 // The settings, in the storage of this browser. Each entry has its own key, so a damaged one never harms the others.
 import { isLimit, LIMITS } from './limits.js';
+import { refusal } from './own.js';
 
 /**
  * undecided: the language of a note that has too few common words. languages: what the user chose, by note ID.
@@ -19,29 +20,56 @@ import { isLimit, LIMITS } from './limits.js';
 
 /** @type {Entries} */
 const FIRST = { general: { checking: true, undecided: 'ask' }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
+const NAMES = /** @type {(keyof Entries)[]} */ (Object.keys(FIRST));
 /** So many dismissals stay. The oldest goes first. */
 const DISMISSALS = 5000;
-/** @param {any} value */
-const texts = (value) => value.every((/** @type {unknown} */ text) => typeof text === 'string');
 const isMap = (/** @type {unknown} */ value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-/** Whether an item of `own` has its form and an ID that no item before it has. @param {any} item @param {number} i @param {any[]} list */
-const isOwn = (item, i, list) => isMap(item) && /^own\.\w{8}$/.test(item.id) && ['text', 'fix', 'message'].every((name) => typeof item[name] === 'string')
+/** Whether an item of `own` has its form and an ID that no item before it has. A line break cannot come from the form, and a fix would write it into a line. @param {any} item @param {number} i @param {any[]} list */
+const isOwn = (item, i, list) => isMap(item) && /^own\.\w{8}$/.test(item.id) && ['text', 'fix', 'message'].every((name) => typeof item[name] === 'string' && !/[\r\n]/.test(item[name]))
   && ['regex', 'off'].every((name) => typeof item[name] === 'boolean') && ['en', 'de', 'any'].includes(item.language)
   && !list.slice(0, i).some((other) => other?.id === item.id);
-/** Whether a stored list, or a stored object together with the first values, has the form of its entry. @type {{ [K in keyof Entries]: (value: any) => boolean }} */
-const VALID = {
-  general: ({ checking, undecided }) => typeof checking === 'boolean' && ['ask', 'en', 'de'].includes(undecided),
-  languages: (value) => Object.values(value).every((language) => language === 'en' || language === 'de'),
-  rules: ({ state, limits = {} }) => isMap(state) && Object.values(state).every((on) => typeof on === 'boolean')
+
+/** A name from a file, for a message. @param {string} text */
+const short = (text) => (text.length > 80 ? `${text.slice(0, 80)}…` : text);
+/** The name of the first damaged item, or null. An item of a list has only its place. @param {any} value a list or an object @param {(item: any, i: any, list: any) => boolean} isGood */
+function damaged(value, isGood) {
+  if (!Array.isArray(value)) return named(Object.keys(value).find((key) => !isGood(value[key], key, value)));
+  const i = value.findIndex((item, n) => !isGood(item, n, value));
+  return i < 0 ? null : `number ${i + 1}`;
+}
+/** @param {string | undefined} key */
+const named = (key) => (key === undefined ? null : `"${key}"`);
+const isText = (/** @type {unknown} */ value) => typeof value === 'string';
+/** The name of the first damaged item of a stored list, or of a stored object together with the first values, or null. @type {{ [K in keyof Entries]: (value: any) => string | null }} */
+const DAMAGE = {
+  general: ({ checking, undecided }) => damaged({ checking, undecided }, (value, key) => (key === 'checking' ? typeof value === 'boolean' : ['ask', 'en', 'de'].includes(value))),
+  languages: (value) => damaged(value, (language) => language === 'en' || language === 'de'),
+  rules: ({ state, limits = {} }) => damaged({ state, limits }, isMap) ?? damaged(state, (on) => typeof on === 'boolean')
     // A later version can have more limits, also other than numbers.
-    && isMap(limits) && Object.entries(limits).every(([name, value]) => !Object.hasOwn(LIMITS, name) || isLimit(value)),
-  own: (value) => value.every(isOwn),
-  allowed: texts,
-  dismissed: texts,
+    ?? damaged(limits, (value, name) => !Object.hasOwn(LIMITS, name) || isLimit(value)),
+  own: (value) => damaged(value, isOwn),
+  allowed: (value) => damaged(value, isText),
+  dismissed: (value) => damaged(value, isText),
 };
 
+/** @template {keyof Entries} K @param {K} name @param {Entries[K]} value @returns {Entries[K]} */
+const limited = (name, value) => (name === 'dismissed' ? /** @type {typeof value} */ (/** @type {string[]} */ (value).slice(-DISMISSALS)) : value);
+
 /**
- * @param {Pick<Storage, 'getItem' | 'setItem'>} storage @param {string} workspaceId
+ * The value of an entry from its JSON, or its damaged item, which is '' for the entry itself.
+ * @template {keyof Entries} K @param {K} name @param {any} stored @returns {{ value: Entries[K], item: null } | { item: string }}
+ */
+function check(name, stored) {
+  const list = Array.isArray(FIRST[name]);
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored) !== list) return { item: '' };
+  // An older version did not store each value.
+  const value = list ? stored : { ...FIRST[name], ...stored };
+  const item = DAMAGE[name](value);
+  return item === null ? { value, item } : { item };
+}
+
+/**
+ * @param {Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>} storage @param {string} workspaceId
  * @param {(name: keyof Entries) => void} onReset a damaged entry has its first value again. `own` lost only its damaged items
  */
 export function createStore(storage, workspaceId, onReset) {
@@ -70,10 +98,8 @@ export function createStore(storage, workspaceId, onReset) {
       const text = storage.getItem(key(name));
       if (text === null) return first;
       const stored = JSON.parse(text);
-      const list = Array.isArray(FIRST[name]);
-      // An older version did not store each value.
-      const value = list ? stored : { ...FIRST[name], ...stored };
-      if (stored && typeof stored === 'object' && Array.isArray(stored) === list && VALID[name](value)) return value;
+      const result = check(name, stored);
+      if (result.item === null) return result.value;
       if (name === 'own' && Array.isArray(stored)) first = /** @type {typeof first} */ (stored.filter(isOwn));
     } catch {
       // Not JSON, so damaged.
@@ -90,8 +116,53 @@ export function createStore(storage, workspaceId, onReset) {
      * @template {keyof Entries} K @param {K} name @param {(old: Entries[K]) => Entries[K]} change
      */
     set(name, change) {
-      const value = change(get(name));
-      return save(name, name === 'dismissed' ? /** @type {typeof value} */ (/** @type {string[]} */ (value).slice(-DISMISSALS)) : value);
+      return save(name, limited(name, change(get(name))));
+    },
+    /** All entries as JSON. */
+    exportAll: () => JSON.stringify(Object.fromEntries(NAMES.map((name) => [name, get(name)]))),
+    /**
+     * Replaces all entries, or none. The file can come from anybody.
+     * @param {string} text from `exportAll` @returns {{ ok: true } | { error: { name?: keyof Entries, text: string } }} name: the entry with the error
+     */
+    importAll(text) {
+      /** @type {any} */
+      let file;
+      try {
+        file = JSON.parse(text);
+      } catch {
+        // Not JSON, so no export.
+      }
+      if (!isMap(file)) return { error: { text: 'this is no export of Prose.' } };
+      /** @type {[keyof Entries, any][]} */
+      const values = [];
+      for (const name of NAMES) {
+        if (!Object.hasOwn(file, name)) return { error: { name, text: 'they are missing in the file.' } };
+        const result = check(name, file[name]);
+        if (result.item !== null) return { error: { name, text: `${short(result.item || 'the whole entry')} is damaged.` } };
+        values.push([name, result.value]);
+      }
+      // Without this, the import would leave out a part of the file and say nothing.
+      const more = Object.keys(file).find((name) => !Object.hasOwn(FIRST, name));
+      if (more !== undefined) return { error: { text: `this version of Prose does not know the part "${short(more)}" of the file.` } };
+      for (const [i, own] of file.own.entries()) {
+        const reason = refusal(own);
+        if (reason) return { error: { name: 'own', text: `number ${i + 1}, "${short(own.text)}": ${reason}` } };
+      }
+      /** The entries that are replaced, the last one first. Each step back then needs no more room than there was. @type {[keyof Entries, any, boolean][]} */
+      const done = [];
+      try {
+        for (const [name, value] of values) {
+          const old = get(name);
+          const isNew = storage.getItem(key(name)) === null;
+          storage.setItem(key(name), JSON.stringify(limited(name, value)));
+          done.unshift([name, old, isNew]);
+        }
+      } catch {
+        for (const [name, old, isNew] of done) isNew ? storage.removeItem(key(name)) : save(name, old);
+        return { error: { text: 'this browser did not save the new settings.' } };
+      }
+      for (const name of NAMES) delete unsaved[name];
+      return { ok: true };
     },
   };
 }

@@ -18,7 +18,7 @@ export function keyboard(session) {
   /** Goes to a control with the tab key. */
   const go = async (name) => {
     for (let i = 0; (await focused()).name !== name; i++) {
-      assert.ok(i < 60, `the tab key reaches "${name}"`);
+      assert.ok(i < 120, `the tab key reaches "${name}"`);
       await session.key('Tab');
     }
   };

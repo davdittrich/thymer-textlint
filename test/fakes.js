@@ -23,7 +23,7 @@ export function fakeClock() {
 /** The storage of a browser. */
 export function fakeStorage(entries = []) {
   const items = new Map(entries);
-  return { items, getItem: (key) => items.get(key) ?? null, setItem(key, value) { items.set(key, value); } };
+  return { items, getItem: (key) => items.get(key) ?? null, setItem(key, value) { items.set(key, value); }, removeItem(key) { items.delete(key); } };
 }
 
 /** A worker whose answers the test sends. */

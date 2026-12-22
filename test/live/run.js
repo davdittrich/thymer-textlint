@@ -381,6 +381,16 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
         await client.Input.dispatchKeyEvent({ type: 'keyDown', ...more, ...(key.length === 1 && !ctrl && { text: key }), ...(key === 'Enter' && { text: '\r' }) });
         await client.Input.dispatchKeyEvent({ type: 'keyUp', ...more });
       },
+      /** Presses a key that opens the file dialog of the page, and gives this file in its place. No window opens. @param {string} key @param {string} file its full path */
+      async chooseFile(key, file) {
+        await client.Page.enable();
+        await client.Page.setInterceptFileChooserDialog({ enabled: true });
+        let node;
+        client.once('Page.fileChooserOpened', ({ backendNodeId }) => { node = backendNodeId; });
+        await session.key(key);
+        if (!await until(async () => node, timeoutMs)) throw new Error('the page opened no file dialog');
+        await client.DOM.setFileInputFiles({ files: [file], backendNodeId: node });
+      },
       /** Opens a second client of the workspace. The test closes it. */
       second: () => openSecond(client, { cdp, expected, delay, timeoutMs }),
       /** Taps on a point with a finger. @param {number} x @param {number} y */

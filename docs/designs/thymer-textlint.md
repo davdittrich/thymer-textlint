@@ -1105,7 +1105,7 @@ createStore(storage, workspaceId, onReset)  // onReset(name): a damaged entry wa
   .get(name)
   .set(name, change)  // change(old) -> new. Reads the stored entry first. -> false if the browser does not save it
   .exportAll()
-  .importAll(text)    // -> { ok: true }, or { error } with the name of the entry
+  .importAll(text)    // -> { ok: true }, or { error: { name, text } }: the entry, if the error is in one, and what is wrong
 ```
 
 | Entry | Shape |
@@ -1117,7 +1117,7 @@ createStore(storage, workspaceId, onReset)  // onReset(name): a damaged entry wa
 | `dismissed` | `["<note ID>:<line ID>:<rule ID>:<text>"]`, the key that LT uses. It hides the same text of that rule in that line. At most 5,000, and the oldest goes first |
 | `languages` | `{ "<note ID>": "de" }` |
 
-Each entry has its own storage key and one check function, which `get` and `importAll` share. `set` reads the stored entry again and changes only its own item, so a second tab loses nothing. If the browser does not save it, `get` returns the new value until the reload, and the panel says so. In `own`, `get` drops only a damaged item and keeps the others. An import refuses the file and names the item. A version number comes with the first change of a format, and its absence means the first format. The export is one JSON object with the six entries. An import checks all entries before it replaces any.
+Each entry has its own storage key and one check function, which `get` and `importAll` share. `set` reads the stored entry again and changes only its own item, so a second tab loses nothing. If the browser does not save it, `get` returns the new value until the reload, and the panel says so. In `own`, `get` drops only a damaged item and keeps the others. An import refuses the file and names the item. A version number comes with the first change of a format, and its absence means the first format. The export is one JSON object with the six entries. An import checks all entries before it replaces any. It refuses a file without one of the six entries, and one with another entry. If the browser saves only a part, the import takes that part back.
 
 **Own patterns:** the ID is `own.` and 8 random characters, so a new pattern never gets the dismissals of a deleted one. The group is `own`.
 
@@ -1147,7 +1147,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `renderPanel` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
 | `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. `languageTool`: the setting beside this notice | 6 |
 | `renderCard` | The finding | 2 |
-| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notice`: the last error text | 5a |
+| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |
 
 | Action | Called from | Stage |
 | --- | --- | --- |

@@ -1228,12 +1228,12 @@ test('an allowed word can go, and "Show ignored findings again" brings all of th
   thymer.press('Always allow this word');
   assert.deepEqual(ids(thymer), ['l3']);
   await press(thymer, 'Settings');
-  assert.ok(thymer.shows().endsWith('Allowed words (1) | in order to | Remove | Ignored findings (1) | Show ignored findings again'));
+  assert.ok(thymer.shows().includes('| Allowed words (1) | in order to | Remove | Ignored findings (1) | Show ignored findings again |'));
   await press(thymer, 'Remove');
   assert.deepEqual([ids(thymer), storedAs(thymer, 'allowed')], [['l2', 'l3'], '[]']);
   await press(thymer, 'Show ignored findings again');
   assert.deepEqual([ids(thymer), storedAs(thymer, 'dismissed')], [['l1', 'l2', 'l3'], '[]']);
-  assert.ok(thymer.shows().endsWith('Allowed words (0) | Ignored findings (0) | Show ignored findings again'));
+  assert.ok(thymer.shows().includes('| Allowed words (0) | Ignored findings (0) | Show ignored findings again |'));
   assert.equal(thymer.workers.length, 1);
 });
 
@@ -1415,4 +1415,89 @@ test('the panel says that it removed a damaged own pattern, and keeps the others
   await thymer.check();
   assert.ok(thymer.shows().startsWith('Prose could not read all of your own patterns, so it removed the damaged ones.'));
   assert.deepEqual([ownOf(thymer), ids(thymer)], [[good], ['l1', 'l1']]);
+});
+
+/** Chooses a file with this text in the settings, which must be open. */
+const importText = async (thymer, words) => {
+  const input = fieldOf(thymer, 'Import settings from a file');
+  input.files = [{ size: words.length, text: async () => words }];
+  await input.listeners.change();
+  for (let i = 0; i < 3; i++) await thymer.check();
+};
+/** The settings of the user, as in the file. */
+const USED = {
+  general: { checking: true, undecided: 'de' }, languages: { n1: 'en' }, rules: { state: { 'en.in-order-to': false } },
+  own: [{ id: 'own.00000000', text: 'plain', regex: false, fix: '', message: '<img src=x onerror=alert(1)>', language: 'any', off: false }], allowed: ['<b>very</b>'], dismissed: ['n1:l9:own.00000000:plain'],
+};
+
+test('the export downloads one file, and its import gives another browser the same settings and checks again', async () => {
+  const links = [];
+  const document = { createElement: (tag) => ({ click() { links.push([tag, this.download, thymer.urls.get(this.href)]); } }) };
+  const thymer = start(NOTE, { page: { document }, storage: fakeStorage(Object.entries(USED).map(([name, value]) => [`thymer-prose:ws1:${name}`, JSON.stringify(value)])) });
+  await thymer.plugin.open();
+  await press(thymer, 'Settings');
+  const before = thymer.urls.size;
+  await press(thymer, 'Export settings');
+  const [[tag, name, file]] = links;
+  assert.deepEqual([links.length, tag, name, JSON.parse(file)], [1, 'a', 'prose-settings.json', USED]);
+  await thymer.check(60000);
+  assert.equal(thymer.urls.size, before);
+
+  const other = start(NOTE);
+  await other.plugin.open();
+  await other.check();
+  assert.deepEqual(ids(other), ['l1']);
+  await press(other, 'Settings');
+  await importText(other, file);
+  assert.deepEqual(Object.keys(USED).map((entry) => JSON.parse(storedAs(other, entry))), Object.values(USED));
+  assert.ok(other.shows().endsWith('| Prose imported all settings.'), other.shows());
+  assert.ok(other.shows().includes('| <b>very</b> | Remove |'));
+  await press(other, 'Findings');
+  assert.deepEqual(ids(other), ['l2']);
+  assert.ok(other.shows().includes('| <img src=x onerror=alert(1)> |'), other.shows());
+  await press(other, 'Settings');
+  assert.ok(!other.shows().includes('Prose imported'), 'the answer goes with the tab');
+  assert.deepEqual([thymer.seen, other.seen], [[], []]);
+});
+
+test('an import with one damaged item changes nothing, and the settings name the item', async () => {
+  const thymer = start(NOTE, { storage: fakeStorage([['thymer-prose:ws1:allowed', '["old"]']]) });
+  await thymer.plugin.open();
+  await press(thymer, 'Settings');
+  const before = [...thymer.storage.items];
+  for (const [file, answer] of [
+    [{ ...USED, languages: { '<b>n2</b>': 'fr' } }, 'Prose imported nothing. In the languages that you chose for notes: "<b>n2</b>" is damaged.'],
+    [{ ...USED, own: [{ ...USED.own[0], text: '(abc', regex: true }] }, 'Prose imported nothing. In your own patterns: number 1, "(abc": JavaScript cannot read this expression: Unterminated group'],
+    [{}, 'Prose imported nothing. In the general settings: they are missing in the file.'],
+    [[], 'Prose imported nothing: this is no export of Prose.'],
+  ]) {
+    await importText(thymer, JSON.stringify(file));
+    assert.ok(thymer.shows().endsWith(`| ${answer}`), thymer.shows());
+    assert.deepEqual([...thymer.storage.items], before);
+  }
+});
+
+test('an import ends the notices about the old settings', async () => {
+  const thymer = start(NOTE, { storage: fakeStorage([['thymer-prose:ws1:general', '{'], ['thymer-prose:ws1:own', JSON.stringify([{ ...USED.own[0], text: '(abc', regex: true }])]]) });
+  await thymer.plugin.open();
+  await thymer.check();
+  thymer.storage.setItem = ((set) => function (key, value) { if (this.full) throw new Error('QuotaExceededError'); set.call(this, key, value); })(thymer.storage.setItem);
+  thymer.storage.full = true;
+  await press(thymer, 'Settings');
+  await enter(thymer, 'Language for undecided notes', 'en');
+  thymer.storage.full = false;
+  assert.match(thymer.shows(), /could not read the general settings.*did not save the general settings.*cannot use your pattern/);
+  await importText(thymer, JSON.stringify({ ...USED, own: [{ ...USED.own[0], off: true }] }));
+  assert.ok(thymer.shows().startsWith('Findings | Search the rules'), thymer.shows());
+});
+
+test('a file that arrives after the plugin ended changes nothing', async () => {
+  const thymer = start(NOTE);
+  await thymer.plugin.open();
+  await press(thymer, 'Settings');
+  const input = fieldOf(thymer, 'Import settings from a file');
+  thymer.plugin.onUnload();
+  input.files = [{ size: 9, text: async () => JSON.stringify(USED) }];
+  await input.listeners.change();
+  assert.deepEqual([...thymer.storage.items], []);
 });

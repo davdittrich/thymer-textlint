@@ -8,6 +8,8 @@ import { refusal } from './own.js';
 const LANGUAGES = { en: 'English', de: 'German' };
 /** A list shows so many findings or rules, and so many more after each click. A long list blocks the page. */
 const STEP = 100;
+/** No export has so many bytes, because a browser stores less than that. */
+const MAX_FILE = 2e7;
 /** The labels of the form for an own pattern, in the order of `ownForm`. */
 const OWN_FIELDS = ['Kind of pattern', 'Phrase or expression', 'Replacement', 'Message', 'Language of the pattern'];
 /** What the form shows for a pattern, or for a new one. @param {import('./own.js').Own} [own] */
@@ -27,7 +29,7 @@ const ownForm = (own) => [own?.regex ? 'regex' : 'phrase', own?.text ?? '', own?
  *   onIgnore(finding: import('./checker.js').Finding): void, onAllowWord(finding: import('./checker.js').Finding): void,
  *   onRule(id: string, on: boolean): void, onGroup(id: string, state: GroupState): void,
  *   onTab(tab: Tab): void, onLimit(name: string, value: number): void, onDisallowWord(word: string): void, onShowIgnored(): void,
- *   onOwn(own: import('./own.js').Own): void, onRemoveOwn(id: string): void }} Actions
+ *   onOwn(own: import('./own.js').Own): void, onRemoveOwn(id: string): void, onExport(): void, onImport(text: string): void }} Actions
  */
 /** @typedef {'findings' | 'settings'} Tab */
 /** @typedef {Pick<Actions, 'onFix' | 'onIgnore' | 'onAllowWord' | 'onRule'>} CardActions */
@@ -317,9 +319,9 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 }
 
 /**
- * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings.
+ * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''.
  * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number }[],
- *   general: Pick<import('./store.js').Entries['general'], 'undecided'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number }} SettingsModel
+ *   general: Pick<import('./store.js').Entries['general'], 'undecided'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
  */
 
 /**
@@ -413,7 +415,21 @@ export function renderSettings(root, model, actions) {
     input.addEventListener('change', () => actions.onGeneral({ undecided: /** @type {'ask' | 'en' | 'de'} */ (input.value) }));
     return input;
   });
-  const { groups, notices, own, ownState, allowed, dismissed } = model;
+  // Not `free`: a browser throws if a script gives such a field the name of a file, also its own.
+  const file = field('Import settings from a file', '', () => {
+    const input = /** @type {HTMLInputElement} */ (el(doc, 'input'));
+    Object.assign(input, { type: 'file', accept: '.json' });
+    input.addEventListener('change', async () => {
+      const [chosen] = input.files ?? [];
+      if (!chosen) return;
+      const text = chosen.size > MAX_FILE ? '' : await chosen.text().catch(() => '');
+      // So the user can choose the same file again.
+      input.value = '';
+      actions.onImport(text);
+    });
+    return input;
+  });
+  const { groups, notices, own, ownState, allowed, dismissed, imported } = model;
   /** Empties the form, or fills it with a pattern to change. @param {import('./own.js').Own} [pattern] */
   const fill = (pattern) => {
     known.editing = pattern?.id ?? '';
@@ -482,6 +498,18 @@ export function renderSettings(root, model, actions) {
       const again = button(doc, 'Show ignored findings again', 'ignored', () => actions.onShowIgnored());
       again.disabled = !dismissed;
       return [el(doc, 'h3', `Ignored findings (${dismissed})`), again];
+    }),
+    ...part('export', '', () => [
+      el(doc, 'h3', 'Export and import'),
+      el(doc, 'p', 'The export is a file with all your settings. It contains words from your notes, such as the words that you allowed and the findings that you ignored. An import replaces all your settings, and you cannot undo it.'),
+      button(doc, 'Export settings', 'export', () => actions.onExport()),
+    ]),
+    file.label,
+    ...part('imported', imported, () => {
+      if (!imported) return [];
+      const answer = el(doc, 'p', imported);
+      answer.role = 'alert';
+      return [answer];
     }),
   ]);
   refocus();
