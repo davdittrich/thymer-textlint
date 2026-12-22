@@ -2,8 +2,16 @@
 // The background thread around the engine: one configuration, then requests.
 import { createEngine } from './engine.js';
 
-/** @type {{ rules: Record<string, string>, groups: Record<string, string> }} */
+/** @type {import('./worker-client.js').Config} */
 let config;
+/** @typedef {import('./engine.js').Rule & { on: boolean }} Rule */
+/** @param {string} name @returns {Rule[]} */
+const read = (name) => JSON.parse(config.rules[name]);
+/** A group that is off always wins. @param {Rule} rule */
+const isOn = ({ id, group, on }) => config.state[group] !== false && (config.state[id] ?? (config.state[group] || on));
+/** The words of the pattern, or the message. @param {Rule} rule */
+const titleOf = (rule) => ('code' in rule ? rule.message
+  : `"${rule.pattern.map((p) => (typeof p === 'string' ? p : p.word.filter((t) => typeof t === 'string').join('/'))).filter(Boolean).join(' ')}"`);
 /** One engine per language. A language is read at its first request. @type {Map<string | null, ReturnType<typeof createEngine>>} */
 const engines = new Map();
 
@@ -14,8 +22,8 @@ const failed = new Set();
 function engineFor(language) {
   let engine = engines.get(language);
   if (!engine) {
-    const rules = [...(language ? JSON.parse(config.rules[language]) : []), ...JSON.parse(config.rules.any)];
-    engine = createEngine({ rules: rules.filter((rule) => rule.on), groups: config.groups, language, onFail: (id) => failed.add(id) });
+    const rules = [...(language ? read(language) : []), ...read('any')];
+    engine = createEngine({ rules: rules.filter(isOn), groups: config.groups, language, onFail: (id) => failed.add(id) });
     engines.set(language, engine);
   }
   return engine;
@@ -24,6 +32,10 @@ function engineFor(language) {
 onmessage = ({ data }) => {
   if (data.rules) {
     config = data;
+    return;
+  }
+  if (data.list) {
+    postMessage({ n: data.n, rules: Object.keys(config.rules).flatMap(read).map((rule) => ({ id: rule.id, group: rule.group, title: titleOf(rule), message: 'code' in rule ? rule.message : undefined, on: isOn(rule) })) });
     return;
   }
   const engine = engineFor(data.language);

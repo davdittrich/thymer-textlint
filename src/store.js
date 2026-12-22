@@ -3,18 +3,30 @@
 
 /**
  * undecided: the language of a note that has too few common words. languages: what the user chose, by note ID.
+ * state: what the user chose for a rule or a group, by its ID. An absent one is as delivered. allowed: a finding on exactly this text is hidden.
+ * dismissed: the keys of hidden findings, from `dismissalKey` in checker.js.
  * @typedef {{
  *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de' },
  *   languages: Record<string, 'en' | 'de'>,
+ *   rules: { state: Record<string, boolean> },
+ *   allowed: string[],
+ *   dismissed: string[],
  * }} Entries
  */
 
 /** @type {Entries} */
-const FIRST = { general: { checking: true, undecided: 'ask' }, languages: {} };
-/** Whether a stored object, together with the first values, has the form of its entry. @type {{ [K in keyof Entries]: (value: any) => boolean }} */
+const FIRST = { general: { checking: true, undecided: 'ask' }, languages: {}, rules: { state: {} }, allowed: [], dismissed: [] };
+/** So many dismissals stay. The oldest goes first. */
+const DISMISSALS = 5000;
+/** @param {any} value */
+const texts = (value) => value.every((/** @type {unknown} */ text) => typeof text === 'string');
+/** Whether a stored list, or a stored object together with the first values, has the form of its entry. @type {{ [K in keyof Entries]: (value: any) => boolean }} */
 const VALID = {
   general: ({ checking, undecided }) => typeof checking === 'boolean' && ['ask', 'en', 'de'].includes(undecided),
   languages: (value) => Object.values(value).every((language) => language === 'en' || language === 'de'),
+  rules: ({ state }) => Boolean(state) && typeof state === 'object' && !Array.isArray(state) && Object.values(state).every((on) => typeof on === 'boolean'),
+  allowed: texts,
+  dismissed: texts,
 };
 
 /**
@@ -43,10 +55,13 @@ export function createStore(storage, workspaceId, onReset) {
     const kept = unsaved[name];
     if (kept) return kept;
     try {
-      const stored = JSON.parse(storage.getItem(key(name)) ?? '{}');
+      const text = storage.getItem(key(name));
+      if (text === null) return FIRST[name];
+      const stored = JSON.parse(text);
+      const list = Array.isArray(FIRST[name]);
       // An older version did not store each value.
-      const value = { ...FIRST[name], ...stored };
-      if (stored && typeof stored === 'object' && !Array.isArray(stored) && VALID[name](value)) return value;
+      const value = list ? stored : { ...FIRST[name], ...stored };
+      if (stored && typeof stored === 'object' && Array.isArray(stored) === list && VALID[name](value)) return value;
     } catch {
       // Not JSON, so damaged.
     }
@@ -61,6 +76,9 @@ export function createStore(storage, workspaceId, onReset) {
      * Reads the entry again before the change, so a second tab loses nothing. Returns false if the browser does not save it.
      * @template {keyof Entries} K @param {K} name @param {(old: Entries[K]) => Entries[K]} change
      */
-    set: (name, change) => save(name, change(get(name))),
+    set(name, change) {
+      const value = change(get(name));
+      return save(name, name === 'dismissed' ? /** @type {typeof value} */ (/** @type {string[]} */ (value).slice(-DISMISSALS)) : value);
+    },
   };
 }

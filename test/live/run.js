@@ -303,10 +303,11 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, timeo
       async click(x, y) {
         for (const type of ['mousePressed', 'mouseReleased']) await client.Input.dispatchMouseEvent({ type, x, y, button: 'left', clickCount: 1 });
       },
-      /** Presses a key: a name such as "Shift", or one character, which the page gets as text. @param {string} key */
-      async key(key) {
-        await client.Input.dispatchKeyEvent({ type: 'keyDown', key, ...(key.length === 1 && { text: key }) });
-        await client.Input.dispatchKeyEvent({ type: 'keyUp', key });
+      /** Presses a key: a name such as "Shift", or one character, which the page gets as text. With `ctrl`, it gets no text. @param {string} key @param {{ ctrl?: boolean }} [options] */
+      async key(key, { ctrl = false } = {}) {
+        const modifiers = ctrl ? 2 : 0;
+        await client.Input.dispatchKeyEvent({ type: 'keyDown', key, modifiers, ...(key.length === 1 && !ctrl && { text: key }), ...(key === 'Enter' && { text: '\r' }) });
+        await client.Input.dispatchKeyEvent({ type: 'keyUp', key, modifiers });
       },
       /** Opens a second client of the workspace. The test closes it. */
       second: () => openSecond(client, { cdp, expected, delay, timeoutMs }),

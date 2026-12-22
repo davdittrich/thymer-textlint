@@ -2,7 +2,7 @@
 // The only module that calls Thymer. It writes to a note only through src/writer.js, and only after a click.
 import { createCard } from 'thymer-languagetool/src/card.js';
 import { createMarks } from 'thymer-languagetool/src/marks.js';
-import { createChecker } from './src/checker.js';
+import { createChecker, dismissalKey } from './src/checker.js';
 import { createWorkerClient } from './src/worker-client.js';
 import { createStore } from './src/store.js';
 import { renderCard, renderPanel } from './src/view.js';
@@ -23,7 +23,7 @@ const KEPT = 20;
 const DOUBLE_CLICK_MS = 500;
 const SDK_TIMEOUT_MS = 15000;
 /** What the notices call the entries of the store. */
-const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes' };
+const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes', rules: 'the rules and groups that you turned on or off', allowed: 'the words that you allowed', dismissed: 'the findings that you ignored' };
 
 /** @typedef {import('./src/checker.js').Finding} Finding */
 /** A side of a word. Null: LT's code chooses it. @typedef {'above' | 'below' | null} Side */
@@ -46,6 +46,9 @@ async function sdk(promise) {
   if (value === 'timeout') throw new Error('Thymer did not answer');
   return value;
 }
+
+/** The state of a group in the panel, from its entry in the settings. @param {boolean | undefined} on @returns {import('./src/view.js').GroupState} */
+const groupState = (on) => (on === undefined ? 'recommended' : on ? 'all' : 'off');
 
 /** The underlines and the card at an underlined word, both by LT's code. @param {Parameters<typeof renderCard>[2]} actions */
 function createUnderlines(actions) {
@@ -128,7 +131,17 @@ export class Plugin extends AppPlugin {
   /** @type {string[]} */ handlers = [];
   /** @type {PluginCommandPaletteCommand[]} */ commands = [];
   /** Whether an `open` is creating our panel now. */ opening = false;
+  /** Each rule by its ID, for the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
+  /** Whether the worker was asked for the rules. */ asking = false;
   /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
+
+  /** What the panel and the card can do with a finding. @type {import('./src/view.js').CardActions} */
+  actions = {
+    onFix: (finding, replacement) => { this.fix(finding, replacement); },
+    onIgnore: (finding) => this.ignore(finding),
+    onAllowWord: (finding) => this.allowWord(finding),
+    onRule: (id, on) => this.setRule(id, on),
+  };
 
   onKey = () => { this.lastKey = Date.now(); };
 
@@ -137,11 +150,11 @@ export class Plugin extends AppPlugin {
     this.workerUrl = URL.createObjectURL(new Blob([PROSE_WORKER], { type: 'text/javascript' }));
     this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis });
     this.configure();
-    if (globalThis.CSS?.highlights) this.underlines = createUnderlines({ onFix: (finding, replacement) => { this.fix(finding, replacement); } });
+    if (globalThis.CSS?.highlights) this.underlines = createUnderlines(this.actions);
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
-      settings: () => ({ languages: store.get('languages'), undecided: store.get('general').undecided }),
+      settings: () => ({ languages: store.get('languages'), undecided: store.get('general').undecided, allowed: store.get('allowed'), dismissed: store.get('dismissed') }),
       clock: globalThis,
       onFindings: (id, findings) => { this.findings.set(id, findings); this.render(); },
       onState: (id, state) => { this.states.set(id, state); this.render(); },
@@ -161,7 +174,7 @@ export class Plugin extends AppPlugin {
     this.panel ??= this.ui.getPanels().find((p) => this.showsUs(p)) ?? null;
     this.commands = /** @type {const} */ ([
       ['Prose: Check this note', () => this.checkNow()],
-      ['Prose: Open panel', () => this.open()],
+      ['Prose: Open panel', () => this.enter()],
       ['Prose: Turn checking on or off', () => this.general({ checking: !this.store?.get('general').checking })],
     ]).map(([label, onSelected]) => this.ui.addCommandPaletteCommand({ label, icon: 'check', onSelected }));
     // Edits from another device count too, because the text stays on this device.
@@ -212,7 +225,7 @@ export class Plugin extends AppPlugin {
 
   /** Gives the worker its settings. This ends it, and the next request starts a new one. */
   configure() {
-    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS });
+    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state: this.store?.get('rules').state ?? {} });
   }
 
   /** Checks all lines of all open notes, because one worker serves them all. */
@@ -238,6 +251,56 @@ export class Plugin extends AppPlugin {
   chooseLanguage(noteId, choice) {
     this.save('languages', ({ [noteId]: _, ...others }) => (choice === 'auto' ? others : { ...others, [noteId]: choice }));
     this.checker?.refresh();
+  }
+
+  /** Hides the same text of the rule in the line of the finding. @param {Finding} finding */
+  ignore(finding) {
+    const key = dismissalKey(finding);
+    this.save('dismissed', (old) => [...old.filter((k) => k !== key), key]);
+    this.checker?.filter();
+  }
+
+  /** Hides each finding on the text of this one. @param {Finding} finding */
+  allowWord({ matchedText }) {
+    this.save('allowed', (old) => [...old.filter((word) => word !== matchedText), matchedText]);
+    this.checker?.filter();
+  }
+
+  /** @param {string} id @param {boolean} on */
+  setRule(id, on) {
+    this.save('rules', ({ state, ...more }) => ({ ...more, state: { ...state, [id]: on } }));
+    this.checkNow();
+  }
+
+  /** @param {string} id @param {import('./src/view.js').GroupState} value */
+  setGroup(id, value) {
+    this.save('rules', ({ state: { [id]: _, ...others }, ...more }) => ({ ...more, state: value === 'recommended' ? others : { ...others, [id]: value === 'all' } }));
+    this.checkNow();
+  }
+
+  /** The list "Turned off": groups first. It shows the ID of a rule until the worker gave the titles. @param {Record<string, boolean>} state @returns {import('./src/view.js').Off[]} */
+  turnedOff(state) {
+    const off = Object.keys(state).filter((id) => !state[id]);
+    const isGroup = (/** @type {string} */ id) => Object.hasOwn(PROSE_GROUPS, id);
+    return [
+      ...off.filter(isGroup).map((id) => ({ id, title: PROSE_GROUPS[id], group: true })),
+      ...off.filter((id) => !isGroup(id)).map((id) => {
+        const rule = this.rules?.get(id);
+        return { id, title: rule ? `${PROSE_GROUPS[rule.group]}: ${rule.title}` : id, group: false, groupOff: rule && state[rule.group] === false };
+      }),
+    ];
+  }
+
+  /** Gets the titles of the rules, once. A changed setting can end the request, and then the next redraw asks again. */
+  async askRules() {
+    if (this.asking || this.rules) return;
+    this.asking = true;
+    /** @type {import('./src/worker-client.js').List | null} */
+    const answer = await this.client?.check({ list: true });
+    this.asking = false;
+    if (!answer) return;
+    this.rules = new Map(answer.rules.map((rule) => [rule.id, rule]));
+    this.render();
   }
 
   /** @param {string} message */
@@ -404,6 +467,23 @@ export class Plugin extends AppPlugin {
     }
   }
 
+  /** Opens the panel and puts the focus into it. This is the way into the panel with the keyboard. */
+  async enter() {
+    await this.open();
+    // The command palette gives the focus back to the note when it closes.
+    setTimeout(() => {
+      const element = !this.unloaded && this.panelOpen() && this.panel?.getElement();
+      const [button] = (element && element.querySelector(':scope > .prose-host')?.shadowRoot?.querySelectorAll('button')) || [];
+      if (!element || !button) return;
+      // The editor of Thymer takes the focus back, unless it goes to a text field. From there it can go on.
+      const field = element.ownerDocument.createElement('input');
+      element.append(field);
+      field.focus();
+      button.focus();
+      field.remove();
+    }, 0);
+  }
+
   /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note. @param {string} noteId @param {string | null} lineId */
   async jump(noteId, lineId) {
     const panel = this.ui.getPanels().find((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
@@ -456,19 +536,24 @@ export class Plugin extends AppPlugin {
     const element = this.panelOpen() ? this.panel?.getElement() : null;
     if (!element) return;
     const id = this.activeId ?? '';
+    // The store can find a damaged entry, so it is read before the notices.
+    const { state = {} } = this.store?.get('rules') ?? {};
+    const languageChoice = this.store?.get('languages')[id] ?? 'auto';
     /** @type {Map<string, import('./src/view.js').Group>} */
     const groups = new Map();
     for (const finding of this.findings.get(id) ?? []) {
-      const group = groups.get(finding.categoryId) ?? { id: finding.categoryId, title: finding.categoryName, findings: [] };
+      const group = groups.get(finding.categoryId) ?? { id: finding.categoryId, title: finding.categoryName, state: groupState(state[finding.categoryId]), findings: [] };
       group.findings.push(finding);
       groups.set(group.id, group);
     }
     const undoId = this.newest()?.[0].noteId;
-    // This can find a damaged entry, so it stands before the notices.
-    const languageChoice = this.store?.get('languages')[id] ?? 'auto';
+    const off = this.turnedOff(state);
+    const shown = this.states.get(id);
+    // The findings come first, so a check that runs does not wait for the titles.
+    if (off.some((o) => !o.group) && shown && shown.kind !== 'checking') this.askRules();
     renderPanel(this.root(element), {
       title: this.data.getRecord(id)?.getName() ?? '',
-      state: this.states.get(id),
+      state: shown,
       languageChoice,
       notices: [
         ...[...this.reset].map((name) => `Prose could not read ${SETTINGS[name]}, so it reset them.`),
@@ -478,13 +563,15 @@ export class Plugin extends AppPlugin {
       waiting: this.acting > 0,
       undoTitle: undoId ? this.data.getRecord(undoId)?.getName() ?? '' : null,
       groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
+      off,
     }, {
+      ...this.actions,
       onJump: ({ lineId }) => { this.jump(id, lineId); },
       onCheckNow: () => this.checkNow(),
       onGeneral: (change) => this.general(change),
       onLanguage: (choice) => this.chooseLanguage(id, choice),
-      onFix: (finding, replacement) => { this.fix(finding, replacement); },
       onRevert: () => { this.revert(); },
+      onGroup: (group, value) => this.setGroup(group, value),
     });
   }
 }

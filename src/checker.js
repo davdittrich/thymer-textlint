@@ -45,6 +45,9 @@ const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.li
 /** LT also sets `fixable` for a match without a replacement. @param {Finding} f */
 export const hasFix = (f) => f.fixable && f.replacements.length > 0;
 
+/** The key of a dismissal: the same text of the rule in the line. Copy of `ignoreKey` in LT's checker.js. @param {Finding} f */
+export const dismissalKey = (f) => `${f.recordId}:${f.lineId ?? TITLE}:${f.ruleId}:${f.matchedText}`;
+
 /** @typedef {import('thymer-languagetool/src/text.js').Segment} Segment */
 /** @param {Segment | undefined} s @returns {s is Segment} */
 const editable = (s) => Boolean(s && /^(?:text|bold|italic)$/.test(s.type) && typeof s.text === 'string');
@@ -100,7 +103,7 @@ function fixed({ segments, chunk }, finding, replacement, language) {
  * @param {{
  *   read: (noteId: string) => Promise<NoteInput | null>,
  *   check: (request: import('./worker-client.js').Request) => Promise<import('./worker-client.js').Answer | null>,
- *   settings: () => { languages: import('./store.js').Entries['languages'], undecided: import('./store.js').Entries['general']['undecided'] },
+ *   settings: () => Pick<import('./store.js').Entries, 'languages' | 'allowed' | 'dismissed'> & { undecided: import('./store.js').Entries['general']['undecided'] },
  *   clock: import('./worker-client.js').Clock,
  *   onFindings: (noteId: string, findings: Finding[]) => void,
  *   onState: (noteId: string, state: State) => void,
@@ -154,15 +157,20 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     return found ?? (undecided === 'ask' ? null : undecided);
   }
 
+  /** Passes the findings of the note that the user did not hide. @param {string} noteId @param {Note} note */
+  function pass(noteId, note) {
+    const { allowed, dismissed } = settings();
+    const [words, keys] = [new Set(allowed), new Set(dismissed)];
+    const all = [...note.lines.values()].flatMap((l) => (skip(l) ? [] : [...l.findings, ...l.whole])).filter((f) => !words.has(f.matchedText) && !(keys.size && keys.has(dismissalKey(f))));
+    onFindings(noteId, [...all.filter(hasFix), ...all.filter((f) => !hasFix(f))]);
+  }
+
   /** @param {string} noteId @param {Note} note */
   async function run(noteId, note) {
     const mine = note.run = {};
     // A closed note, or a newer check of the note, makes this one old. An old check ignores each answer.
     const old = () => note.run !== mine;
-    const show = () => {
-      const all = [...note.lines.values()].flatMap((l) => (skip(l) ? [] : [...l.findings, ...l.whole]));
-      onFindings(noteId, [...all.filter(hasFix), ...all.filter((f) => !hasFix(f))]);
-    };
+    const show = () => pass(noteId, note);
     const state = (/** @type {State['kind']} */ kind, /** @type {string} */ error = '') => onState(noteId, {
       kind, language: note.language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), ...(error && { error }) },
     });
@@ -328,6 +336,10 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
         for (const line of note.lines.values()) line.checked = false;
         run(noteId, note);
       }
+    },
+    /** A dismissal or an allowed word changed: passes the findings of the last check again. */
+    filter() {
+      for (const [noteId, note] of notes) pass(noteId, note);
     },
     stop() {
       for (const noteId of notes.keys()) drop(noteId);

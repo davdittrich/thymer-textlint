@@ -72,6 +72,56 @@ test('set() reads the stored entry first, so a second tab loses nothing', () => 
   assert.deepEqual(one.get('languages'), { n1: 'de', n2: 'en' });
 });
 
+test('the state of rules and groups, the allowed words and the dismissals stand in their own entries', () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, 'ws1', never);
+  assert.deepEqual(['rules', 'allowed', 'dismissed'].map(store.get), [{ state: {} }, [], []]);
+  store.set('rules', ({ state }) => ({ state: { ...state, 'en.very': false, weak: true } }));
+  store.set('allowed', (words) => [...words, 'very']);
+  store.set('dismissed', (keys) => [...keys, 'n1:l1:en.very:very']);
+  assert.deepEqual([...storage.items], [
+    ['thymer-prose:ws1:rules', '{"state":{"en.very":false,"weak":true}}'], ['thymer-prose:ws1:allowed', '["very"]'], ['thymer-prose:ws1:dismissed', '["n1:l1:en.very:very"]'],
+  ]);
+  const again = createStore(storage, 'ws1', never);
+  assert.deepEqual(['rules', 'allowed', 'dismissed'].map(again.get), [{ state: { 'en.very': false, weak: true } }, ['very'], ['n1:l1:en.very:very']]);
+});
+
+test('two tabs that change different rules, words and dismissals keep both changes', () => {
+  const storage = fakeStorage();
+  const [one, two] = [createStore(storage, 'ws1', never), createStore(storage, 'ws1', never)];
+  for (const tab of [one, two]) for (const name of ['rules', 'allowed', 'dismissed']) tab.get(name);
+  [one, two].forEach((tab, i) => {
+    tab.set('rules', ({ state }) => ({ state: { ...state, [`r${i}`]: false } }));
+    for (const name of ['allowed', 'dismissed']) tab.set(name, (old) => [...old, `t${i}`]);
+  });
+  for (const tab of [one, two]) {
+    assert.deepEqual(['rules', 'allowed', 'dismissed'].map(tab.get), [{ state: { r0: false, r1: false } }, ['t0', 't1'], ['t0', 't1']]);
+  }
+});
+
+test('keeps the last 5,000 dismissals, and deletes the oldest', () => {
+  const storage = fakeStorage([['thymer-prose:ws1:dismissed', JSON.stringify(Array.from({ length: 5000 }, (_, i) => `k${i}`))]]);
+  const store = createStore(storage, 'ws1', never);
+  store.set('dismissed', (keys) => [...keys, 'new']);
+  const kept = store.get('dismissed');
+  assert.deepEqual([kept.length, kept[0], kept.at(-1)], [5000, 'k1', 'new']);
+});
+
+test('a damaged entry for rules, words or dismissals is reset, and a setting of a later version stays', () => {
+  for (const [name, first, texts] of [
+    ['rules', { state: {} }, ['{', 'null', '[]', '7', '{"state":null}', '{"state":[]}', '{"state":{"en.very":"off"}}']],
+    ['allowed', [], ['{', 'null', '{}', '"very"', '[1]', '["very",null]']],
+    ['dismissed', [], ['{', 'null', '{}', '7', '[{}]']],
+  ]) {
+    for (const damage of texts) {
+      const resets = [];
+      const store = createStore(fakeStorage([[`thymer-prose:ws1:${name}`, damage]]), 'ws1', (entry) => resets.push(entry));
+      assert.deepEqual([store.get(name), store.get(name), resets], [first, first, [name]], damage);
+    }
+  }
+  assert.deepEqual(createStore(fakeStorage([['thymer-prose:ws1:rules', '{"limits":{"commasEn":4}}']]), 'ws1', never).get('rules'), { state: {}, limits: { commasEn: 4 } });
+});
+
 test('a value that the browser does not save holds until the reload', () => {
   const storage = fakeStorage();
   const store = createStore(storage, 'ws1', never);

@@ -5,8 +5,9 @@
 const LIMIT_MS = 5000;
 
 /** @typedef {{ language: import('./words.js').Language } & ({ lines: { id: string, text: string }[] } | { note: import('./coderules/any.js').NoteLine[] })} Request some lines, or the whole note */
+/** @typedef {{ n: number, rules: { id: string, group: string, title: string, message?: string, on: boolean }[] }} List each rule. title: the words of its pattern in quotation marks, or its message */
 /** @typedef {{ n: number, matches: Record<string, import('./engine.js').Match[]>, failed: string[] }} Answer failed: the rules that threw an error */
-/** @typedef {{ rules: Record<string, string>, groups: Record<string, string> }} Config */
+/** state: what the user turned on or off, by the ID of a rule or a group. @typedef {{ rules: Record<string, string>, groups: Record<string, string>, state: Record<string, boolean> }} Config */
 /** @typedef {{ setTimeout(fn: () => void, ms: number): any, clearTimeout(id: any): void }} Clock */
 
 /** @param {{ start: () => Worker, clock: Clock }} options */
@@ -15,7 +16,7 @@ export function createWorkerClient({ start, clock }) {
   let config;
   /** @type {Worker | null} */
   let worker = null;
-  /** @type {{ n: number, timer: any, resolve: (answer: Answer | null) => void } | null} */
+  /** @type {{ n: number, timer: any, resolve: (answer: any) => void } | null} */
   let job = null;
   let count = 0;
   let stopped = false;
@@ -33,7 +34,7 @@ export function createWorkerClient({ start, clock }) {
     worker = null;
     settle(null);
   };
-  /** @param {Request} request @returns {Promise<Answer | null>} */
+  /** @param {Request | { list: true }} request @returns {Promise<any>} */
   const send = (request) => new Promise((resolve) => {
     if (stopped) return resolve(null);
     job = { n: ++count, timer: clock.setTimeout(end, LIMIT_MS), resolve };
@@ -57,7 +58,7 @@ export function createWorkerClient({ start, clock }) {
       config = next;
       end();
     },
-    /** Starts a worker if none runs. One request runs at a time. @param {Request} request */
+    /** Starts a worker if none runs. One request runs at a time. Gives an Answer, or a List for `list`, or null. @param {Request | { list: true }} request @returns {Promise<any>} */
     check(request) {
       const answer = last.then(() => send(request));
       last = answer;

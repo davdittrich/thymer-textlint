@@ -13,6 +13,9 @@ There is nothing to install yet. The user guide grows with the plugin.
 - Prose also reports passive voice in English, a word that stands twice, a bracket or quotation mark without a partner, and a section without content. An embedded note counts as content.
 - A dashed blue line marks each finding in the note. Rest the mouse pointer on it to open a card with the message and a button for each replacement. The card opens with a mouse or pen only; with a finger, use the panel. A finding in the title, or one that crosses a link or a change of the format, has no line.
 - With LanguageTool, one word can have both lines and both cards. The card of Prose then stands on the other side of the word. Without enough room there, it stays closed, and the panel shows the finding.
+- You can quiet a finding in the card, or in the panel behind "…". "Ignore here" hides one text of one rule in one line. "Always allow this word" hides each finding on exactly this text, in all notes. "Turn off this rule" stops the rule. Prose keeps the last 5,000 findings that you ignored.
+- Each group in the panel has three states: "off", "recommended" (the rules that are on in a new installation) and "all". "Off" also stops a rule that you turned on yourself. The list "Turned off" at the end of the panel shows each group and rule that you turned off. There you can turn it on again.
+- To use the panel with the keyboard, run the command "Prose: Open panel". Then press Tab to go to a button, and the space bar to press it. A click in the note goes back to the note.
 - Three commands are in the command palette: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". "Check this note" checks all open notes again. The panel has buttons for the first and the third.
 - Prose checks each note in one language, English or German. It takes the language from the common words of the note, without the title. The panel shows it, and you can choose another one there. Your choice stays until you choose "Automatic". If the language is unclear, the panel asks, and only rules for all languages check the note.
 - If a line takes too long, Prose skips it and names it in the panel. It checks this line again after a change of its text or after "Check this note". If the rules for the whole note take too long, they stay off for this note until "Check this note", and the panel says so. The other rules continue.
@@ -25,7 +28,7 @@ Checking runs on your device and needs no network. No note text leaves the devic
 
 ## Limits
 
-Prose checks style, not spelling. It knows English and German only. It does not check a line with more than 5,000 characters, and the panel names such a line. Your settings, also the languages that you chose, stay in this browser. If Prose cannot read or save them, the panel says so.
+Prose checks style, not spelling. It knows English and German only. It does not check a line with more than 5,000 characters, and the panel names such a line. Your settings, also the languages that you chose and the texts that you ignored or allowed, stay in this browser. If Prose cannot read or save them, the panel says so.
 
 ## Propose a rule
 
@@ -48,7 +51,7 @@ The tests create notes with the title "Prose scratch" and a number, and move the
 
 1. Write a file `.env` with `PROSE_WORKSPACE_LT` and `PROSE_WORKSPACE_ALONE` (the names of the test workspaces with and without LanguageTool) and `PROSE_DESKTOP_APP` (the path of the desktop app). Git ignores this file. With one workspace, use its name twice. Install `gamescope`: the runner starts the app on a hidden screen, so no window opens on yours. Without `gamescope`, it does not test the desktop app.
 2. Sign in once in the desktop app. To test the web too, sign in to Thymer in Thorium, leave its tab open and close Thorium. The runner starts Thorium with your normal profile and restores the last session.
-3. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`. The speed test, `test/live/speed.live.js`, takes about three minutes. `test/live/two-plugins.live.js` moves a mouse pointer inside Thymer and makes its page smaller for a moment. `test/live/writer.live.js` takes about four minutes. It opens a second window of the app, which edits the scratch note as a second device. Use no other heavy program meanwhile.
+3. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`. The speed test, `test/live/speed.live.js`, takes about three minutes. `test/live/two-plugins.live.js` moves a mouse pointer inside Thymer and makes its page smaller for a moment. `test/live/writer.live.js` takes about four minutes. It opens a second window of the app, which edits the scratch note as a second device. `test/live/quiet.live.js` takes about two minutes, and also opens a second window. Use no other heavy program meanwhile.
 
 The runner skips a client that is not signed in and prints `NOT TESTED`. It does the same for the desktop app if the app already runs. Close it before a test. It does the same for the web if Thorium already runs without port 9222: it never closes or changes a browser that it did not start. Any program with "thorium" in its command line counts as Thorium. The runner fails if it tested no client.
 

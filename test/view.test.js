@@ -5,13 +5,15 @@ import { all, fakeDocument, text } from './fakes.js';
 
 const finding = (message, more) => ({ id: message, message, matchedText: 'in fact', replacements: [], fixable: true, ...more });
 const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
-const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {} };
+const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, groups: [], ...model }, actions);
+  renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
   return root;
 };
 const LANGUAGE = 'Automatic | English | German';
 const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change`;
+/** The buttons of a group for its three states. */
+const STATES = 'off | recommended | all';
 const press = (root, label) => all(root).find((e) => e.tagName === 'BUTTON' && e.textContent === label).click();
 
 test('shows the note, its language, the number of findings, and each group with its findings', () => {
@@ -19,7 +21,7 @@ test('shows the note, its language, the number of findings, and each group with 
     { id: 'wordy', title: 'Wordy phrases', findings: [finding('First.'), finding('Second.')] },
     { id: 'weak', title: 'Weak and vague words', findings: [finding('Third.')] },
   ] });
-  assert.equal(text(root), `My note | English: 3 findings | ${BUTTONS} | Wordy phrases (2) | First. | Go to line | Second. | Go to line | Weak and vague words (1) | Third. | Go to line`);
+  assert.equal(text(root), `My note | English: 3 findings | ${BUTTONS} | Wordy phrases (2) | ${STATES} | First. | Go to line | … | Second. | Go to line | … | Weak and vague words (1) | ${STATES} | Third. | Go to line | …`);
 });
 
 test('shows each state', () => {
@@ -27,7 +29,7 @@ test('shows each state', () => {
   assert.equal(text(draw({ state: state('checking') })), `My note | English: checking | ${BUTTONS}`);
   assert.equal(text(draw({ state: state('error', { error: 'No answer.' }) })), `My note | No answer. | ${BUTTONS}`);
   assert.equal(text(draw({ state: state('off') })), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change`);
-  assert.equal(text(draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.')] }] })), `My note | English: 1 finding | ${BUTTONS} | A (1) | F. | Go to line`);
+  assert.equal(text(draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.')] }] })), `My note | English: 1 finding | ${BUTTONS} | A (1) | ${STATES} | F. | Go to line | …`);
   assert.equal(text(draw({})), `My note | English: 0 findings | ${BUTTONS}`);
 });
 
@@ -111,7 +113,7 @@ test('puts texts of notes and sources into the page as text, never as HTML', () 
   const html = '<img src=x onerror=alert(1)>';
   // The fake document throws if code uses a member that reads HTML.
   const root = draw({ title: html, groups: [{ id: 'g', title: html, findings: [finding(html)] }] });
-  assert.equal(text(root), `${html} | English: 1 finding | ${BUTTONS} | ${html} (1) | ${html} | Go to line`);
+  assert.equal(text(root), `${html} | English: 1 finding | ${BUTTONS} | ${html} (1) | ${STATES} | ${html} | Go to line | …`);
   assert.deepEqual(new Set(all(root).map((e) => e.tagName)), new Set(['DIV', 'H2', 'P', 'SELECT', 'OPTION', 'BUTTON', 'SECTION', 'H3', 'UL', 'LI']));
 });
 
@@ -121,19 +123,20 @@ test('a second call replaces what the first one drew', () => {
   assert.equal(text(root), `Other | English: 0 findings | ${BUTTONS}`);
 });
 
+const QUIET = 'Ignore here | Always allow this word | Turn off this rule';
 const FIX = { replacements: ['<i>so</i>', ''] };
-const drawCard = (f, onFix = () => {}) => {
+const drawCard = (f, onFix = () => {}, actions = none) => {
   const root = fakeDocument().createElement('div');
-  renderCard(root, f, { onFix });
+  renderCard(root, f, { ...actions, onFix });
   return root;
 };
 
 test('the card shows the message as text and a button for each replacement', () => {
-  assert.equal(text(drawCard(finding('A <b>message</b>.'))), 'A <b>message</b>.');
+  assert.equal(text(drawCard(finding('A <b>message</b>.'))), `A <b>message</b>. | ${QUIET}`);
   const fixes = [];
   const f = finding('A <b>message</b>.', FIX);
   const root = drawCard(f, (...args) => fixes.push(args));
-  assert.equal(text(root), 'A <b>message</b>. | Replace with "<i>so</i>" | Delete "in fact"');
+  assert.equal(text(root), 'A <b>message</b>. | Replace with "<i>so</i>" | Delete "in fact" | ' + QUIET);
   press(root, 'Replace with "<i>so</i>"');
   press(root, 'Delete "in fact"');
   assert.deepEqual(fixes, [[f, '<i>so</i>'], [f, '']]);
@@ -143,18 +146,20 @@ test('the panel shows the same buttons at a finding, but none for a title or a m
   const fixes = [];
   const [f, title] = [finding('First.', FIX), finding('Second.', { ...FIX, fixable: false })];
   const root = draw({ groups: [{ id: 'a', title: 'A', findings: [f, title] }] }, { ...none, onFix: (...args) => fixes.push(args) });
-  assert.equal(text(root), `My note | English: 2 findings | ${BUTTONS} | A (2) | First. | Replace with "<i>so</i>" | Delete "in fact" | Go to line | Second. | Go to line`);
+  assert.equal(text(root), `My note | English: 2 findings | ${BUTTONS} | A (2) | ${STATES} | First. | Replace with "<i>so</i>" | Delete "in fact" | Go to line | … | Second. | Go to line | …`);
   press(root, 'Delete "in fact"');
   assert.deepEqual(fixes, [[f, '']]);
-  assert.equal(text(drawCard(title)), 'Second.');
+  assert.equal(text(drawCard(title)), `Second. | ${QUIET}`);
 });
 
-test('the second click of a double-click fixes nothing, because another button can stand there now', () => {
+test('the second click of a double-click does nothing, because another button can stand there now', () => {
   const fixes = [];
   const f = finding('First.', FIX);
   for (const root of [draw({ groups: [{ id: 'a', title: 'A', findings: [f] }] }, { ...none, onFix: (...args) => fixes.push(args) }), drawCard(f, (...args) => fixes.push(args))]) {
     all(root).find((e) => e.textContent === 'Delete "in fact"').click(2);
   }
+  // Without the guard, a double-click on "off" would turn off the next group too.
+  all(draw({ groups: [{ id: 'a', title: 'A', findings: [f] }] }, { ...none, onGroup: (...args) => fixes.push(args) })).find((e) => e.textContent === 'off').click(2);
   assert.deepEqual(fixes, []);
 });
 
@@ -173,4 +178,72 @@ test('shows the counts of the last action, and meanwhile that it waits', () => {
   assert.equal(text(draw({ notice: '1 fix applied.' })), `My note | English: 0 findings | 1 fix applied. | ${BUTTONS}`);
   assert.equal(text(draw({ notice: '1 fix applied.', waiting: true })), `My note | English: 0 findings | Waiting for a pause in typing. | ${BUTTONS}`);
   assert.equal(text(draw({ notice: '1 fix applied.', state: undefined })), '1 fix applied. | Open a note to check it.');
+});
+
+test('"…" shows and hides the actions that quiet a finding, and a redraw keeps them open and the focus in them', () => {
+  const calls = [];
+  const actions = { ...none, onIgnore: (f) => calls.push(['ignore', f]), onAllowWord: (f) => calls.push(['allow', f]), onRule: (...args) => calls.push(['rule', ...args]) };
+  const [first, second] = [finding('First.', { ruleId: 'en.a' }), finding('Second.', { ruleId: 'en.b' })];
+  const model = { groups: [{ id: 'a', title: 'A', findings: [first, second] }] };
+  const root = draw(model, actions);
+  const more = () => all(root).filter((e) => e.textContent === '…')[1];
+  assert.deepEqual([more().ariaExpanded, more().ariaLabel], ['false', 'More actions for "in fact"']);
+  more().focus();
+  more().click();
+  const list = `A (2) | ${STATES} | First. | Go to line | … | Second. | Go to line | … | ${QUIET}`;
+  assert.ok(text(root).endsWith(list));
+  assert.deepEqual([more().ariaExpanded, root.getRootNode().activeElement === more()], ['true', true]);
+  all(root).find((e) => e.textContent === 'Always allow this word').focus();
+  draw(model, actions, root);
+  assert.ok(text(root).endsWith(list));
+  assert.equal(root.getRootNode().activeElement.textContent, 'Always allow this word');
+  for (const label of QUIET.split(' | ')) press(root, label);
+  assert.deepEqual(calls, [['ignore', second], ['allow', second], ['rule', 'en.b', false]]);
+  more().click();
+  assert.ok(text(root).endsWith('Second. | Go to line | …'));
+});
+
+test('the card has the same actions, and a finding on a whole sentence, section or note offers no "Always allow this word"', () => {
+  const calls = [];
+  const actions = { ...none, onIgnore: (f) => calls.push(['ignore', f]), onAllowWord: (f) => calls.push(['allow', f]), onRule: (...args) => calls.push(['rule', ...args]) };
+  const f = finding('F.', { ruleId: 'en.a' });
+  const root = drawCard(f, undefined, actions);
+  for (const label of QUIET.split(' | ')) press(root, label);
+  assert.deepEqual(calls, [['ignore', f], ['allow', f], ['rule', 'en.a', false]]);
+  const whole = finding('This section is empty.', { shortMessage: 'whole' });
+  assert.equal(text(drawCard(whole)), 'This section is empty. | Ignore here | Turn off this rule');
+  const panel = draw({ groups: [{ id: 'a', title: 'A', findings: [whole] }] });
+  press(panel, '…');
+  assert.ok(text(panel).endsWith('This section is empty. | Go to line | … | Ignore here | Turn off this rule'));
+});
+
+test('a group has a button for each of its three states, and the present one is pressed', () => {
+  const calls = [];
+  const root = draw({ groups: [{ id: 'a', title: 'A', state: 'all', findings: [finding('F.')] }] }, { ...none, onGroup: (...args) => calls.push(args) });
+  const box = all(root).find((e) => e.ariaLabel === 'Rules of the group A');
+  assert.deepEqual([box.role, box.children.map((e) => [e.textContent, e.ariaPressed])], ['group', [['off', 'false'], ['recommended', 'false'], ['all', 'true']]]);
+  for (const label of STATES.split(' | ')) press(root, label);
+  assert.deepEqual(calls, [['a', 'off'], ['a', 'recommended'], ['a', 'all']]);
+});
+
+test('"Turned off" is a closed list with each group and rule, which stays open in a redraw', () => {
+  const calls = [];
+  const actions = { ...none, onRule: (...args) => calls.push(args), onGroup: (...args) => calls.push(args) };
+  const off = [{ id: 'cliche', title: 'Clichés and jargon', group: true }, { id: 'en.very', title: 'Weak and vague words: "very"', group: false }, { id: 'en.x', title: 'Clichés and jargon: "x"', group: false, groupOff: true }];
+  const root = draw({ off }, actions);
+  assert.equal(text(root), `My note | English: 0 findings | ${BUTTONS} | Turned off (3)`);
+  press(root, 'Turned off (3)');
+  const list = `Turned off (3) | Clichés and jargon | ${STATES} | Weak and vague words: "very" | Turn on | Clichés and jargon: "x" | Group is off`;
+  assert.ok(text(root).endsWith(list));
+  assert.equal(all(root).find((e) => e.textContent === 'off').ariaPressed, 'true');
+  press(root, 'Group is off');
+  press(root, 'Turn on');
+  press(root, 'recommended');
+  assert.deepEqual(calls, [['en.very', true], ['cliche', 'recommended']]);
+  all(root).find((e) => e.textContent === 'Turn on').focus();
+  draw({ off }, actions, root);
+  assert.ok(text(root).endsWith(list));
+  assert.equal(root.getRootNode().activeElement.textContent, 'Turn on');
+  draw({ off: [] }, actions, root);
+  assert.equal(text(root), `My note | English: 0 findings | ${BUTTONS}`);
 });

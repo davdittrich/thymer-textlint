@@ -1136,7 +1136,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | Function | `model` or `finding` | Stage |
 | --- | --- | --- |
 | `renderPanel` | `title` of the shown note. `state`: `{ kind, language, detail }` from `onState`. `languageChoice`: `en`, `de` or `auto`, as the user chose. `groups`: `[{ id, title, findings }]`, sorted by the number of findings | 1 |
-| `renderPanel` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group }]`, the list "Turned off", where `group` is true for a group. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
+| `renderPanel` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
 | `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. `languageTool`: the setting beside this notice | 6 |
 | `renderCard` | The finding | 2 |
 | `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `dismissed`: their number. `notice`: the last error text | 5a |
@@ -1176,7 +1176,7 @@ The export downloads a file. The import opens the file dialog of the browser.
 | `lineitem.created`, `.updated`, `.deleted`, `.undeleted`, `record.updated` | `touch` the note if an editor panel shows it, also for an edit from another device. A deleted note: `drop` |
 | `lineitem.moved`, `record.moved`, or an event without a note | `touch` all open notes |
 | `keydown` on `window` in the capture phase, `lineitem.updated` | Store the time for the writer |
-| Command "Check this note", "Open panel", "Turn checking on or off" | `onCheckNow`. Open the panel. `onGeneral` with `checking` |
+| Command "Check this note", "Open panel", "Turn checking on or off" | `onCheckNow`. Open the panel and put the focus into it. `onGeneral` with `checking` |
 | Every 2 seconds | `CSS.highlights?.has("lt-issue")`. If the answer changed: `configure`, then `refresh` |
 | Unload | Set `unloaded`, so a late answer has no effect. Remove the `keydown` listener, the event handlers (`events.off`) and the commands (`remove()`). Stop the checker, writer, worker, underlines, card, observer and timer. Release the Blob URL |
 

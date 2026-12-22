@@ -44,16 +44,19 @@ export function fakeDocument() {
         addEventListener(name, fn) { el.listeners[name] = fn; },
         /** detail: 2 is the second click of a double-click. */
         click(detail = 1) { if (!el.disabled) el.listeners.click({ detail }); },
-        focus() { focused = el; },
+        focus() { focused = el; this.ownerDocument.onFocus?.(el); },
         // As in a browser, only the shadow root knows what has the focus. The document has no activeElement here.
         getRootNode: () => ({ activeElement: all(el).includes(focused) ? focused : null }),
-        append(...nodes) { el.children.push(...nodes); },
+        append(...nodes) { el.children.push(...nodes); for (const node of nodes) node.parent = el; },
+        remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); },
         replaceChildren(...nodes) { el.children = nodes; },
         attachShadow() {
           if (el.shadowRoot) throw new Error('second attachShadow');
           el.shadowRoot = Object.assign(el.ownerDocument.createElement('shadow'), { shadowRoot: undefined });
           return el.shadowRoot;
         },
+        /** Only for a list of tags. */
+        querySelectorAll: (tags) => all(el).filter((e) => tags.split(', ').includes(e.tagName.toLowerCase())),
         // The one selector form that the plugin uses.
         querySelector: (selector) => el.children.find((c) => selector === `:scope > .${c.className}`) ?? null,
       };

@@ -751,3 +751,40 @@ Command: `npm run test:live -- test/live/writer.live.js`. Before each click that
 - As this test fails, `npm run test:live` stops there. The other files pass when they run by name.
 
 **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 261,910 of 5,242,880 bytes.
+
+## Quiet a finding, a word, a rule or a group (ttl-zjn.14, 2026-12-22, Thymer 1.0.20)
+
+Before the change, `grep -c "Ignore here"` gave 0 for `dist/plugin.js`, `plugin.js` and `src/`: no finding could be quieted. CUJ 3 passes on the desktop for all three choices, each with a reload. The web is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+
+Command: `npm run test:live -- test/live/quiet.live.js`. The scratch note has 3 findings: "in order to" in two lines, and "utilize".
+
+| Step | Findings left | After a reload |
+| --- | --- | --- |
+| "Ignore here", with the mouse in the card | 2 | 2 |
+| "Always allow this word", with the keyboard in the panel | 1 | 1 |
+| "Turn off this rule", with the keyboard in the panel | 0 | 0 |
+| A second window turns off the group. It does not know the turned-off rule yet | 0 | Both changes are in the list "Turned off (2)" |
+| The group and the rule turned on again, with the keyboard | 1 | Not tested |
+
+**The second tab** of the ticket is a second window of the desktop app. It changes another item than the first window.
+
+**What the test found out about Thymer**
+
+- **The editor takes the focus back** from each button of a plugin panel, also after `focus()`. It lets the focus go only to a text field. Before this ticket, no button of the panel could be used with the keyboard. The command "Prose: Open panel" now moves the focus through a text field that exists only for that moment. The test uses the real command palette, Tab and the space bar.
+- The command palette gives the focus back to the note before it runs the command, and Thymer redraws a moment later. So the plugin moves the focus after that.
+- A plugin that is loaded in one window is not in a second window that is already open. The test loads the second window again.
+
+**Speed: the known failure is larger.** The limit is 50 ms at a quarter of the processor speed, with the start settings. Both plugins ran twice, one after the other, on the hidden screen. The table has the median and the worst run of the longest block during "Check this note":
+
+| Plugin | Full speed | A quarter of the speed |
+| --- | --- | --- |
+| Before this ticket, run 1 | 15 and 27 ms | 77 and 152 ms |
+| Before this ticket, run 2 | 15 and 29 ms | 71 and 87 ms |
+| With this ticket, run 1 | 20 and 31 ms | **90 and 177 ms** |
+| With this ticket, run 2 | 21 and 35 ms | **109 and 205 ms** |
+
+- Each of the 550 findings has one more button, "…". That is the likely cause, but it was not measured alone.
+- With all groups on (1,565 findings), the panel blocks the page for 60 and 64 ms at full speed. Before, it was 50 ms.
+- ttl-zjn.15 shows at most 100 findings per group.
+
+**Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 270,594 of 5,242,880 bytes.

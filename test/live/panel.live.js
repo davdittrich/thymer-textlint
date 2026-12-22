@@ -86,7 +86,7 @@ export async function until(read, what) {
 }
 
 /** Waits until the panel shows these texts below the title. */
-async function shows(session, title, expected) {
+export async function shows(session, title, expected) {
   let texts;
   await until(async () => {
     texts = await session.evaluate(() => {
@@ -117,7 +117,7 @@ const choose = (session, value) => session.evaluate((language) => {
 }, value);
 
 /** Loads the page again. The panels can have other IDs after it, but the same order. */
-async function reload(session) {
+export async function reload(session) {
   const before = await session.evaluate(() => window.proseBefore);
   await sleep(SETTLE_MS);
   await session.evaluate(() => { window.proseOld = true; setTimeout(() => location.reload()); });
@@ -132,7 +132,7 @@ async function reload(session) {
 }
 
 /** The stored settings of Prose. The test puts them back, because a choice of the user is among them. */
-export const settings = (session) => session.evaluate(() => ['general', 'languages'].map((name) => {
+export const settings = (session) => session.evaluate(() => ['general', 'languages', 'rules', 'allowed', 'dismissed'].map((name) => {
   const key = `thymer-prose:${window.proseHelper.ws}:${name}`;
   return [key, localStorage.getItem(key)];
 }));

@@ -100,7 +100,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
     return plugin;
   };
   const thymer = {
-    plugin: load(), sdk, seen, window, handlers, urls, workers, clock, storage, toasts, jumps,
+    plugin: load(), doc, sdk, seen, window, handlers, urls, workers, clock, storage, toasts, jumps,
     commands: () => commands.map((c) => c.label),
     /** Runs a command of the plugin. */
     async command(label) { commands.find((c) => c.label === label).onSelected(); for (let i = 0; i < 10; i++) await settle(); },
@@ -127,7 +127,9 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
 const NOTE = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'A plain line.']] } };
 const LANGUAGE = 'Automatic | English | German';
 const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change`;
-const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | Use "to" instead of "in order to". | Replace with "to" | Go to line`;
+/** The buttons of a group for its three states. */
+const STATES = 'off | recommended | all';
+const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | ${STATES} | Use "to" instead of "in order to". | Replace with "to" | Go to line | …`;
 /** An edit on this device or on another one. */
 const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal } });
 
@@ -284,8 +286,8 @@ test('the panel lists the findings of a group with a replacement first', async (
   const thymer = start({ n1: { title: 'My note', lines: [['l1', 'Put simply, they went to the market.'], ['l2', 'We utilize it.']] } });
   await thymer.plugin.open();
   await thymer.check();
-  assert.equal(thymer.shows(), `My note | English: 2 findings | ${BUTTONS} | Wordy phrases (2) | Use "use" instead of "utilize". | Replace with "use" | Go to line`
-    + ' | Wordy phrases: consider another word for "Put simply". | Go to line');
+  assert.equal(thymer.shows(), `My note | English: 2 findings | ${BUTTONS} | Wordy phrases (2) | ${STATES} | Use "use" instead of "utilize". | Replace with "use" | Go to line | …`
+    + ' | Wordy phrases: consider another word for "Put simply". | Go to line | …');
 });
 
 test('shows the first findings while the check goes on', async () => {
@@ -325,6 +327,25 @@ test('the command "Prose: Open panel" opens one panel, also when it runs twice, 
     await failing.command('Prose: Open panel');
     assert.deepEqual([failing.sdk.panels.length, failing.toasts], [1, ['Cannot open the panel.']]);
   }
+});
+
+test('the command "Prose: Open panel" puts the focus on a button of the panel, also if it is open, and only a moment later than the command', async () => {
+  const thymer = start(NOTE);
+  const moves = [];
+  thymer.doc.onFocus = (el) => moves.push(el.textContent || el.tagName);
+  await thymer.command('Prose: Open panel');
+  await thymer.check(0);
+  assert.deepEqual(moves, [], 'no note was checked yet, so there is no button');
+  await thymer.check();
+  await thymer.command('Prose: Open panel');
+  assert.deepEqual(moves, []);
+  await thymer.check(0);
+  // Thymer lets the focus go only to a text field, so it goes there first.
+  assert.deepEqual([moves, thymer.sdk.panels.at(-1).element.children.length], [['INPUT', 'Check this note'], 1]);
+  await thymer.command('Prose: Open panel');
+  thymer.plugin.onUnload();
+  await thymer.check(0);
+  assert.equal(moves.length, 2);
 });
 
 test('"Check this note" checks all lines of the open notes again with a new worker', async () => {
@@ -418,13 +439,16 @@ test('the stored language for undecided notes works', async () => {
 
 test('CUJ 5: a damaged entry is reset alone, and the panel says so until the reload', async () => {
   const [general, languages] = ['thymer-prose:ws1:general', 'thymer-prose:ws1:languages'];
-  const DAMAGED = { [general]: 'the general settings', [languages]: 'the languages that you chose for notes' };
+  const DAMAGED = {
+    [general]: 'the general settings', [languages]: 'the languages that you chose for notes', 'thymer-prose:ws1:rules': 'the rules and groups that you turned on or off',
+    'thymer-prose:ws1:allowed': 'the words that you allowed', 'thymer-prose:ws1:dismissed': 'the findings that you ignored',
+  };
   for (const [damaged, label] of Object.entries(DAMAGED)) {
     const storage = fakeStorage([[general, '{"checking":true,"undecided":"de"}'], [languages, '{"n1":"en"}'], [damaged, '{']]);
     const thymer = start(NOTE, { storage });
     await thymer.plugin.open();
     await thymer.check();
-    assert.equal(thymer.shows(), `Prose could not read ${label}, so it reset them. | ${FINDING}`);
+    assert.equal(thymer.shows(), `Prose could not read ${label}, so it reset them. | ${FINDING}`, label);
     assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask"}' : '{"checking":true,"undecided":"de"}');
     assert.equal(storage.getItem(languages), damaged === languages ? '{}' : '{"n1":"en"}');
     thymer.restart();
@@ -464,7 +488,7 @@ test('the first code rules report in the panel, and an embedded note is the cont
   await thymer.check();
   const [, count, ...rest] = thymer.shows().split(' | ');
   assert.equal(count, 'English: 5 findings');
-  assert.deepEqual(rest.slice(6).filter((t) => t !== 'Go to line').sort(), [
+  assert.deepEqual(rest.slice(6).filter((t) => !['Go to line', '…', ...STATES.split(' | ')].includes(t)).sort(), [
     'Empty sections (1)', 'Length and readability (1)', 'Passive voice (1)', 'Repeated words (1)', 'This mark has no partner.', 'This may be passive voice. Consider an active verb.',
     'This section is empty.', 'This sentence has many commas. Consider two sentences.', 'This word stands twice in a row.', 'Unmatched brackets and quotes (1)',
   ]);
@@ -605,7 +629,7 @@ test('pointing at the underlined words opens a card with the message and the rep
   await thymer.wait(349);
   assert.equal(thymer.card(), null);
   await thymer.wait(1);
-  assert.equal(text(thymer.card()), 'Use "to" instead of "in order to". | Replace with "to"');
+  assert.equal(text(thymer.card()), 'Use "to" instead of "in order to". | Replace with "to" | Ignore here | Always allow this word | Turn off this rule');
   assert.deepEqual([thymer.side(thymer.card()), thymer.lt()], ['below', null]);
 });
 
@@ -896,4 +920,134 @@ test('unload during the wait writes nothing, and removes the listener and the ti
   await again.act('Revert');
   again.plugin.onUnload();
   assert.equal(again.clock.timers.size, 0);
+});
+
+/** `en.in-order-to` finds the first two lines, and "utilize" is another rule of the same group. */
+const QUIET = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'They do it in order to lose.'], ['l3', 'We utilize it.']] } };
+const quietNote = async (options) => {
+  const thymer = start(QUIET, options);
+  await thymer.plugin.open();
+  await thymer.check();
+  return thymer;
+};
+const ids = (thymer) => [...thymer.plugin.findings.get('n1')].map((f) => f.lineId);
+
+test('CUJ 3: "Ignore here", "Always allow this word" and "Turn off this rule" hide the finding, also after a reload', async () => {
+  for (const [label, left, entry, stored, workers] of [
+    ['Ignore here', ['l2', 'l3'], 'dismissed', '["n1:l1:en.in-order-to:in order to"]', 1],
+    ['Always allow this word', ['l3'], 'allowed', '["in order to"]', 1],
+    ['Turn off this rule', ['l3'], 'rules', '{"state":{"en.in-order-to":false}}', 2],
+  ]) {
+    const thymer = await quietNote();
+    assert.deepEqual(ids(thymer), ['l1', 'l2', 'l3']);
+    thymer.press('…');
+    thymer.press(label);
+    if (workers === 1) assert.deepEqual(ids(thymer), left, `${label}: at once`);
+    await thymer.check();
+    // Only a changed rule starts a worker.
+    assert.deepEqual([ids(thymer), thymer.workers.length, thymer.storage.getItem(`thymer-prose:ws1:${entry}`)], [left, workers, stored], label);
+    assert.match(thymer.shows(), new RegExp(`^My note \\| English: ${left.length} finding`));
+    thymer.restart();
+    await thymer.check();
+    assert.deepEqual(ids(thymer), left, `${label}: after a reload`);
+    assert.deepEqual(thymer.seen, []);
+  }
+});
+
+test('the three actions work in the card too', async () => {
+  for (const [label, left] of [['Ignore here', ['l2', 'l3']], ['Always allow this word', ['l3']], ['Turn off this rule', ['l3']]]) {
+    const thymer = startOnPage(QUIET);
+    await thymer.check();
+    thymer.point('l1');
+    await thymer.wait(350);
+    all(thymer.card()).find((e) => e.textContent === label).listeners.click({ detail: 1 });
+    await thymer.check();
+    assert.deepEqual([ids(thymer), thymer.marked().length], [left, left.length], label);
+  }
+});
+
+test('a turned-off rule and a turned-off group stand in "Turned off", also after a reload, and can be turned on again', async () => {
+  const thymer = await quietNote();
+  thymer.press('…');
+  thymer.press('Turn off this rule');
+  await thymer.check();
+  const list = () => /Turned off .*/.exec(thymer.shows())?.[0];
+  thymer.press('Turned off (1)');
+  assert.equal(list(), 'Turned off (1) | Wordy phrases: "in order to" | Turn on');
+  thymer.press('off');
+  await thymer.check();
+  assert.deepEqual(ids(thymer), []);
+  const both = `Turned off (2) | Wordy phrases | ${STATES} | Wordy phrases: "in order to" | Group is off`;
+  assert.equal(list(), both);
+  thymer.restart();
+  await thymer.check();
+  thymer.press('Turned off (2)');
+  assert.equal(list(), both);
+  assert.deepEqual(ids(thymer), []);
+  thymer.press('recommended');
+  await thymer.check();
+  assert.deepEqual(ids(thymer), ['l3']);
+  assert.equal(thymer.storage.getItem('thymer-prose:ws1:rules'), '{"state":{"en.in-order-to":false}}');
+  thymer.press('Turn on');
+  await thymer.check();
+  assert.deepEqual([ids(thymer), list()], [['l1', 'l2', 'l3'], undefined]);
+  assert.deepEqual(thymer.seen, []);
+});
+
+test('"all" turns on each rule of a group, except those that the user turned off, and "off" wins over a rule that the user turned on', async () => {
+  // "very" is on as delivered, and "clearly" is not.
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'This is very good.'], ['l2', 'It clearly works.']] } });
+  const { plugin } = thymer;
+  await plugin.open();
+  await thymer.check();
+  assert.deepEqual(ids(thymer), ['l1']);
+  for (const [change, left] of [
+    [() => plugin.setGroup('weak', 'all'), ['l1', 'l2']],
+    [() => plugin.setRule('en.clearly', false), ['l1']],
+    [() => plugin.setRule('en.clearly', true), ['l1', 'l2']],
+    [() => plugin.setGroup('weak', 'off'), []],
+    [() => plugin.setGroup('weak', 'recommended'), ['l1', 'l2']],
+  ]) {
+    change();
+    await thymer.check();
+    assert.deepEqual(ids(thymer).sort(), left);
+  }
+});
+
+test('two tabs that turn off different rules both keep their change', async () => {
+  const storage = fakeStorage();
+  const [one, two] = [await quietNote({ storage }), await quietNote({ storage })];
+  one.plugin.setRule('en.in-order-to', false);
+  two.plugin.setRule('en.utilize', false);
+  await two.check();
+  assert.deepEqual(ids(two), []);
+  one.restart();
+  await one.check();
+  assert.deepEqual(ids(one), []);
+});
+
+test('the worker lists each rule with its group, its title and whether it is on', async () => {
+  const thymer = await quietNote();
+  thymer.plugin.setRule('en.in-order-to', false);
+  const { rules } = await thymer.plugin.client.check({ list: true });
+  const rule = (id) => rules.find((r) => r.id === id);
+  assert.deepEqual(rule('en.in-order-to'), { id: 'en.in-order-to', group: 'wordy', title: '"in order to"', message: undefined, on: false });
+  assert.deepEqual(rule('any.empty-section'), { id: 'any.empty-section', group: 'sections', title: 'This section is empty.', message: 'This section is empty.', on: true });
+  assert.deepEqual([rule('de.äußerst').title, rule('de.äußerst').on], ['"äußerst"', false]);
+  assert.equal(new Set(rules.map((r) => r.id)).size, rules.length);
+});
+
+test('without a turned-off rule, no request for the list goes to the worker', async () => {
+  const thymer = await quietNote();
+  const { check } = thymer.plugin.client;
+  const lists = [];
+  thymer.plugin.client.check = (request) => { if (request.list) lists.push(request); return check(request); };
+  thymer.plugin.setGroup('wordy', 'off');
+  await thymer.check();
+  assert.equal(lists.length, 0);
+  thymer.plugin.setRule('en.utilize', false);
+  await thymer.check();
+  thymer.plugin.setRule('en.very', false);
+  await thymer.check();
+  assert.equal(lists.length, 1);
 });

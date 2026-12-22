@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createChecker } from '../src/checker.js';
+import { createChecker, dismissalKey } from '../src/checker.js';
 import { fakeClock, settle } from './fakes.js';
 
 const line = (id, text, more) => ({ id, parentId: null, type: 'text', blockStyle: null, level: 0, depth: 0, segments: [{ type: 'text', text }], ...more });
@@ -24,7 +24,7 @@ function setup({ note = {}, read, settings = {}, check = async (request) => answ
       (request.note ? log.notes : log.requests).push(request);
       return request.note ? whole(request) : check(request);
     },
-    settings: () => ({ languages: {}, undecided: 'en', ...settings }),
+    settings: () => ({ languages: {}, undecided: 'en', allowed: [], dismissed: [], ...settings }),
     clock,
     onFindings: (id, findings) => log.findings.push([id, findings]),
     onState: (id, state) => log.states.push([id, state]),
@@ -603,4 +603,45 @@ test('touch with `now` checks an open note at once, also if an edit already wait
   checker.touch('n1', { now: true });
   await settle();
   assert.deepEqual([log.requests.length, log.findings.at(-1)[1], clock.timers.size], [2, [], 0]);
+});
+
+test('a dismissal hides the same text of that rule in that line, and an allowed word hides its exact text everywhere, without a check', async () => {
+  const settings = {};
+  const lines = [line('l1', 'We utilize it.'), line('l2', 'They utilize it, and utilize that.')];
+  const { checker, log } = await opened({ note: { title: 'They utilize', lines }, settings });
+  const places = () => log.findings.at(-1)[1].map((f) => f.lineId);
+  assert.deepEqual(places(), [null, 'l1', 'l2', 'l2']);
+  const [requests, notes, states] = [log.requests.length, log.notes.length, log.states.length];
+  const [, , second] = log.findings.at(-1)[1];
+  settings.dismissed = [dismissalKey(second)];
+  checker.filter();
+  assert.deepEqual([dismissalKey(second), places()], ['n1:l2:en.utilize:utilize', [null, 'l1']]);
+  settings.dismissed = ['n1:title:en.utilize:utilize', 'n1:l1:en.other:utilize', 'n2:l1:en.utilize:utilize', 'n1:l1:en.utilize:Utilize'];
+  checker.filter();
+  assert.deepEqual(places(), ['l1', 'l2', 'l2']);
+  settings.dismissed = [];
+  settings.allowed = ['Utilize', 'util'];
+  checker.filter();
+  assert.deepEqual(places(), [null, 'l1', 'l2', 'l2']);
+  assert.ok(log.findings.at(-1)[1][2] === second, 'the same object');
+  settings.allowed = ['utilize'];
+  checker.filter();
+  assert.deepEqual(places(), []);
+  assert.deepEqual([log.requests.length, log.notes.length, log.states.length], [requests, notes, states]);
+});
+
+test('a hidden finding stays hidden in the next check, also one for the whole note', async () => {
+  const lines = [line('l1', 'Plan', { type: 'heading', level: 1 }), line('l2', 'We utilize it.')];
+  const settings = {};
+  const { checker, clock, log } = await opened({ note: { title: '', lines }, settings, whole: async (request) => wholeAnswer(request) });
+  assert.equal(log.findings.at(-1)[1].length, 2);
+  settings.dismissed = log.findings.at(-1)[1].map(dismissalKey);
+  checker.refresh();
+  await settle();
+  assert.deepEqual(log.findings.at(-1)[1], []);
+  checker.drop('n1');
+  checker.touch('n1');
+  clock.tick(300);
+  await settle();
+  assert.deepEqual(log.findings.at(-1)[1], []);
 });

@@ -1576,8 +1576,8 @@ very after our just think where much before too any same well must because here 
 they i`)
   };
   var PERCENT = 15;
-  function detect(texts) {
-    const words = texts.flatMap((text) => text.replaceAll(SEGMENT_MARK, " ").toLowerCase().match(/\p{L}+/gu) ?? []);
+  function detect(texts2) {
+    const words = texts2.flatMap((text) => text.replaceAll(SEGMENT_MARK, " ").toLowerCase().match(/\p{L}+/gu) ?? []);
     const [de, en] = [WORDS.de, WORDS.en].map((common) => words.filter((word) => common.has(word)).length);
     if (de === en || Math.max(de, en) * 100 < PERCENT * words.length) return null;
     return de > en ? "de" : "en";
@@ -1643,6 +1643,7 @@ they i`)
   var KEEP_LENGTH = 80;
   var equal = /* @__PURE__ */ __name((a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]), "equal");
   var hasFix = /* @__PURE__ */ __name((f) => f.fixable && f.replacements.length > 0, "hasFix");
+  var dismissalKey = /* @__PURE__ */ __name((f) => `${f.recordId}:${f.lineId ?? TITLE}:${f.ruleId}:${f.matchedText}`, "dismissalKey");
   var editable = /* @__PURE__ */ __name((s) => Boolean(s && /^(?:text|bold|italic)$/.test(s.type) && typeof s.text === "string"), "editable");
   function stored(segments) {
     const out = [];
@@ -1717,19 +1718,23 @@ they i`)
       const { languages: languages2, undecided } = settings();
       if (languages2[noteId]) return languages2[noteId];
       if (note.kept) return note.kept;
-      const texts = [...note.lines.values()].filter((l) => l.id !== TITLE).map((l) => l.chunk.plainText);
-      const found = detect(texts);
-      if (texts.join("").replaceAll(SEGMENT_MARK, "").length >= KEEP_LENGTH) note.kept = found;
+      const texts2 = [...note.lines.values()].filter((l) => l.id !== TITLE).map((l) => l.chunk.plainText);
+      const found = detect(texts2);
+      if (texts2.join("").replaceAll(SEGMENT_MARK, "").length >= KEEP_LENGTH) note.kept = found;
       return found ?? (undecided === "ask" ? null : undecided);
     }
     __name(decide, "decide");
+    function pass(noteId, note) {
+      const { allowed, dismissed } = settings();
+      const [words, keys] = [new Set(allowed), new Set(dismissed)];
+      const all = [...note.lines.values()].flatMap((l) => skip(l) ? [] : [...l.findings, ...l.whole]).filter((f) => !words.has(f.matchedText) && !(keys.size && keys.has(dismissalKey(f))));
+      onFindings(noteId, [...all.filter(hasFix), ...all.filter((f) => !hasFix(f))]);
+    }
+    __name(pass, "pass");
     async function run(noteId, note) {
       const mine = note.run = {};
       const old = /* @__PURE__ */ __name(() => note.run !== mine, "old");
-      const show = /* @__PURE__ */ __name(() => {
-        const all = [...note.lines.values()].flatMap((l) => skip(l) ? [] : [...l.findings, ...l.whole]);
-        onFindings(noteId, [...all.filter(hasFix), ...all.filter((f) => !hasFix(f))]);
-      }, "show");
+      const show = /* @__PURE__ */ __name(() => pass(noteId, note), "show");
       const state = /* @__PURE__ */ __name((kind, error = "") => onState(noteId, {
         kind,
         language: note.language,
@@ -1889,6 +1894,10 @@ they i`)
           run(noteId, note);
         }
       },
+      /** A dismissal or an allowed word changed: passes the findings of the last check again. */
+      filter() {
+        for (const [noteId, note] of notes) pass(noteId, note);
+      },
       stop() {
         for (const noteId of notes.keys()) drop(noteId);
       }
@@ -1940,7 +1949,7 @@ they i`)
         config = next;
         end();
       },
-      /** Starts a worker if none runs. One request runs at a time. @param {Request} request */
+      /** Starts a worker if none runs. One request runs at a time. Gives an Answer, or a List for `list`, or null. @param {Request | { list: true }} request @returns {Promise<any>} */
       check(request) {
         const answer = last.then(() => send(request));
         last = answer;
@@ -1955,10 +1964,15 @@ they i`)
   __name(createWorkerClient, "createWorkerClient");
 
   // src/store.js
-  var FIRST = { general: { checking: true, undecided: "ask" }, languages: {} };
+  var FIRST = { general: { checking: true, undecided: "ask" }, languages: {}, rules: { state: {} }, allowed: [], dismissed: [] };
+  var DISMISSALS = 5e3;
+  var texts = /* @__PURE__ */ __name((value) => value.every((text) => typeof text === "string"), "texts");
   var VALID = {
     general: /* @__PURE__ */ __name(({ checking, undecided }) => typeof checking === "boolean" && ["ask", "en", "de"].includes(undecided), "general"),
-    languages: /* @__PURE__ */ __name((value) => Object.values(value).every((language) => language === "en" || language === "de"), "languages")
+    languages: /* @__PURE__ */ __name((value) => Object.values(value).every((language) => language === "en" || language === "de"), "languages"),
+    rules: /* @__PURE__ */ __name(({ state }) => Boolean(state) && typeof state === "object" && !Array.isArray(state) && Object.values(state).every((on) => typeof on === "boolean"), "rules"),
+    allowed: texts,
+    dismissed: texts
   };
   function createStore(storage, workspaceId, onReset) {
     const unsaved = {};
@@ -1977,9 +1991,12 @@ they i`)
       const kept = unsaved[name];
       if (kept) return kept;
       try {
-        const stored2 = JSON.parse(storage.getItem(key(name)) ?? "{}");
-        const value = { ...FIRST[name], ...stored2 };
-        if (stored2 && typeof stored2 === "object" && !Array.isArray(stored2) && VALID[name](value)) return value;
+        const text = storage.getItem(key(name));
+        if (text === null) return FIRST[name];
+        const stored2 = JSON.parse(text);
+        const list2 = Array.isArray(FIRST[name]);
+        const value = list2 ? stored2 : { ...FIRST[name], ...stored2 };
+        if (stored2 && typeof stored2 === "object" && Array.isArray(stored2) === list2 && VALID[name](value)) return value;
       } catch {
       }
       save(name, FIRST[name]);
@@ -1992,7 +2009,14 @@ they i`)
        * Reads the entry again before the change, so a second tab loses nothing. Returns false if the browser does not save it.
        * @template {keyof Entries} K @param {K} name @param {(old: Entries[K]) => Entries[K]} change
        */
-      set: /* @__PURE__ */ __name((name, change) => save(name, change(get(name))), "set")
+      set(name, change) {
+        const value = change(get(name));
+        return save(name, name === "dismissed" ? (
+          /** @type {typeof value} */
+          /** @type {string[]} */
+          value.slice(-DISMISSALS)
+        ) : value);
+      }
     };
   }
   __name(createStore, "createStore");
@@ -2000,6 +2024,7 @@ they i`)
   // src/view.js
   var LANGUAGES = { en: "English", de: "German" };
   var owners = /* @__PURE__ */ new WeakMap();
+  var opened = /* @__PURE__ */ new WeakSet();
   function el(doc, tag, text = "", children = []) {
     const node = doc.createElement(tag);
     node.textContent = text;
@@ -2008,23 +2033,76 @@ they i`)
   }
   __name(el, "el");
   function button(doc, label, owner, onClick) {
-    const node = el(doc, "button", label);
-    node.addEventListener("click", onClick);
+    const node = (
+      /** @type {HTMLButtonElement} */
+      el(doc, "button", label)
+    );
+    node.addEventListener("click", ({ detail }) => {
+      if (detail < 2) onClick();
+    });
     owners.set(node, owner);
     return node;
   }
   __name(button, "button");
   function fixes(doc, finding, actions) {
-    return (hasFix(finding) ? finding.replacements : []).map((r) => {
-      const node = el(doc, "button", r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`);
-      node.addEventListener("click", ({ detail }) => {
-        if (detail < 2) actions.onFix(finding, r);
-      });
-      owners.set(node, `${finding.id} ${r}`);
-      return node;
-    });
+    return (hasFix(finding) ? finding.replacements : []).map((r) => button(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${finding.id} ${r}`, () => actions.onFix(finding, r)));
   }
   __name(fixes, "fixes");
+  function quiet(doc, finding, actions) {
+    const { id, ruleId, shortMessage } = finding;
+    return [
+      button(doc, "Ignore here", `ignore ${id}`, () => actions.onIgnore(finding)),
+      // Such a finding marks only the first word of its sentence, section or note.
+      ...shortMessage === "whole" ? [] : [button(doc, "Always allow this word", `allow ${id}`, () => actions.onAllowWord(finding))],
+      button(doc, "Turn off this rule", `rule ${id}`, () => actions.onRule(ruleId, false))
+    ];
+  }
+  __name(quiet, "quiet");
+  function more(parent, label, key, owner, draw) {
+    const doc = parent.ownerDocument;
+    let box;
+    const node = button(doc, label, owner, () => {
+      if (!opened.delete(key)) opened.add(key);
+      show();
+    });
+    const show = /* @__PURE__ */ __name(() => {
+      const open = opened.has(key);
+      node.ariaExpanded = String(open);
+      box?.remove();
+      box = open ? el(doc, "div", "", draw()) : void 0;
+      if (box) parent.append(box);
+    }, "show");
+    parent.append(node);
+    show();
+    return node;
+  }
+  __name(more, "more");
+  function states(doc, { id, title, state }, actions) {
+    const node = el(
+      doc,
+      "div",
+      "",
+      /** @type {const} */
+      ["off", "recommended", "all"].map((value) => {
+        const choice = button(doc, value, `group ${id} ${value}`, () => actions.onGroup(id, value));
+        choice.ariaPressed = String(value === state);
+        return choice;
+      })
+    );
+    node.role = "group";
+    node.ariaLabel = `Rules of the group ${title}`;
+    return node;
+  }
+  __name(states, "states");
+  function turnedOff(doc, off, actions) {
+    return [el(doc, "ul", "", off.map(({ id, title, group, groupOff }) => {
+      if (group) return el(doc, "li", "", [el(doc, "p", title), states(doc, { id, title, state: "off" }, actions)]);
+      const on = button(doc, groupOff ? "Group is off" : "Turn on", `on ${id}`, () => actions.onRule(id, true));
+      on.disabled = Boolean(groupOff);
+      return el(doc, "li", "", [el(doc, "p", title), on]);
+    }))];
+  }
+  __name(turnedOff, "turnedOff");
   function languages(doc, choice, actions) {
     const node = (
       /** @type {HTMLSelectElement} */
@@ -2054,7 +2132,7 @@ they i`)
     return `${language ? LANGUAGES[language] : "Undecided language"}: ${kind === "checking" ? "checking" : `${count} finding${count === 1 ? "" : "s"}`}`;
   }
   __name(status, "status");
-  function renderPanel(root, { title, state, languageChoice, notices, notice, waiting, undoTitle, groups }, actions) {
+  function renderPanel(root, { title, state, languageChoice, notices, notice, waiting, undoTitle, groups, off: list2 }, actions) {
     const doc = root.ownerDocument;
     const messages = notices.map((text) => el(doc, "p", text));
     const action = waiting || notice ? [el(doc, "p", waiting ? "Waiting for a pause in typing." : notice)] : [];
@@ -2066,10 +2144,7 @@ they i`)
       root.getRootNode().activeElement
     );
     const owner = active && owners.get(active);
-    const revert = (
-      /** @type {HTMLButtonElement} */
-      button(doc, `Revert last change${undoTitle === null ? "" : ` in "${undoTitle}"`}`, "revert", () => actions.onRevert())
-    );
+    const revert = button(doc, `Revert last change${undoTitle === null ? "" : ` in "${undoTitle}"`}`, "revert", () => actions.onRevert());
     revert.disabled = undoTitle === null;
     const tools = [
       languages(doc, languageChoice, actions),
@@ -2078,15 +2153,17 @@ they i`)
       revert
     ];
     const lines = skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id })));
-    const actionButtons = [];
     const sections = groups.map((g) => el(doc, "section", "", [
       el(doc, "h3", `${g.title} (${g.findings.length})`),
+      states(doc, g, actions),
       el(doc, "ul", "", g.findings.map((f) => {
-        const own = [...fixes(doc, f, actions), button(doc, "Go to line", f, () => actions.onJump(f))];
-        actionButtons.push(...own);
-        return el(doc, "li", "", [el(doc, "p", f.message), ...own]);
+        const item = el(doc, "li", "", [el(doc, "p", f.message), ...fixes(doc, f, actions), button(doc, "Go to line", f, () => actions.onJump(f))]);
+        more(item, "…", f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
+        return item;
       }))
     ]));
+    const end = el(doc, "section");
+    if (list2.length) more(end, `Turned off (${list2.length})`, root, "turned off", () => turnedOff(doc, list2, actions));
     root.replaceChildren(
       ...messages,
       el(doc, "h2", title),
@@ -2097,14 +2174,16 @@ they i`)
       ...lines.length ? [el(doc, "p", "Not checked, because the line has more than 5,000 characters or got no answer:"), ...lines] : [],
       ...failedRules.length ? [el(doc, "p", `These rules failed. They stay off until "Check this note": ${failedRules.join(", ")}`)] : [],
       ...noteRulesOff ? [el(doc, "p", 'The rules for the whole note got no answer. They stay off until "Check this note".')] : [],
-      ...sections
+      ...sections,
+      end
     );
-    if (owner) [...tools, ...lines, ...actionButtons].find((b) => owners.get(b) === owner)?.focus({ preventScroll: true });
+    if (owner) [.../** @type {NodeListOf<HTMLElement>} */
+    root.querySelectorAll("button, select")].find((b) => owners.get(b) === owner)?.focus({ preventScroll: true });
   }
   __name(renderPanel, "renderPanel");
   function renderCard(root, finding, actions) {
     const doc = root.ownerDocument;
-    root.replaceChildren(el(doc, "p", finding.message), ...fixes(doc, finding, actions));
+    root.replaceChildren(el(doc, "p", finding.message), ...fixes(doc, finding, actions), ...quiet(doc, finding, actions));
   }
   __name(renderCard, "renderCard");
 
@@ -2190,7 +2269,7 @@ they i`)
   var KEPT = 20;
   var DOUBLE_CLICK_MS = 500;
   var SDK_TIMEOUT_MS = 15e3;
-  var SETTINGS = { general: "the general settings", languages: "the languages that you chose for notes" };
+  var SETTINGS = { general: "the general settings", languages: "the languages that you chose for notes", rules: "the rules and groups that you turned on or off", allowed: "the words that you allowed", dismissed: "the findings that you ignored" };
   function within(promise) {
     let id;
     const late = new Promise((resolve) => {
@@ -2209,6 +2288,7 @@ they i`)
     return value;
   }
   __name(sdk, "sdk");
+  var groupState = /* @__PURE__ */ __name((on) => on === void 0 ? "recommended" : on ? "all" : "off", "groupState");
   function createUnderlines(actions) {
     let card = null;
     let reason = "point";
@@ -2313,26 +2393,37 @@ they i`)
     commands = [];
     /** Whether an `open` is creating our panel now. */
     opening = false;
+    /** Each rule by its ID, for the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */
+    rules = null;
+    /** Whether the worker was asked for the rules. */
+    asking = false;
     /** Set by `onUnload`: a late answer then has no effect. */
     unloaded = false;
+    /** What the panel and the card can do with a finding. @type {import('./src/view.js').CardActions} */
+    actions = {
+      onFix: /* @__PURE__ */ __name((finding, replacement) => {
+        this.fix(finding, replacement);
+      }, "onFix"),
+      onIgnore: /* @__PURE__ */ __name((finding) => this.ignore(finding), "onIgnore"),
+      onAllowWord: /* @__PURE__ */ __name((finding) => this.allowWord(finding), "onAllowWord"),
+      onRule: /* @__PURE__ */ __name((id, on) => this.setRule(id, on), "onRule")
+    };
     onKey = /* @__PURE__ */ __name(() => {
       this.lastKey = Date.now();
     }, "onKey");
     onLoad() {
       const store = this.store = createStore(localStorage, this.getWorkspaceGuid(), (name) => this.reset.add(name));
-      this.workerUrl = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  var __defProp = Object.defineProperty;\n  var __export = (target, all) => {\n    for (var name in all)\n      __defProp(target, name, { get: all[name], enumerable: true });\n  };\n\n  // node_modules/thymer-languagetool/src/text.js\n  var BOUNDARY = { markup: "\\n\\n", interpretAs: "\\n\\n" };\n  var EMPTY_SIZE = JSON.stringify({ annotation: [] }).length;\n  var BOUNDARY_SIZE = JSON.stringify(BOUNDARY).length + 1;\n  var SEGMENT_MARK = "<seg/>";\n\n  // src/coderules/any.js\n  var any_exports = {};\n  __export(any_exports, {\n    commaCount: () => commaCount,\n    emptySection: () => emptySection,\n    repeatedWord: () => repeatedWord,\n    unmatchedPair: () => unmatchedPair\n  });\n\n  // src/words.js\n  var TOKEN = new RegExp(`${SEGMENT_MARK}|[\\\\p{L}\\\\p{N}\\\\p{M}_]+(?:[-‑][\\\\p{L}\\\\p{N}\\\\p{M}_]+)*|[^\\\\s]`, "gu");\n  var SENTENCE_END = /[.!?…]+["“”»\')\\]]*\\s+(?=[\\p{Lu}"„“«([\\d])/gu;\n  var EN = "e\\\\.g|i\\\\.e|vs|cf|Dr|Mr|Mrs|Ms|Prof|St|No|Fig|approx";\n  var DE = "z\\\\.\\\\s?B|d\\\\.\\\\s?h|u\\\\.\\\\s?a|z|d|u|o|i|bzw|ca|ggf|evtl|inkl|vgl|Dr|Prof|Nr|Str|Hr|Fr|St|Abs|Art|Mio|Mrd|\\\\d{1,2}";\n  var abbreviation = (list) => new RegExp(`(?:^|[\\\\s(])(?:${list}|\\\\p{Lu})\\\\.$`, "u");\n  var NO_END = { en: abbreviation(EN), de: abbreviation(DE), both: abbreviation(`${EN}|${DE}`) };\n  function splitContractions(words) {\n    const out = [];\n    for (let i = 0; i < words.length; i++) {\n      const [a, mark, c] = words.slice(i, i + 3);\n      const joined = c && mark.key === "\'" && !mark.space && !c.space && /\\p{L}$/u.test(a.text);\n      const not = joined && /^t$/i.test(c.text) && /.n$/i.test(a.text);\n      if (!not && !(joined && /^(?:s|m|re|ll|ve|d)$/i.test(c.text))) {\n        out.push(a);\n        continue;\n      }\n      const cut = a.text.length - (not ? 1 : 0);\n      const [head, tail] = [a.text.slice(0, cut), a.text.slice(cut)];\n      out.push(\n        { ...a, text: head, key: head, end: a.start + cut },\n        { text: tail + mark.text + c.text, key: tail + mark.key + c.key, start: a.start + cut, end: c.end, space: false }\n      );\n      i += 2;\n    }\n    return out;\n  }\n  function sentences(text, language) {\n    const noEnd = NO_END[language ?? "both"];\n    const starts = [0];\n    for (const { 0: found, index } of text.matchAll(SENTENCE_END)) {\n      if (!noEnd.test(text.slice(Math.max(\n        /** @type {number} */\n        starts.at(-1),\n        index - 8\n      ), index + 1))) starts.push(index + found.length);\n    }\n    return starts.map((start, i) => {\n      const words = [];\n      for (const { 0: word, index } of text.slice(start, starts[i + 1]).matchAll(TOKEN)) {\n        const at = start + index;\n        words.push({ text: word, key: word === "’" ? "\'" : word, start: at, end: at + word.length, space: at > start && /\\s/.test(text[at - 1]) });\n      }\n      return { start, words: language === "en" ? splitContractions(words) : words };\n    });\n  }\n  function firstWord(text) {\n    for (const { 0: word, index } of text.matchAll(TOKEN)) if (word !== SEGMENT_MARK) return { start: index, text: word };\n    return void 0;\n  }\n\n  // src/coderules/any.js\n  function whole(word) {\n    return word ? [{ offset: word.start, length: word.text.length, whole: true }] : [];\n  }\n  var PAIRS = new Map([\'""\', "[]", "()", "{}", "「」", "（）", "『』", "｛｝", "［］", "〚〛", "【】", "«»", "‹›"].map(([start, end]) => [start, end]));\n  var INWARDS = /* @__PURE__ */ new Map([["»", "«"], ["›", "‹"]]);\n  var MARK = new RegExp(`[${[...PAIRS].flat().join("").replace(/[[\\]]/g, "\\\\$&")}]`, "g");\n  function unmatchedPair(text) {\n    const open = new Map([...PAIRS.values(), ...INWARDS.values()].map((end) => [end, []]));\n    for (const { 0: mark, index } of text.matchAll(MARK)) {\n      const end = PAIRS.get(mark) ?? INWARDS.get(mark);\n      if (!open.get(mark)?.pop() && end) open.get(end)?.push({ offset: index, lone: INWARDS.has(mark) });\n    }\n    return [...open.values()].flat().filter((o) => !o.lone).map(({ offset }) => ({ offset, length: 1 }));\n  }\n  function commaCount(text, { commasEn, commasDe }, language) {\n    const most = language ? { en: commasEn, de: commasDe }[language] : Math.max(commasEn, commasDe);\n    return sentences(text, language).flatMap(({ words }) => words.filter((w) => w.text === ",").length > most ? whole(words.find((w) => w.text !== SEGMENT_MARK)) : []);\n  }\n  var TWICE = /* @__PURE__ */ new Set(["had", "that"]);\n  var TWICE_DE = new Set(`late robben bora tuk miu dee phi sapiens please klein moin na la ha teils marsch hip möp gout piep bla blah oh klopf ne cha zack\npeng bye fragen fakten top toi und man arbeit üben nicht leben stellen ferne essen das in wer sie der die ihr waren`.split(/\\s+/));\n  function repeatedWord(text, _, language) {\n    const allowed = (word) => TWICE.has(word) || language !== "en" && (word.length === 1 || TWICE_DE.has(word));\n    return sentences(text, language).flatMap(({ words }) => words.filter(({ key }, i) => {\n      const word = key.toLowerCase();\n      return word === words[i - 1]?.key.toLowerCase() && word !== SEGMENT_MARK && /\\p{L}/u.test(word) && !allowed(word);\n    }).map((w) => ({ offset: w.start, length: w.text.length })));\n  }\n  function emptySection(lines) {\n    const filled = lines.filter((l) => l.text === null || l.type === "heading" || l.text.trim());\n    return filled.flatMap(({ id, type, level, text }, i) => {\n      const next = filled[i + 1];\n      if (type !== "heading" || text === null || next && (next.type !== "heading" || next.text === null || next.level > level)) return [];\n      return whole(firstWord(text)).map((f) => ({ id, ...f }));\n    });\n  }\n\n  // src/coderules/en.js\n  var en_exports = {};\n  __export(en_exports, {\n    passive: () => passive\n  });\n  var TO_BE = /* @__PURE__ */ new Set(["am", "are", "were", "being", "is", "been", "was", "be"]);\n  var PARTICIPLES = new Set(`awoken been born beat become begun bent beset bet bid bidden bound bitten bled blown broken bred brought broadcast built burnt burst bought cast\ncaught chosen clung come cost crept cut dealt dug dived done drawn dreamt driven drunk eaten fallen fed felt fought found fit fled flung flown\nforbidden forgotten foregone forgiven forsaken frozen gotten given gone ground grown hung heard hidden hit held hurt kept knelt knit known laid\nled leapt learnt left lent let lain lighted lost made meant met misspelt mistaken mown overcome overdone overtaken overthrown paid pled proven\nput quit read rid ridden rung risen run sawn said seen sought sold sent set sewn shaken shaven shorn shed shone shod shot shown shrunk shut sung\nsunk sat slept slain slid slung slit smitten sown spoken sped spent spilt spun spit split spread sprung stood stolen stuck stung stunk stridden\nstruck strung striven sworn swept swollen swum swung taken taught torn told thought thrived thrown thrust trodden understood upheld upset woken\nworn woven wed wept wound won withheld withstood wrung written beaten shaved undergone withdrawn`.split(/\\s+/));\n  var participle = (word) => Boolean(word && (PARTICIPLES.has(word) || /^[\\p{L}\\p{N}_]+ed$/u.test(word) && word !== "indeed"));\n  function passive(text, _, language) {\n    return sentences(text, language).flatMap(({ words }) => words.flatMap(({ key, start }, i) => {\n      if (!TO_BE.has(key.toLowerCase())) return [];\n      const [next, after] = [words[i + 1], words[i + 2]];\n      const last = [next, .../ly$/i.test(next?.key) ? [after] : []].find((w) => participle(w?.key.toLowerCase()));\n      return last ? [{ offset: start, length: last.end - start }] : [];\n    }));\n  }\n\n  // src/limits.js\n  var LIMITS = {\n    commasEn: { label: "Commas in an English sentence", first: 4 },\n    commasDe: { label: "Commas in a German sentence", first: 6 }\n  };\n  var FIRST = (\n    /** @type {Limits} */\n    Object.fromEntries(Object.entries(LIMITS).map(([name, { first }]) => [name, first]))\n  );\n\n  // src/engine.js\n  var CODE = { ...any_exports, ...en_exports };\n  var START = "\\n";\n  var keys = (p) => new Set((typeof p === "string" ? [p] : p.word).map((t) => typeof t === "string" ? t.toLowerCase() : START));\n  var fits = (pattern, text, i) => pattern.every((p, k) => p.has(text[i + k]));\n  var upperFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);\n  function like(old, fix, germanInside) {\n    const [word] = fix.split(" ");\n    if (word !== word.toLowerCase() || fix === old.toLowerCase()) return fix;\n    if (/\\p{L}.*\\p{L}/u.test(old) && old === old.toUpperCase()) return fix.toUpperCase();\n    return /^\\p{Lu}/u.test(old) && !germanInside ? upperFirst(fix) : fix;\n  }\n  var WORD = /^[\\p{L}\\p{N}\\p{M}_]/u;\n  var isWord = (w) => Boolean(w && (WORD.test(w.text) || w.text === SEGMENT_MARK));\n  var VOWEL = /^(?:hour|honest|honou?r|heir|8|1[18](?!\\d)|(?!eu|uni(?![nm])|us[aeiu]|ut[ei]|ur[aeio]|ubi|one(?![a-z])|once)[aeiou])/i;\n  function safe(fix, words, first, last, language) {\n    const [before, after] = [words[first - 1], words[last + 1]];\n    if (after && !after.space && /^n?[\'’]\\p{L}/iu.test(after.text)) return false;\n    if (!fix && !isWord(after) && !(isWord(before) && !/^[,;:]$/.test(after?.text ?? ""))) return false;\n    if (language !== "en") return true;\n    let article = first - 1;\n    while (/^["“\'‘([]$/.test(words[article]?.text)) article--;\n    if (!/^an?$/i.test(words[article]?.text)) return true;\n    const next = fix || words.slice(last + 1).find(isWord)?.text;\n    return Boolean(next && next !== SEGMENT_MARK) && VOWEL.test(words[first].text) === VOWEL.test(\n      /** @type {string} */\n      next\n    );\n  }\n  function resolve(found) {\n    const out = [];\n    const sorted = found.sort(({ order: i, match: a }, { order: j, match: b }) => Number(b.replacements.length > 0) - Number(a.replacements.length > 0) || b.length - a.length || a.offset - b.offset || i - j);\n    for (const { match: m } of sorted) if (!out.some((o) => m.offset < o.offset + o.length && o.offset < m.offset + m.length)) out.push(m);\n    return out.sort((a, b) => a.offset - b.offset);\n  }\n  function messageOf(old, fix, group) {\n    if (fix === void 0) return `${group}: consider another word for "${old}".`;\n    return fix ? `Use "${fix}" instead of "${old}".` : `Delete "${old}".`;\n  }\n  function createEngine({ rules, groups, language, onFail = () => {\n  } }) {\n    const index = /* @__PURE__ */ new Map();\n    const failed2 = /* @__PURE__ */ new Set();\n    const attempt = (rule, fn) => {\n      if (failed2.has(rule)) return [];\n      try {\n        return fn();\n      } catch {\n        failed2.add(rule);\n        onFail(rule.id);\n        return [];\n      }\n    };\n    const codeRules = (\n      /** @type {CodeRule[]} */\n      rules.filter((rule) => "code" in rule)\n    );\n    const runCode = (scope, ...args) => codeRules.filter((rule) => rule.scope === scope).flatMap((rule) => attempt(rule, () => CODE[rule.code](...args, FIRST, language).map((found) => ({ id: found.id, match: {\n      offset: found.offset,\n      length: found.length,\n      message: rule.message,\n      ...found.whole && { shortMessage: "whole" },\n      replacements: [],\n      rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } }\n    } }))));\n    const add = (rule, order) => {\n      const pattern = rule.pattern.map(keys);\n      const costs = pattern.map((p) => p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0));\n      const at = costs.indexOf(Math.min(...costs));\n      const compiled = { rule, order, at, pattern, not: (rule.not ?? []).map((n) => n.map(keys)) };\n      for (const word of pattern[at]) index.set(word, [...index.get(word) ?? [], compiled]);\n      return [];\n    };\n    rules.forEach((rule, order) => "code" in rule || attempt(rule, () => add(rule, order)));\n    const wordMatches = (line) => resolve(sentences(line, language).flatMap(({ start, words }) => {\n      const text = [START, ...words.map((w) => w.key.toLowerCase())];\n      return text.flatMap((word, i) => (index.get(word) ?? []).flatMap(({ rule, order, at, pattern, not }) => attempt(rule, () => {\n        const first = i - at;\n        if (!fits(pattern, text, first)) return [];\n        const last = first + pattern.length - 1;\n        const excepted = not.some((n) => {\n          for (let k = first - n.length + 1; k <= last; k++) if (fits(n, text, k)) return true;\n          return false;\n        });\n        if (excepted) return [];\n        const from = Math.max(first, 1) - 1;\n        const offset = words[from].start;\n        const { end } = words[last - 1];\n        const old = line.slice(offset, end);\n        const name = groups[rule.group];\n        const germanInside = language === "de" && /[\\p{L}\\p{N}]/u.test(line.slice(start, offset));\n        const fixes = [...new Set(\n          /** @type {string[]} */\n          (rule.fix ?? []).map((f) => like(old, f, germanInside))\n        )].filter((f) => f !== old);\n        if (rule.fix && !fixes.length) return [];\n        const replacements = fixes.filter((f) => safe(f, words, from, last - 1, language)).map((value) => ({ value }));\n        return [{ order, match: {\n          offset,\n          length: end - offset,\n          message: messageOf(old, replacements[0]?.value, name),\n          replacements,\n          rule: { id: rule.id, category: { id: rule.group, name } }\n        } }];\n      })));\n    }));\n    return {\n      lines: (texts) => texts.map((line) => [...wordMatches(line), ...runCode("line", line).map((f) => f.match)].sort((a, b) => a.offset - b.offset)),\n      /** The findings of the rules that need the whole note. @param {import(\'./coderules/any.js\').NoteLine[]} lines @returns {{ id: string, matches: Match[] }[]} */\n      note(lines) {\n        const found = runCode("note", lines);\n        return lines.map(({ id }) => ({ id, matches: found.filter((f) => f.id === id).map((f) => f.match) })).filter((l) => l.matches.length);\n      }\n    };\n  }\n\n  // src/worker.js\n  var config;\n  var engines = /* @__PURE__ */ new Map();\n  var failed = /* @__PURE__ */ new Set();\n  function engineFor(language) {\n    let engine = engines.get(language);\n    if (!engine) {\n      const rules = [...language ? JSON.parse(config.rules[language]) : [], ...JSON.parse(config.rules.any)];\n      engine = createEngine({ rules: rules.filter((rule) => rule.on), groups: config.groups, language, onFail: (id) => failed.add(id) });\n      engines.set(language, engine);\n    }\n    return engine;\n  }\n  onmessage = ({ data }) => {\n    if (data.rules) {\n      config = data;\n      return;\n    }\n    const engine = engineFor(data.language);\n    const matches = data.note ? engine.note(data.note).map((l) => [l.id, l.matches]) : engine.lines(data.lines.map((l) => l.text)).map((found, i) => [data.lines[i].id, found]);\n    postMessage({ n: data.n, matches: Object.fromEntries(matches), failed: [...failed] });\n  };\n})();\n'], { type: "text/javascript" }));
+      this.workerUrl = URL.createObjectURL(new Blob(['"use strict";\n(() => {\n  var __defProp = Object.defineProperty;\n  var __export = (target, all) => {\n    for (var name in all)\n      __defProp(target, name, { get: all[name], enumerable: true });\n  };\n\n  // node_modules/thymer-languagetool/src/text.js\n  var BOUNDARY = { markup: "\\n\\n", interpretAs: "\\n\\n" };\n  var EMPTY_SIZE = JSON.stringify({ annotation: [] }).length;\n  var BOUNDARY_SIZE = JSON.stringify(BOUNDARY).length + 1;\n  var SEGMENT_MARK = "<seg/>";\n\n  // src/coderules/any.js\n  var any_exports = {};\n  __export(any_exports, {\n    commaCount: () => commaCount,\n    emptySection: () => emptySection,\n    repeatedWord: () => repeatedWord,\n    unmatchedPair: () => unmatchedPair\n  });\n\n  // src/words.js\n  var TOKEN = new RegExp(`${SEGMENT_MARK}|[\\\\p{L}\\\\p{N}\\\\p{M}_]+(?:[-‑][\\\\p{L}\\\\p{N}\\\\p{M}_]+)*|[^\\\\s]`, "gu");\n  var SENTENCE_END = /[.!?…]+["“”»\')\\]]*\\s+(?=[\\p{Lu}"„“«([\\d])/gu;\n  var EN = "e\\\\.g|i\\\\.e|vs|cf|Dr|Mr|Mrs|Ms|Prof|St|No|Fig|approx";\n  var DE = "z\\\\.\\\\s?B|d\\\\.\\\\s?h|u\\\\.\\\\s?a|z|d|u|o|i|bzw|ca|ggf|evtl|inkl|vgl|Dr|Prof|Nr|Str|Hr|Fr|St|Abs|Art|Mio|Mrd|\\\\d{1,2}";\n  var abbreviation = (list) => new RegExp(`(?:^|[\\\\s(])(?:${list}|\\\\p{Lu})\\\\.$`, "u");\n  var NO_END = { en: abbreviation(EN), de: abbreviation(DE), both: abbreviation(`${EN}|${DE}`) };\n  function splitContractions(words) {\n    const out = [];\n    for (let i = 0; i < words.length; i++) {\n      const [a, mark, c] = words.slice(i, i + 3);\n      const joined = c && mark.key === "\'" && !mark.space && !c.space && /\\p{L}$/u.test(a.text);\n      const not = joined && /^t$/i.test(c.text) && /.n$/i.test(a.text);\n      if (!not && !(joined && /^(?:s|m|re|ll|ve|d)$/i.test(c.text))) {\n        out.push(a);\n        continue;\n      }\n      const cut = a.text.length - (not ? 1 : 0);\n      const [head, tail] = [a.text.slice(0, cut), a.text.slice(cut)];\n      out.push(\n        { ...a, text: head, key: head, end: a.start + cut },\n        { text: tail + mark.text + c.text, key: tail + mark.key + c.key, start: a.start + cut, end: c.end, space: false }\n      );\n      i += 2;\n    }\n    return out;\n  }\n  function sentences(text, language) {\n    const noEnd = NO_END[language ?? "both"];\n    const starts = [0];\n    for (const { 0: found, index } of text.matchAll(SENTENCE_END)) {\n      if (!noEnd.test(text.slice(Math.max(\n        /** @type {number} */\n        starts.at(-1),\n        index - 8\n      ), index + 1))) starts.push(index + found.length);\n    }\n    return starts.map((start, i) => {\n      const words = [];\n      for (const { 0: word, index } of text.slice(start, starts[i + 1]).matchAll(TOKEN)) {\n        const at = start + index;\n        words.push({ text: word, key: word === "’" ? "\'" : word, start: at, end: at + word.length, space: at > start && /\\s/.test(text[at - 1]) });\n      }\n      return { start, words: language === "en" ? splitContractions(words) : words };\n    });\n  }\n  function firstWord(text) {\n    for (const { 0: word, index } of text.matchAll(TOKEN)) if (word !== SEGMENT_MARK) return { start: index, text: word };\n    return void 0;\n  }\n\n  // src/coderules/any.js\n  function whole(word) {\n    return word ? [{ offset: word.start, length: word.text.length, whole: true }] : [];\n  }\n  var PAIRS = new Map([\'""\', "[]", "()", "{}", "「」", "（）", "『』", "｛｝", "［］", "〚〛", "【】", "«»", "‹›"].map(([start, end]) => [start, end]));\n  var INWARDS = /* @__PURE__ */ new Map([["»", "«"], ["›", "‹"]]);\n  var MARK = new RegExp(`[${[...PAIRS].flat().join("").replace(/[[\\]]/g, "\\\\$&")}]`, "g");\n  function unmatchedPair(text) {\n    const open = new Map([...PAIRS.values(), ...INWARDS.values()].map((end) => [end, []]));\n    for (const { 0: mark, index } of text.matchAll(MARK)) {\n      const end = PAIRS.get(mark) ?? INWARDS.get(mark);\n      if (!open.get(mark)?.pop() && end) open.get(end)?.push({ offset: index, lone: INWARDS.has(mark) });\n    }\n    return [...open.values()].flat().filter((o) => !o.lone).map(({ offset }) => ({ offset, length: 1 }));\n  }\n  function commaCount(text, { commasEn, commasDe }, language) {\n    const most = language ? { en: commasEn, de: commasDe }[language] : Math.max(commasEn, commasDe);\n    return sentences(text, language).flatMap(({ words }) => words.filter((w) => w.text === ",").length > most ? whole(words.find((w) => w.text !== SEGMENT_MARK)) : []);\n  }\n  var TWICE = /* @__PURE__ */ new Set(["had", "that"]);\n  var TWICE_DE = new Set(`late robben bora tuk miu dee phi sapiens please klein moin na la ha teils marsch hip möp gout piep bla blah oh klopf ne cha zack\npeng bye fragen fakten top toi und man arbeit üben nicht leben stellen ferne essen das in wer sie der die ihr waren`.split(/\\s+/));\n  function repeatedWord(text, _, language) {\n    const allowed = (word) => TWICE.has(word) || language !== "en" && (word.length === 1 || TWICE_DE.has(word));\n    return sentences(text, language).flatMap(({ words }) => words.filter(({ key }, i) => {\n      const word = key.toLowerCase();\n      return word === words[i - 1]?.key.toLowerCase() && word !== SEGMENT_MARK && /\\p{L}/u.test(word) && !allowed(word);\n    }).map((w) => ({ offset: w.start, length: w.text.length })));\n  }\n  function emptySection(lines) {\n    const filled = lines.filter((l) => l.text === null || l.type === "heading" || l.text.trim());\n    return filled.flatMap(({ id, type, level, text }, i) => {\n      const next = filled[i + 1];\n      if (type !== "heading" || text === null || next && (next.type !== "heading" || next.text === null || next.level > level)) return [];\n      return whole(firstWord(text)).map((f) => ({ id, ...f }));\n    });\n  }\n\n  // src/coderules/en.js\n  var en_exports = {};\n  __export(en_exports, {\n    passive: () => passive\n  });\n  var TO_BE = /* @__PURE__ */ new Set(["am", "are", "were", "being", "is", "been", "was", "be"]);\n  var PARTICIPLES = new Set(`awoken been born beat become begun bent beset bet bid bidden bound bitten bled blown broken bred brought broadcast built burnt burst bought cast\ncaught chosen clung come cost crept cut dealt dug dived done drawn dreamt driven drunk eaten fallen fed felt fought found fit fled flung flown\nforbidden forgotten foregone forgiven forsaken frozen gotten given gone ground grown hung heard hidden hit held hurt kept knelt knit known laid\nled leapt learnt left lent let lain lighted lost made meant met misspelt mistaken mown overcome overdone overtaken overthrown paid pled proven\nput quit read rid ridden rung risen run sawn said seen sought sold sent set sewn shaken shaven shorn shed shone shod shot shown shrunk shut sung\nsunk sat slept slain slid slung slit smitten sown spoken sped spent spilt spun spit split spread sprung stood stolen stuck stung stunk stridden\nstruck strung striven sworn swept swollen swum swung taken taught torn told thought thrived thrown thrust trodden understood upheld upset woken\nworn woven wed wept wound won withheld withstood wrung written beaten shaved undergone withdrawn`.split(/\\s+/));\n  var participle = (word) => Boolean(word && (PARTICIPLES.has(word) || /^[\\p{L}\\p{N}_]+ed$/u.test(word) && word !== "indeed"));\n  function passive(text, _, language) {\n    return sentences(text, language).flatMap(({ words }) => words.flatMap(({ key, start }, i) => {\n      if (!TO_BE.has(key.toLowerCase())) return [];\n      const [next, after] = [words[i + 1], words[i + 2]];\n      const last = [next, .../ly$/i.test(next?.key) ? [after] : []].find((w) => participle(w?.key.toLowerCase()));\n      return last ? [{ offset: start, length: last.end - start }] : [];\n    }));\n  }\n\n  // src/limits.js\n  var LIMITS = {\n    commasEn: { label: "Commas in an English sentence", first: 4 },\n    commasDe: { label: "Commas in a German sentence", first: 6 }\n  };\n  var FIRST = (\n    /** @type {Limits} */\n    Object.fromEntries(Object.entries(LIMITS).map(([name, { first }]) => [name, first]))\n  );\n\n  // src/engine.js\n  var CODE = { ...any_exports, ...en_exports };\n  var START = "\\n";\n  var keys = (p) => new Set((typeof p === "string" ? [p] : p.word).map((t) => typeof t === "string" ? t.toLowerCase() : START));\n  var fits = (pattern, text, i) => pattern.every((p, k) => p.has(text[i + k]));\n  var upperFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);\n  function like(old, fix, germanInside) {\n    const [word] = fix.split(" ");\n    if (word !== word.toLowerCase() || fix === old.toLowerCase()) return fix;\n    if (/\\p{L}.*\\p{L}/u.test(old) && old === old.toUpperCase()) return fix.toUpperCase();\n    return /^\\p{Lu}/u.test(old) && !germanInside ? upperFirst(fix) : fix;\n  }\n  var WORD = /^[\\p{L}\\p{N}\\p{M}_]/u;\n  var isWord = (w) => Boolean(w && (WORD.test(w.text) || w.text === SEGMENT_MARK));\n  var VOWEL = /^(?:hour|honest|honou?r|heir|8|1[18](?!\\d)|(?!eu|uni(?![nm])|us[aeiu]|ut[ei]|ur[aeio]|ubi|one(?![a-z])|once)[aeiou])/i;\n  function safe(fix, words, first, last, language) {\n    const [before, after] = [words[first - 1], words[last + 1]];\n    if (after && !after.space && /^n?[\'’]\\p{L}/iu.test(after.text)) return false;\n    if (!fix && !isWord(after) && !(isWord(before) && !/^[,;:]$/.test(after?.text ?? ""))) return false;\n    if (language !== "en") return true;\n    let article = first - 1;\n    while (/^["“\'‘([]$/.test(words[article]?.text)) article--;\n    if (!/^an?$/i.test(words[article]?.text)) return true;\n    const next = fix || words.slice(last + 1).find(isWord)?.text;\n    return Boolean(next && next !== SEGMENT_MARK) && VOWEL.test(words[first].text) === VOWEL.test(\n      /** @type {string} */\n      next\n    );\n  }\n  function resolve(found) {\n    const out = [];\n    const sorted = found.sort(({ order: i, match: a }, { order: j, match: b }) => Number(b.replacements.length > 0) - Number(a.replacements.length > 0) || b.length - a.length || a.offset - b.offset || i - j);\n    for (const { match: m } of sorted) if (!out.some((o) => m.offset < o.offset + o.length && o.offset < m.offset + m.length)) out.push(m);\n    return out.sort((a, b) => a.offset - b.offset);\n  }\n  function messageOf(old, fix, group) {\n    if (fix === void 0) return `${group}: consider another word for "${old}".`;\n    return fix ? `Use "${fix}" instead of "${old}".` : `Delete "${old}".`;\n  }\n  function createEngine({ rules, groups, language, onFail = () => {\n  } }) {\n    const index = /* @__PURE__ */ new Map();\n    const failed2 = /* @__PURE__ */ new Set();\n    const attempt = (rule, fn) => {\n      if (failed2.has(rule)) return [];\n      try {\n        return fn();\n      } catch {\n        failed2.add(rule);\n        onFail(rule.id);\n        return [];\n      }\n    };\n    const codeRules = (\n      /** @type {CodeRule[]} */\n      rules.filter((rule) => "code" in rule)\n    );\n    const runCode = (scope, ...args) => codeRules.filter((rule) => rule.scope === scope).flatMap((rule) => attempt(rule, () => CODE[rule.code](...args, FIRST, language).map((found) => ({ id: found.id, match: {\n      offset: found.offset,\n      length: found.length,\n      message: rule.message,\n      ...found.whole && { shortMessage: "whole" },\n      replacements: [],\n      rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } }\n    } }))));\n    const add = (rule, order) => {\n      const pattern = rule.pattern.map(keys);\n      const costs = pattern.map((p) => p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0));\n      const at = costs.indexOf(Math.min(...costs));\n      const compiled = { rule, order, at, pattern, not: (rule.not ?? []).map((n) => n.map(keys)) };\n      for (const word of pattern[at]) index.set(word, [...index.get(word) ?? [], compiled]);\n      return [];\n    };\n    rules.forEach((rule, order) => "code" in rule || attempt(rule, () => add(rule, order)));\n    const wordMatches = (line) => resolve(sentences(line, language).flatMap(({ start, words }) => {\n      const text = [START, ...words.map((w) => w.key.toLowerCase())];\n      return text.flatMap((word, i) => (index.get(word) ?? []).flatMap(({ rule, order, at, pattern, not }) => attempt(rule, () => {\n        const first = i - at;\n        if (!fits(pattern, text, first)) return [];\n        const last = first + pattern.length - 1;\n        const excepted = not.some((n) => {\n          for (let k = first - n.length + 1; k <= last; k++) if (fits(n, text, k)) return true;\n          return false;\n        });\n        if (excepted) return [];\n        const from = Math.max(first, 1) - 1;\n        const offset = words[from].start;\n        const { end } = words[last - 1];\n        const old = line.slice(offset, end);\n        const name = groups[rule.group];\n        const germanInside = language === "de" && /[\\p{L}\\p{N}]/u.test(line.slice(start, offset));\n        const fixes = [...new Set(\n          /** @type {string[]} */\n          (rule.fix ?? []).map((f) => like(old, f, germanInside))\n        )].filter((f) => f !== old);\n        if (rule.fix && !fixes.length) return [];\n        const replacements = fixes.filter((f) => safe(f, words, from, last - 1, language)).map((value) => ({ value }));\n        return [{ order, match: {\n          offset,\n          length: end - offset,\n          message: messageOf(old, replacements[0]?.value, name),\n          replacements,\n          rule: { id: rule.id, category: { id: rule.group, name } }\n        } }];\n      })));\n    }));\n    return {\n      lines: (texts) => texts.map((line) => [...wordMatches(line), ...runCode("line", line).map((f) => f.match)].sort((a, b) => a.offset - b.offset)),\n      /** The findings of the rules that need the whole note. @param {import(\'./coderules/any.js\').NoteLine[]} lines @returns {{ id: string, matches: Match[] }[]} */\n      note(lines) {\n        const found = runCode("note", lines);\n        return lines.map(({ id }) => ({ id, matches: found.filter((f) => f.id === id).map((f) => f.match) })).filter((l) => l.matches.length);\n      }\n    };\n  }\n\n  // src/worker.js\n  var config;\n  var read = (name) => JSON.parse(config.rules[name]);\n  var isOn = ({ id, group, on }) => config.state[group] !== false && (config.state[id] ?? (config.state[group] || on));\n  var titleOf = (rule) => "code" in rule ? rule.message : `"${rule.pattern.map((p) => typeof p === "string" ? p : p.word.filter((t) => typeof t === "string").join("/")).filter(Boolean).join(" ")}"`;\n  var engines = /* @__PURE__ */ new Map();\n  var failed = /* @__PURE__ */ new Set();\n  function engineFor(language) {\n    let engine = engines.get(language);\n    if (!engine) {\n      const rules = [...language ? read(language) : [], ...read("any")];\n      engine = createEngine({ rules: rules.filter(isOn), groups: config.groups, language, onFail: (id) => failed.add(id) });\n      engines.set(language, engine);\n    }\n    return engine;\n  }\n  onmessage = ({ data }) => {\n    if (data.rules) {\n      config = data;\n      return;\n    }\n    if (data.list) {\n      postMessage({ n: data.n, rules: Object.keys(config.rules).flatMap(read).map((rule) => ({ id: rule.id, group: rule.group, title: titleOf(rule), message: "code" in rule ? rule.message : void 0, on: isOn(rule) })) });\n      return;\n    }\n    const engine = engineFor(data.language);\n    const matches = data.note ? engine.note(data.note).map((l) => [l.id, l.matches]) : engine.lines(data.lines.map((l) => l.text)).map((found, i) => [data.lines[i].id, found]);\n    postMessage({ n: data.n, matches: Object.fromEntries(matches), failed: [...failed] });\n  };\n})();\n'], { type: "text/javascript" }));
       this.client = createWorkerClient({ start: /* @__PURE__ */ __name(() => new Worker(
         /** @type {string} */
         this.workerUrl
       ), "start"), clock: globalThis });
       this.configure();
-      if (globalThis.CSS?.highlights) this.underlines = createUnderlines({ onFix: /* @__PURE__ */ __name((finding, replacement) => {
-        this.fix(finding, replacement);
-      }, "onFix") });
+      if (globalThis.CSS?.highlights) this.underlines = createUnderlines(this.actions);
       this.checker = createChecker({
         read: /* @__PURE__ */ __name((id) => this.read(id), "read"),
         check: this.client.check,
-        settings: /* @__PURE__ */ __name(() => ({ languages: store.get("languages"), undecided: store.get("general").undecided }), "settings"),
+        settings: /* @__PURE__ */ __name(() => ({ languages: store.get("languages"), undecided: store.get("general").undecided, allowed: store.get("allowed"), dismissed: store.get("dismissed") }), "settings"),
         clock: globalThis,
         onFindings: /* @__PURE__ */ __name((id, findings) => {
           this.findings.set(id, findings);
@@ -2358,7 +2449,7 @@ they i`)
       this.commands = /** @type {const} */
       [
         ["Prose: Check this note", () => this.checkNow()],
-        ["Prose: Open panel", () => this.open()],
+        ["Prose: Open panel", () => this.enter()],
         ["Prose: Turn checking on or off", () => this.general({ checking: !this.store?.get("general").checking })]
       ].map(([label, onSelected]) => this.ui.addCommandPaletteCommand({ label, icon: "check", onSelected }));
       const edited = /* @__PURE__ */ __name(({ recordGuid: id }) => {
@@ -2414,7 +2505,7 @@ they i`)
     }
     /** Gives the worker its settings. This ends it, and the next request starts a new one. */
     configure() {
-      this.client?.configure({ rules: define_PROSE_RULES_default, groups: define_PROSE_GROUPS_default });
+      this.client?.configure({ rules: define_PROSE_RULES_default, groups: define_PROSE_GROUPS_default, state: this.store?.get("rules").state ?? {} });
     }
     /** Checks all lines of all open notes, because one worker serves them all. */
     checkNow() {
@@ -2436,6 +2527,49 @@ they i`)
     chooseLanguage(noteId, choice) {
       this.save("languages", ({ [noteId]: _, ...others }) => choice === "auto" ? others : { ...others, [noteId]: choice });
       this.checker?.refresh();
+    }
+    /** Hides the same text of the rule in the line of the finding. @param {Finding} finding */
+    ignore(finding) {
+      const key = dismissalKey(finding);
+      this.save("dismissed", (old) => [...old.filter((k) => k !== key), key]);
+      this.checker?.filter();
+    }
+    /** Hides each finding on the text of this one. @param {Finding} finding */
+    allowWord({ matchedText }) {
+      this.save("allowed", (old) => [...old.filter((word) => word !== matchedText), matchedText]);
+      this.checker?.filter();
+    }
+    /** @param {string} id @param {boolean} on */
+    setRule(id, on) {
+      this.save("rules", ({ state, ...more2 }) => ({ ...more2, state: { ...state, [id]: on } }));
+      this.checkNow();
+    }
+    /** @param {string} id @param {import('./src/view.js').GroupState} value */
+    setGroup(id, value) {
+      this.save("rules", ({ state: { [id]: _, ...others }, ...more2 }) => ({ ...more2, state: value === "recommended" ? others : { ...others, [id]: value === "all" } }));
+      this.checkNow();
+    }
+    /** The list "Turned off": groups first. It shows the ID of a rule until the worker gave the titles. @param {Record<string, boolean>} state @returns {import('./src/view.js').Off[]} */
+    turnedOff(state) {
+      const off = Object.keys(state).filter((id) => !state[id]);
+      const isGroup = /* @__PURE__ */ __name((id) => Object.hasOwn(define_PROSE_GROUPS_default, id), "isGroup");
+      return [
+        ...off.filter(isGroup).map((id) => ({ id, title: define_PROSE_GROUPS_default[id], group: true })),
+        ...off.filter((id) => !isGroup(id)).map((id) => {
+          const rule = this.rules?.get(id);
+          return { id, title: rule ? `${define_PROSE_GROUPS_default[rule.group]}: ${rule.title}` : id, group: false, groupOff: rule && state[rule.group] === false };
+        })
+      ];
+    }
+    /** Gets the titles of the rules, once. A changed setting can end the request, and then the next redraw asks again. */
+    async askRules() {
+      if (this.asking || this.rules) return;
+      this.asking = true;
+      const answer = await this.client?.check({ list: true });
+      this.asking = false;
+      if (!answer) return;
+      this.rules = new Map(answer.rules.map((rule) => [rule.id, rule]));
+      this.render();
     }
     /** @param {string} message */
     toast(message) {
@@ -2592,6 +2726,20 @@ they i`)
         this.opening = false;
       }
     }
+    /** Opens the panel and puts the focus into it. This is the way into the panel with the keyboard. */
+    async enter() {
+      await this.open();
+      setTimeout(() => {
+        const element = !this.unloaded && this.panelOpen() && this.panel?.getElement();
+        const [button2] = element && element.querySelector(":scope > .prose-host")?.shadowRoot?.querySelectorAll("button") || [];
+        if (!element || !button2) return;
+        const field = element.ownerDocument.createElement("input");
+        element.append(field);
+        field.focus();
+        button2.focus();
+        field.remove();
+      }, 0);
+    }
     /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note. @param {string} noteId @param {string | null} lineId */
     async jump(noteId, lineId) {
       const panel = this.ui.getPanels().find((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
@@ -2620,7 +2768,7 @@ they i`)
       const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
       if (!shadow.children.length) {
         const [style, root] = [doc.createElement("style"), doc.createElement("div")];
-        style.textContent = "/* The styles of the panel. They stand in its shadow root, which the styles of the page do not reach. */\n.prose-panel {\n  padding: 8px;\n  overflow-wrap: anywhere;\n}\nh2,\nh3 {\n  margin: 12px 0 4px;\n  font-size: 1em;\n}\nul {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n}\nli {\n  padding: 6px 0;\n  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);\n}\nli p {\n  margin: 0;\n}\nbutton {\n  margin: 4px 4px 0 0;\n  padding: 2px 8px;\n  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-radius: 4px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\nbutton:hover {\n  background: color-mix(in srgb, currentColor 10%, transparent);\n}\nbutton:disabled {\n  background: transparent;\n  cursor: default;\n  opacity: 0.5;\n}\n";
+        style.textContent = "/* The styles of the panel. They stand in its shadow root, which the styles of the page do not reach. */\n.prose-panel {\n  padding: 8px;\n  overflow-wrap: anywhere;\n}\nh2,\nh3 {\n  margin: 12px 0 4px;\n  font-size: 1em;\n}\nul {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n}\nli {\n  padding: 6px 0;\n  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);\n}\nli p {\n  margin: 0;\n}\nbutton {\n  margin: 4px 4px 0 0;\n  padding: 2px 8px;\n  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-radius: 4px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\nbutton:hover {\n  background: color-mix(in srgb, currentColor 10%, transparent);\n}\nbutton:disabled {\n  background: transparent;\n  cursor: default;\n  opacity: 0.5;\n}\nbutton[aria-pressed='true'] {\n  border-color: currentColor;\n  font-weight: bold;\n}\n";
         root.className = "prose-panel";
         shadow.append(style, root);
       }
@@ -2645,17 +2793,21 @@ they i`)
       const element = this.panelOpen() ? this.panel?.getElement() : null;
       if (!element) return;
       const id = this.activeId ?? "";
+      const { state = {} } = this.store?.get("rules") ?? {};
+      const languageChoice = this.store?.get("languages")[id] ?? "auto";
       const groups = /* @__PURE__ */ new Map();
       for (const finding of this.findings.get(id) ?? []) {
-        const group = groups.get(finding.categoryId) ?? { id: finding.categoryId, title: finding.categoryName, findings: [] };
+        const group = groups.get(finding.categoryId) ?? { id: finding.categoryId, title: finding.categoryName, state: groupState(state[finding.categoryId]), findings: [] };
         group.findings.push(finding);
         groups.set(group.id, group);
       }
       const undoId = this.newest()?.[0].noteId;
-      const languageChoice = this.store?.get("languages")[id] ?? "auto";
+      const off = this.turnedOff(state);
+      const shown = this.states.get(id);
+      if (off.some((o) => !o.group) && shown && shown.kind !== "checking") this.askRules();
       renderPanel(this.root(element), {
         title: this.data.getRecord(id)?.getName() ?? "",
-        state: this.states.get(id),
+        state: shown,
         languageChoice,
         notices: [
           ...[...this.reset].map((name) => `Prose could not read ${SETTINGS[name]}, so it reset them.`),
@@ -2664,20 +2816,20 @@ they i`)
         notice: this.notice,
         waiting: this.acting > 0,
         undoTitle: undoId ? this.data.getRecord(undoId)?.getName() ?? "" : null,
-        groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length)
+        groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
+        off
       }, {
+        ...this.actions,
         onJump: /* @__PURE__ */ __name(({ lineId }) => {
           this.jump(id, lineId);
         }, "onJump"),
         onCheckNow: /* @__PURE__ */ __name(() => this.checkNow(), "onCheckNow"),
         onGeneral: /* @__PURE__ */ __name((change) => this.general(change), "onGeneral"),
         onLanguage: /* @__PURE__ */ __name((choice) => this.chooseLanguage(id, choice), "onLanguage"),
-        onFix: /* @__PURE__ */ __name((finding, replacement) => {
-          this.fix(finding, replacement);
-        }, "onFix"),
         onRevert: /* @__PURE__ */ __name(() => {
           this.revert();
-        }, "onRevert")
+        }, "onRevert"),
+        onGroup: /* @__PURE__ */ __name((group, value) => this.setGroup(group, value), "onGroup")
       });
     }
   };

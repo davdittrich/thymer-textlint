@@ -244,7 +244,7 @@ export default async function (session) {
     await session.mouse(lateX, lateY);
     const alone = await opens('ours', 'before LT has an answer');
     check('before LT has an answer', late, alone);
-    assert.equal(alone.text, 'Use "mistake" instead of "mistaek".Replace with "mistake"');
+    assert.ok(alone.text.startsWith('Use "mistake" instead of "mistaek".Replace with "mistake"'));
     await until(() => word(MIDDLE, 'lt-issue'), 'LT underlines the word');
     session.delayLt(200);
     assert.ok(states.ours(await cards()), 'our card stays open when the underline of LT appears');
