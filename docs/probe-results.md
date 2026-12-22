@@ -325,3 +325,31 @@ The owner decided not to ask the LanguageTool project, and to check the project'
 - Desktop: `npm run test:live` passes without a manual step. A run that was killed after it created a note was cleaned up by the next run.
 - Web: not tested. No browser profile that the runner may use is signed in.
 - Left in the workspace: the empty plugin "Prose helper" with hot reload, and about 23 trashed notes named "Prose scratch".
+
+## Trials T1, T6 and the large bundle (ttl-zjn.2, 2026-12-22, Thymer 1.0.20)
+
+Command: `npm run test:live -- test/live/start.live.js`
+
+| Trial | Desktop | Web |
+| --- | --- | --- |
+| T1: worker from a Blob URL in plugin code | Passes. It starts, answers with an umlaut, and sends nothing after `terminate()` | Not tested: not signed in (ttl-zjn.45) |
+| T6: `lt-issue` exists only while LT runs | Passes. The name goes when LT stops and comes back when LT starts. LT has the same configuration, code and CSS afterwards, also after a restart of the app | Not tested |
+| Bundle of 5,240,811 bytes (limit 5,242,880) with umlauts | Passes. The saved code equals the sent code, and the running plugin has the same text | Not tested |
+| `createGlobalPlugin`, `savePlugin`, `saveCSS` | Work as the SDK types say, with the two exceptions below | Not tested |
+
+Control for T6: while LT was stopped, the check that expects LT failed with `AssertionError: lt-issue should exist, false !== true`.
+
+A separate run saved a bundle of 5,240,821 bytes and started the app again. The code was unchanged and ran. This does not show that the bundle reached the server or a second device. No bundle above the limit was tried.
+
+**What the SDK types do not say**
+
+- An object from `createGlobalPlugin` or `getPluginByGuid` keeps the old configuration after `savePlugin`. Its `saveCSS` then puts the old configuration back in the open page, so the plugin loses its name there. Get a new object with `getPluginByGuid` before `saveCSS`.
+- `getAllGlobalPlugins` leaves out a trashed plugin. `getPluginByGuid` finds it, and `untrashPlugin` brings back its configuration, code and CSS, but only until the app restarts. After a restart, `getPluginByGuid` gives null.
+
+**What follows for the runner**
+
+- If the app ends while LT is stopped, the runner cannot start LT again. So the page itself starts LT 30 seconds after a stop, also without the runner. This was tried with a test plugin and a killed runner, not with LT.
+- The runner uses a trashed "Prose (test)" again until the app restarts. After a restart it creates a new one.
+- The runner empties "Prose (test)" before it goes to the trash.
+
+Left in the trash of the workspace: a few plugins named "Prose (test)" and three named "Prose (probe)". None holds a large bundle.

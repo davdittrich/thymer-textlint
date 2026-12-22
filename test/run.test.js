@@ -23,16 +23,22 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
   const highlights = new Set(['lt-issue']);
   const plugin = (name) => {
     const p = {
-      name, guid: `plugin-${plugins.length}`, trashed: false, saved: [],
-      getName: () => p.name,
-      getGuid: () => p.guid,
-      savePlugin: async (conf, code) => { p.name = conf.name; p.saved.push(code); return true; },
-      saveCSS: async () => true,
-      trashPlugin: () => { p.trashed = true; if (p.name === 'LanguageTool') highlights.delete('lt-issue'); },
-      untrashPlugin: () => { p.trashed = false; if (p.name === 'LanguageTool') highlights.add('lt-issue'); },
+      name, guid: `plugin-${plugins.length}`, trashed: false, saved: [], css: null,
     };
     plugins.push(p);
     return p;
+  };
+  // Like Thymer 1.0.20: an object keeps the configuration of the moment when the runner got it, and saveCSS puts it back.
+  const api = (p) => {
+    const { name } = p;
+    return {
+      getName: () => name,
+      getGuid: () => p.guid,
+      savePlugin: async (conf, code) => { p.name = conf.name; p.saved.push(code); return true; },
+      saveCSS: async (css) => { p.name = name; p.css = css; return true; },
+      trashPlugin: () => { p.trashed = true; if (p.name === 'LanguageTool') highlights.delete('lt-issue'); },
+      untrashPlugin: () => { p.trashed = false; if (p.name === 'LanguageTool') highlights.add('lt-issue'); },
+    };
   };
   plugin('LanguageTool');
   plugin('Other plugin');
@@ -46,9 +52,10 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
     getAllCollections: async () => [collection('Journal', 'journal', true), collection('Tickets', 'ticket'), collection('Notes', 'note')],
     // Thymer does not return a note from the trash.
     getRecord: (guid) => (hidden-- <= 0 && records.get(guid)?.trashed === false ? records.get(guid) : null),
-    getAllGlobalPlugins: async () => [...plugins],
-    getPluginByGuid: (guid) => plugins.find((p) => p.guid === guid) ?? null,
-    createGlobalPlugin: async () => plugin('New Plugin'),
+    // Thymer does not list a trashed plugin. It finds it by its ID until the app restarts.
+    getAllGlobalPlugins: async () => plugins.filter((p) => !p.trashed).map(api),
+    getPluginByGuid: (guid) => plugins.filter((p) => p.guid === guid).map(api)[0] ?? null,
+    createGlobalPlugin: async () => api(plugin('New Plugin')),
   };
   const storage = new Map();
   const globals = vm.createContext({
@@ -56,7 +63,7 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
       : workspace === null || signedOut ? null : { textContent: ` ${workspace} ` }) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     CSS: { highlights: { has: (name) => highlights.has(name) } },
-    setTimeout, data,
+    setTimeout, clearTimeout, data,
   });
   globals.window = globals;
   const pushed = [];
@@ -278,18 +285,42 @@ test('stops and starts LT, also after a run that left it stopped', async () => {
   assert.equal(page.plugins[0].trashed, false);
 });
 
-test('finds "Prose (test)" or creates it once, and trashes it', async () => {
+test('starts LT again without the runner, 30 seconds after the last stop', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const page = fakePage({ workspace: 'Test LT' });
+  const session = await openOn(page, { workspace: 'LT' });
+  await session.setLt(false);
+  await session.setLt(true);
+  t.mock.timers.tick(20000);
+  await session.setLt(false);
+  t.mock.timers.tick(29999);
+  assert.equal(page.plugins[0].trashed, true);
+  t.mock.timers.tick(1);
+  assert.equal(page.plugins[0].trashed, false);
+});
+
+test('finds "Prose (test)" or creates it once, also in the trash', async () => {
   const page = fakePage();
   const session = await openOn(page);
-  const bundle = { conf: { name: 'Prose (test)' }, code: 'class Plugin {}', css: '' };
-  await loadPlugin(session, bundle);
-  await loadPlugin(session, bundle);
-  const made = page.plugins.filter((p) => p.name === 'Prose (test)');
-  assert.equal(made.length, 1);
-  assert.equal(made[0].saved.length, 2);
+  const bundle = { conf: { name: 'Prose (test)' }, code: 'class Plugin {}', css: 'a {}' };
+  const count = page.plugins.length;
+  const guid = await loadPlugin(session, bundle);
+  assert.equal(await loadPlugin(session, bundle), guid);
   await removePlugin(session);
-  assert.equal(made[0].trashed, true);
-  assert.equal(page.plugins[0].trashed, false);
+  assert.equal(await loadPlugin(session, bundle), guid);
+  assert.equal(page.plugins.length, count + 1);
+  const made = page.plugins.at(-1);
+  assert.deepEqual([made.name, made.trashed, made.css], ['Prose (test)', false, 'a {}']);
+});
+
+test('empties "Prose (test)" and trashes it, and no other plugin', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  await loadPlugin(session, { conf: {}, code: 'class Plugin { big = 1; }', css: 'a {}' });
+  await removePlugin(session);
+  const made = page.plugins.at(-1);
+  assert.deepEqual([made.name, made.trashed, made.saved.at(-1), made.css], ['Prose (test)', true, 'class Plugin extends AppPlugin {}', '']);
+  assert.equal(page.plugins.filter((p) => p.trashed).length, 1);
 });
 
 test('starts the app only if nothing listens on the port', async () => {

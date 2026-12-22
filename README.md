@@ -32,6 +32,10 @@ The runner skips a client that is not signed in and prints `NOT TESTED`. It fail
 
 In each workspace, the runner creates one empty plugin, "Prose helper", and enables hot reload on it. Both stay for the next run. If another plugin has hot reload, it gets it back after the run.
 
+The tests load their code into a plugin "Prose (test)". The runner empties it and moves it to the trash. After a restart of the app it creates a new one.
+
+Some tests stop LanguageTool for a moment and start it again. If the runner stops in between, the open page starts LanguageTool after 30 seconds. Do not close the app before that: the runner cannot restore LanguageTool after a restart.
+
 The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. The runner closes the programs that it started. If you stop a run, close them yourself.
 
 The runner answers the requests of LanguageTool itself while it is connected. After a run, LanguageTool in an open workspace sends requests to its server again.

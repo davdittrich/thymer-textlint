@@ -121,9 +121,15 @@ const switchLt = async (key, on) => {
   const guid = localStorage.getItem(key) ?? (await data.getAllGlobalPlugins()).find((p) => p.getName() === 'LanguageTool')?.getGuid();
   const plugin = guid && data.getPluginByGuid(guid);
   if (!plugin) throw new Error('no plugin "LanguageTool" in this workspace');
-  if (!on) localStorage.setItem(key, guid);
+  clearTimeout(window.proseLtTimer);
   if (on) plugin.untrashPlugin();
-  else plugin.trashPlugin();
+  else {
+    localStorage.setItem(key, guid);
+    // The page starts LT itself if the runner dies: after a restart of the app, Thymer no longer finds a trashed plugin.
+    // shortcut: a test has 30 seconds without LT. Raise this when a test needs more.
+    window.proseLtTimer = setTimeout(() => plugin.untrashPlugin(), 30000);
+    plugin.trashPlugin();
+  }
   for (let i = 0; CSS.highlights.has('lt-issue') !== on; i++) {
     if (i === 100) throw new Error(`LanguageTool did not ${on ? 'start' : 'stop'}`);
     await new Promise((done) => setTimeout(done, 100));
