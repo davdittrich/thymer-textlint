@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { build, changedIds, compile, LAST } from '../rules/compile.js';
+import { createEngine } from '../src/engine.js';
 import { stressTexts } from '../rules/stress.js';
 
 const DECISIONS = {
@@ -63,9 +64,31 @@ test('an entry with several rules names them all, and an ID with a hash comes fr
   assert.deepEqual(run([twice, twice]).rules.en, run([twice]).rules.en);
 });
 
-test('a reader can give the message of a rule that it brings first', () => {
-  const { rules: { en } } = run([['words', 'very', { pattern: 'very', message: 'Consider less.' }], ['long', 'far'], ['words', 'Far', { pattern: 'far', message: 'Consider near.' }]]);
-  assert.deepEqual(en.map((r) => r.message), ['Consider less.', undefined]);
+test('a reader can give a message, and a merged rule takes the first one', () => {
+  const { rules: { en } } = run([['words', 'very', { pattern: 'very', message: 'Consider less.' }], ['long', 'far'], ['words', 'Far', { pattern: 'far', message: 'Consider near.' }], ['long', 'Very', { pattern: 'very', message: 'Consider more.' }]]);
+  assert.deepEqual(en.map((r) => r.message), ['Consider less.', 'Consider near.']);
+});
+
+test('a rule with a replacement has no message of an advice', () => {
+  const [advice, fix] = [['words', 'very', { pattern: 'very', message: 'Consider less.' }], ['long', 'very', { pattern: 'very', fix: ['so'] }]];
+  for (const entries of [[advice, fix], [fix, advice], [['long', 'very', { pattern: 'very', fix: ['so'], message: 'Consider less.' }]]]) {
+    const { rules: { en: [rule] } } = run(entries, { decisions: { replaces: { one: true } } });
+    assert.deepEqual([rule.fix, 'message' in rule], [['so'], false]);
+  }
+});
+
+test('a "line" rule keeps its expressions, and its ID has the hash of its entry', () => {
+  const rule = { line: '\\wwise', not: ['clockwise'] };
+  const { rules: { en }, coverage } = run([['words', 'so', rule], ['words', 'x', [{ pattern: 'far' }, { line: 'a' }]]]);
+  // printf 'so' | sha256sum, and the same for '"a"'
+  assert.deepEqual(en[0], { id: 'en.one.words.a1d98908', group: 'weak', ...rule, from: ['one:words:so'], on: false });
+  assert.deepEqual(coverage['one:words:x'].rules, ['en.far', 'en.one.words.ac8d8342']);
+});
+
+test('a rule covers each entry in its "from"', () => {
+  const { rules: { en }, coverage } = run([['words', 'very', { pattern: 'very', not: ['very much'], from: ['one:words:very', 'one:words:very much'] }], ['words', 'very much', null]]);
+  assert.deepEqual(en[0].from, ['one:words:very', 'one:words:very much']);
+  assert.deepEqual(coverage, { 'one:words:very': { rules: ['en.very'] }, 'one:words:very much': { rules: ['en.very'] } });
 });
 
 test('equal rules become one, with the ID and the group of the first', () => {
@@ -94,7 +117,8 @@ test('rules with other exceptions or in another language stay apart', () => {
 test('a list with replacements stops the build until decisions.json says that they are some', () => {
   const entries = [['words', 'very', { pattern: 'very', fix: [''] }]];
   assert.throws(() => run(entries), /one:words:very/);
-  assert.throws(() => run(entries, { decisions: { replaces: { one: true, 'one:words': false } } }), /one:words:very/);
+  // The most specific key wins.
+  assert.deepEqual(run(entries, { decisions: { replaces: { one: true, 'one:words': false } } }).rules.en.map((r) => [r.fix, r.on]), [[undefined, false]]);
 });
 
 test('a double ID stops the build, and a name from decisions.json solves it', () => {
@@ -196,6 +220,13 @@ test('a notice names its archive, and a source without a licence file gets no te
   assert.doesNotMatch(notice, /package\.json of/);
 });
 
+test('of a source with several plain files, the notice holds the licence file and not the first one', () => {
+  const files = ['list.md', 'LICENSE'].map((name) => ({ url: `https://example.test/${name}`, ...(name === 'list.md' && { paths: ['list'] }) }));
+  const { notice } = compile({ ...input([], { sources: [source('one', { files })], text: (file) => `text of ${file.url}` }), readers: { lists: () => ({ entries: [], rules: [] }) } });
+  assert.match(notice, /text of https:\/\/example.test\/LICENSE/);
+  assert.doesNotMatch(notice, /list\.md/);
+});
+
 test('names the IDs that disappeared, and those whose pattern changed', () => {
   const rule = { id: 'en.a', group: 'wordy', pattern: ['a'], from: ['one:words:a'], on: false };
   const code = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: [], on: true };
@@ -246,19 +277,37 @@ test('the stress texts have lines of 5,000 characters, and one of opening quotat
   for (const start of ['in order in order ', 'in in ', 'order order ', 'so in so in ', 'in in in in in in in in in order in in ']) assert.ok(texts.some((t) => t.startsWith(start)), start);
 });
 
+// The five entries stand in docs/decision-list.md.
+test('each German replacement of GNU Diction fits the same place in three sentences', () => {
+  const de = JSON.parse(readFileSync(new URL('../rules/built/de.json', import.meta.url), 'utf8'));
+  const CASES = {
+    Kontrollstruktur: [['Die Kontrollstruktur steuert den Ablauf.', 'Die Steuerstruktur steuert den Ablauf.'], ['Er erklärt jede Kontrollstruktur einzeln.', 'Er erklärt jede Steuerstruktur einzeln.'], ['Kontrollstruktur und Daten sind getrennt.', 'Steuerstruktur und Daten sind getrennt.']],
+    'größer wie': [['Er ist größer wie ich.', 'Er ist größer als ich.'], ['Der Raum wirkt größer wie vorher.', 'Der Raum wirkt größer als vorher.'], ['Größer wie zwei Meter ist niemand.', 'Größer als zwei Meter ist niemand.']],
+    'macht Sinn': [['Das macht Sinn.', 'Das ist sinnvoll.'], ['Es macht Sinn, früh zu beginnen.', 'Es ist sinnvoll, früh zu beginnen.'], ['Macht Sinn für uns alle.', 'Ist sinnvoll für uns alle.']],
+    'würde Sinn machen': [['Das würde Sinn machen.', 'Das wäre sinnvoll.'], ['Es würde Sinn machen, noch zu warten.', 'Es wäre sinnvoll, noch zu warten.'], ['Für uns würde Sinn machen, was hilft.', 'Für uns wäre sinnvoll, was hilft.']],
+    'würde keinen Sinn machen': [['Das würde keinen Sinn machen.', 'Das wäre sinnlos.'], ['Es würde keinen Sinn machen, noch zu warten.', 'Es wäre sinnlos, noch zu warten.'], ['Ein Umbau würde keinen Sinn machen, weil Geld fehlt.', 'Ein Umbau wäre sinnlos, weil Geld fehlt.']],
+  };
+  assert.deepEqual(de.filter((r) => r.fix).map((r) => r.from.at(-1).split(':')[2]), Object.keys(CASES));
+  const engine = createEngine({ rules: de.filter((r) => r.on), groups: {}, language: 'de' });
+  for (const [entry, sentences] of Object.entries(CASES)) for (const [before, after] of sentences) {
+    const [m, ...others] = engine.lines([before])[0];
+    assert.deepEqual([before.slice(0, m.offset) + m.replacements[0].value + before.slice(m.offset + m.length), m.replacements.length, others.length], [after, 1, 0], entry);
+  }
+});
+
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'fillers');
+  assert.equal(LAST, 'diction-de');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
-  assert.deepEqual(coverage.filter(([, e]) => !e.rules), []);
+  assert.deepEqual(coverage.filter(([, e]) => !e.rules).map(([id]) => id), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und']);
   assert.deepEqual(['write-good:passive:passive', 'write-good:illusion:illusion', 'max-comma:list:max-comma'].map((id) => coverage.find(([key]) => key === id)[1].rules), [['en.passive'], ['any.repeated-word'], ['any.comma-count']]);
   // Advice is on only in the groups of "defaultOn". Many commas are in the group "length", which is not among them.
   assert.deepEqual([...json('built/any.json'), ...json('built/en.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
@@ -268,19 +317,23 @@ test('the committed files hold each entry of the included sources once', () => {
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
   assert.deepEqual(rule('en.in-order-to'), {
-    id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to'], on: true, fix: ['to'],
+    id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to', 'plainlanguage:list:in order to', 'diction-en:list:in order to'], on: true, fix: ['to'],
   });
   assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
   assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
   // The rest are advice: only a replacement turns a rule of these lists on.
   assert.deepEqual(en.filter((r) => !r.code && r.on !== Boolean(r.fix)), []);
-  assert.deepEqual(en.filter((r) => !r.fix && r.from.some((id) => id.startsWith('retext-simplify:'))).map((r) => r.from.at(-1)), ['retext-simplify:list:and/or']);
+  assert.deepEqual(en.filter((r) => !r.fix).flatMap((r) => r.from).filter((id) => id.startsWith('retext-simplify:')), ['retext-simplify:list:and/or']);
   // Of the 255 words with the rating 0, "desire" has a replacement from an earlier source, and "bi" is also a pattern of retext-equality.
   const listed = (list) => coverage.filter(([id]) => id.startsWith(`alex:${list}:`));
   assert.deepEqual(['equality', 'cuss', 'cuss-mild'].map((list) => listed(list).length), [425, 1540, 255]);
   assert.deepEqual(listed('cuss-mild').filter(([, e]) => rule(e.rules[0]).group !== 'mild-words').map(([id]) => id), ['alex:cuss-mild:bi', 'alex:cuss-mild:desire']);
   assert.deepEqual(en.filter((r) => r.fix && ['considerate', 'mild-words'].includes(r.group)), [], 'all of it is advice');
+  // An English entry of GNU Diction alone turns nothing on, and "said" gets no "the".
+  assert.deepEqual(en.filter((r) => r.on && r.from.every((id) => id.startsWith('diction-en:'))), []);
+  assert.deepEqual(['en.said', 'en.some', 'en.such', 'en.subject', 'en.this-command'].filter((id) => rule(id).on), []);
+  assert.deepEqual([rule('en.which-diction').not.length, en.filter((r) => r.line).length], [17, 4]);
   const de = json('built/de.json');
-  assert.equal(de.length, 28);
+  assert.deepEqual([de.length, de.filter((r) => r.line).length], [103, 3]);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });
 });

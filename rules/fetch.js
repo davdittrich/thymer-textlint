@@ -2,6 +2,7 @@
 // Everything it downloads is untrusted data: nothing here runs or imports it.
 //   node rules/fetch.js                     download what is missing, check all files
 //   node rules/fetch.js --record <source>   download one source once and write its checksums
+import { isUtf8 } from "node:buffer";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -56,10 +57,11 @@ async function download(url) {
 
 const CACHE = fileURLToPath(new URL("cache", import.meta.url));
 
-/** The text of a downloaded file, or of the file `path` in a downloaded archive. */
-export function readCached(url, path) {
-  const file = cachePath(CACHE, url);
-  return readFileSync(ARCHIVE.test(file) ? join(unpacked(file), path) : file, "utf8");
+/** The text of a downloaded file, or of the file `path` in a downloaded archive. A file that is not in UTF-8 is in Latin-1. */
+export function readCached(url, path, cache = CACHE) {
+  const file = cachePath(cache, url);
+  const bytes = readFileSync(ARCHIVE.test(file) ? join(unpacked(file), path) : file);
+  return bytes.toString(isUtf8(bytes) ? "utf8" : "latin1");
 }
 
 export async function fetchSources({

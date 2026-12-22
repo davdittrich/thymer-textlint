@@ -863,7 +863,7 @@ The reader replaces the `<!ENTITY ...>` names of the XML file before it parses t
 - `groups`: the title of each group.
 - `groupOf`: the group of a source, list or entry. The most specific key wins. The compiler stops if a list has no group.
 - `defaultOn`: the groups whose advice is on by default.
-- `replaces`: whether the second field of a source, list or entry is a replacement. The most specific key wins, so one approved entry of GNU Diction can have a fix.
+- `replaces`: whether the second field of a source, list or entry is a replacement. With `false`, the rule is advice. The most specific key wins, so one approved entry of GNU Diction can have a fix.
 - `cannotApply`: a reason written by hand, per source, list or entry.
 - `names`: the ID that a person chose for a rule. If the entry has several rules, the key is the entry, a colon and the ID that the compiler would give.
 - `slow`: a reason why a rule that needs over 100 ms may stay.
@@ -888,7 +888,7 @@ The reader replaces the `<!ENTITY ...>` names of the XML file before it parses t
 
 `start` and `end` are the marked part, and `fixes` holds the expected replacements. The compiler replaces each entry ID with the ID of the rule that covers the entry. The test of an example runs only this rule.
 
-A rule from a reader has a phrase as text in `pattern`, or a `line`. The compiler splits the phrase into positions with `src/words.js`. A list in `pattern` or `not` can hold positions and phrases together. Only `languagetool.js` and `slopless.js` return finished positions, because their sources have word lists inside a phrase. `lists.js` does it for the few forms of `alex` that need one: `*`, exact letters, a hyphen, and both sides of "he or she".
+A rule from a reader has a phrase as text in `pattern`, or a `line`. The compiler splits the phrase into positions with `src/words.js`. A list in `pattern` or `not` can hold positions and phrases together. Only `languagetool.js` and `slopless.js` return finished positions, because their sources have word lists inside a phrase. `lists.js` does it for the few forms of `alex` that need one: `*`, exact letters, a hyphen, and both sides of "he or she". `diction.js` does it for a word with a capital letter.
 
 **Download:** `rules/fetch.js` downloads the files and compares the checksums. It unpacks each archive into its own empty folder: `.zip` files with `python3 -I -m zipfile -e`, and the others with the `tar` of the system. `node rules/fetch.js --record <source>` downloads a source once and writes its checksums into `sources.json`, and a person reviews them. Sources on GitHub use the addresses of single files, because GitHub does not promise identical archives.
 

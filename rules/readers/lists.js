@@ -51,13 +51,13 @@ const remark = (/** @type {string} */ text) => /[=()[\]?!;…"“”„]| (?:or|
  * The replacements of a phrase, or undefined if none is left. An empty text deletes the phrase.
  * @param {string[]} alternatives
  */
-function fixes(alternatives) {
+export function fixes(alternatives) {
   const fix = alternatives.filter((text) => !remark(text)).map((text) => (text === 'remove' ? '' : text));
   return fix.length ? fix : undefined;
 }
 
 /** @typedef {import('../../src/engine.js').Position} Position */
-/** @typedef {{ from: string[], pattern: string | Position[], not?: (string | Position[])[], fix?: string[], message?: string }} SourceRule a text is a phrase, also inside a list of positions */
+/** @typedef {{ from: string[], pattern?: string | Position[], line?: string, not?: (string | Position[])[], fix?: string[], message?: string }} SourceRule a text is a phrase, also inside a list of positions. line: an expression in place of the pattern, and then each text in `not` is one too */
 /** @typedef {{ bad: { text: string, start?: number, end?: number, fixes?: string[] }[], good?: string[] }} Examples start and end: the marked part of a wrong text */
 /** reason: why this entry has no rule. examples: by entry ID. @typedef {{ entries: { id: string, reason?: string }[], rules: SourceRule[], examples?: Record<string, Examples> }} Read */
 
@@ -125,6 +125,13 @@ function equality(node) {
   }))) };
 }
 
+/** Rows of plainlanguage.gov with a mistake: "inspite", "method" from another row, and "command" without its "this". The phrases, and the replacements. @type {Record<string, [string, string]>} */
+const CORRECTED = {
+  notwithstanding: ['notwithstanding', 'in spite of, still'],
+  minimize: ['minimize', 'decrease'],
+  'this activity, command': ['this activity, this command', 'us, we'],
+};
+
 /** rules: if the entry has more than one. @type {Record<string, (files: Record<string, string>) => (Partial<Omit<SourceRule, 'from'>> & { list: string, entry: string, rules?: Omit<SourceRule, 'from'>[] })[]>} */
 const SOURCES = {
   'write-good': (files) => {
@@ -172,6 +179,13 @@ const SOURCES = {
   ],
   hedges: (files) => phrases('list', list(files['package/index.js'], 'hedges')),
   fillers: (files) => phrases('list', list(files['package/index.js'], 'fillers')),
+  plainlanguage: (files) => Object.values(files)[0].split('\n---- | ----\n')[1].split('\n').filter((line) => line.includes('|')).map((line) => {
+    const [entry, second] = line.replaceAll('**', '').split('|').map((cell) => cell.trim());
+    const [phrases, better] = CORRECTED[entry] ?? [entry, second];
+    const fix = fixes(better.split(', ').map((text) => (text === '(omit)' ? 'remove' : text)));
+    // Such a phrase is no plain words, and decisions.json has its reason.
+    return { list: 'list', entry, rules: /[/_]/.test(entry) ? [] : phrases.split(', ').map((pattern) => ({ pattern, ...(fix && { fix }) })) };
+  }),
   'weasel-words-german': (files) => weasels(files['package/weasel.js'], 'list', 'zu'),
 };
 

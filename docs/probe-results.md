@@ -1106,3 +1106,66 @@ All these lists are off at first, so they do not count for G13.
 - The meaning of a word. "Miss." at the end of a sentence and "spade" in a garden give findings with these groups on.
 - That the list of words with a hyphen or an apostrophe is complete. It was written by hand.
 - The web client did not run, because it needs the owner's browser.
+
+## plainlanguage.gov and GNU Diction (ttl-zjn.21, 2026-12-23)
+
+Before the change, "The lift moves clockwise, and healthwise it is worse." gave no finding for "healthwise", and a German note had only the advice of `weasel-words-german`.
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| plainlanguage.gov `fd769474` | 237 | US public domain and CC0-1.0 | 239 | 233 | 8 |
+| GNU Diction 1.14, English | 702, 24 of them exceptions | GPL-3.0-or-later, Michael Haardt | 670 | 55 | 572 |
+| GNU Diction 1.14, German | 78, 2 of them exceptions | The same | 78 | 5 | 75 |
+
+- `npm run rules` counts each entry and gave the same files twice. No ID disappeared, and no ID has another pattern. English now has 4,732 rules (4,152 before) and German 103 (28 before).
+- New replacements: 3 in English and 5 in German. The other English rules that are on were on before, through `retext-simplify`.
+- Seven entries match inside a word. The engine learned the field `line` for them.
+- A check outside the repository read both sources again and put each phrase into a text. All entries with a rule give a finding on exactly the phrase, also the current spelling of the 10 German phrases with "daß". The 26 exceptions give none. Only the four entries with a reason report nothing.
+- `rules/sources.json` named the German file for the English list. It now names `diction-1.14/en`.
+- `NOTICE.md` held the settings file of Writing Style in place of its licence, since ttl-zjn.20. The build took the first file of a source without an archive. It now takes the file that the notice names, and a test covers it.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions, before and after the change. This copy also has list items and headings, so it has 7,584 lines (4,882 English, 2,702 German), and the rates per 100 lines are lower than in the older sections. The texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 2,652, 35.0 per 100 lines | 2,652, 35.0 per 100 lines |
+| All rules on | 16,372, 215.9 per 100 lines | 20,548, 270.9 per 100 lines |
+| Wordy phrases | 1,369, 18.1 | 5,659, 74.6 |
+
+A first version had 3,228 findings with the start settings: "some", "such" and "said" gave 566 with the replacement "the". This row of plainlanguage.gov is now advice.
+
+The lists alone, without the other sources:
+
+| List | Findings | Per 100 lines of the language | Most frequent |
+| --- | --- | --- | --- |
+| plainlanguage.gov | 1,611 | 33.0 | "some" 306, "it is" 222, "such" 203 |
+| GNU Diction, English | 6,207 | 127.1 | "which" 511, "they" 446, "one" 347 |
+| GNU Diction, German | 1,315 | 48.7 | "auch" 483, "so" 199, "nun" 82 |
+
+The five German replacements gave no finding in these texts.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 550 findings | All groups on, 2,405 findings (2,055 before) |
+| --- | --- | --- |
+| A, LT alone: LT | 730 ms | 730 ms |
+| B, both: LT | 734 ms | 742 ms |
+| B, both: Prose, first and last finding | 329 and 367 ms | 335 and 421 ms |
+| C, Prose alone, first and last finding | 320 and 357 ms | 331 and 418 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 4 and 12 ms | 12 and 15 ms |
+| C: the same at a quarter of the processor speed | 12 and 29 ms | 16 and 28 ms |
+
+**Size.** The plugin has 1,024,951 of 5,242,880 bytes (849,849 before). The licence text of GNU Diction is in it twice, once for each language.
+
+**Live.** `npm run test:live` passed all 11 test files in the desktop app, on the hidden screen.
+
+**Not proven:**
+
+- The German advice in real notes. Words such as "auch", "so" and "sehr" report in each use, so the group "Wordy phrases" is noisy in German with all rules on.
+- That a German replacement fits each sentence. Three sentences for each entry are a sample.
+- The web client did not run, because it needs the owner's browser.

@@ -9,8 +9,9 @@ let config;
 const read = (name) => JSON.parse(config.rules[name]);
 /** A group that is off always wins. @param {Rule} rule */
 const isOn = ({ id, group, on }) => config.state[group] !== false && (config.state[id] ?? (config.state[group] || on));
-/** The words of the pattern, or the message. @param {Rule} rule */
+/** The words of the pattern or of the expression, or the message. @param {Rule} rule */
 const titleOf = (rule) => ('code' in rule ? rule.message
+  : 'line' in rule ? `"${rule.line.replace(/\\b/g, '').replace(/\\w\{2,\}/g, '*')}"`
   : `"${rule.pattern.map((p) => (typeof p === 'string' ? p : p.word.flatMap((t) => (typeof t === 'string' ? t : 'is' in t ? t.is : 're' in t ? '*' : [])).join('/'))).filter(Boolean).join(' ')}"`);
 /** One engine per language. A language is read at its first request. @type {Map<string | null, ReturnType<typeof createEngine>>} */
 const engines = new Map();

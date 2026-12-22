@@ -408,7 +408,7 @@ test('CUJ 6: a German note gets only German and neutral rules, an English one on
   const words = 'neutral, sehr, very';
   for (const [text, name, found] of [
     [`Das ist ein Satz auf Deutsch, und er hat Wörter: ${words}`, 'German', ['neutral', 'sehr']],
-    [`They went to the market with the words: ${words}`, 'English', ['neutral', 'very']],
+    [`We went to the market with the words: ${words}`, 'English', ['neutral', 'very']],
     ['Milch, Brot, Butter, Salz, Pfeffer, neutral, sehr, very', 'Undecided language', ['neutral']],
   ]) {
     const thymer = start({ n1: { title: 'My note', lines: [['l1', text]] } }, { rules: allRules });
@@ -1114,7 +1114,7 @@ test('the worker lists each rule with its group, its title and whether it is on'
   assert.deepEqual([rule('de.äußerst').title, rule('de.äußerst').on], ['"äußerst"', false]);
   assert.equal(new Set(rules.map((r) => r.id)).size, rules.length);
   const titles = rules.map((r) => r.title);
-  for (const title of ['"ADD"', '"father of *"', '"ablebodied/able-bodied"']) assert.ok(titles.includes(title), title);
+  for (const title of ['"ADD"', '"father of *"', '"ablebodied/able-bodied"', '"*wise"']) assert.ok(titles.includes(title), title);
   assert.deepEqual(titles.filter((title) => !/[\p{L}\p{N}]/u.test(title)), []);
 });
 

@@ -6,12 +6,13 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { sentences } from '../src/words.js';
 import { fetchSources, readCached } from './fetch.js';
+import { read as diction } from './readers/diction.js';
 import { read as lists } from './readers/lists.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'fillers';
-const READERS = { lists };
+export const LAST = 'diction-de';
+const READERS = { diction, lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */
 /** @typedef {{ url: string, paths?: string[] }} SourceFile */
@@ -22,7 +23,8 @@ const READERS = { lists };
  *   slow?: Record<string, string> }} Decisions slow: why a rule that needs over 100 ms may stay */
 /** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[], message?: string }} WordRule */
-/** @typedef {WordRule | (ManualRule & { on: boolean })} BuiltRule */
+/** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, fix?: undefined }} LineRule */
+/** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
 /** @typedef {import('./readers/lists.js').Examples} Examples */
 
 /** The value of the most specific key: the entry, its list, or its source. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
@@ -38,9 +40,9 @@ function positions(phrase, language) {
     : sentences(p, language === 'any' ? null : /** @type {'en' | 'de'} */ (language)).flatMap((s) => s.words.map((w) => w.key.toLowerCase()))));
 }
 
-/** @param {string} language @param {Position[]} pattern @param {string} entry @param {boolean} several whether the entry has more rules */
+/** @param {string} language @param {Position[] | string} pattern the positions, or an expression for the line @param {string} entry @param {boolean} several whether the entry has more rules */
 function idOf(language, pattern, entry, several) {
-  if (pattern.every((p) => typeof p === 'string' && /^[\p{L}\p{N}\p{M}_'-]+$/u.test(p))) return `${language}.${pattern.join('-').replace(/[-']+/g, '-')}`;
+  if (Array.isArray(pattern) && pattern.every((p) => typeof p === 'string' && /^[\p{L}\p{N}\p{M}_'-]+$/u.test(p))) return `${language}.${pattern.join('-').replace(/[-']+/g, '-')}`;
   const [source, list, ...text] = entry.split(':');
   return `${language}.${source}.${list}.${createHash('sha256').update(several ? JSON.stringify(pattern) : text.join(':')).digest('hex').slice(0, 8)}`;
 }
@@ -49,7 +51,8 @@ function idOf(language, pattern, entry, several) {
 function noticeOf({ name, version, files, notices }, text) {
   if (!notices?.length) throw new Error(`${name} in sources.json has no notice`);
   const blocks = notices.map(({ licence, copyright, file, archive, note }) => {
-    const from = files.find((f) => !archive || basename(f.url) === archive);
+    // Without the name of an archive, it is the licence file itself, or in the first archive.
+    const from = archive ? files.find((f) => basename(f.url) === archive) : files.find((f) => f.url.endsWith(`/${file}`)) ?? files[0];
     // A source without a licence file names its licence only in package.json.
     const hasText = basename(file ?? '') !== 'package.json';
     const body = hasText && from && file ? text(from, file).trim() : '';
@@ -74,7 +77,7 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
   const rules = { any: [], en: [], de: [] };
   /** @type {Record<string, { rules?: string[], reason?: string, n?: number }>} */
   const coverage = {};
-  /** @type {Map<string, WordRule>} */
+  /** @type {Map<string, WordRule | LineRule>} */
   const byPattern = new Map();
   const ids = new Set();
   /** The ID of the rule written by hand that reports an entry. @type {Map<string, string>} */
@@ -103,14 +106,17 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     for (const { id, reason } of read.entries) coverage[id] = { ...(reason && { reason }), ...coverage[id], n: (coverage[id]?.n ?? 0) + 1 };
     /** The different patterns of an entry. A list can hold an entry twice. @type {Map<string, Set<string>>} */
     const patternsOf = new Map();
-    for (const { from: [entry], pattern, not } of read.rules) patternsOf.set(entry, (patternsOf.get(entry) ?? new Set()).add(JSON.stringify([pattern, not])));
-    for (const { from, pattern: phrase, not: exceptions, fix, message } of read.rules) {
+    for (const { from: [entry], pattern, line, not } of read.rules) patternsOf.set(entry, (patternsOf.get(entry) ?? new Set()).add(JSON.stringify([pattern ?? line, not])));
+    for (const { from, pattern: phrase, line, not: exceptions, fix: second, message } of read.rules) {
       for (const name of from) if (!coverage[name]) throw new Error(`a rule of ${source.name} names "${name}" in "from", and no reader found this entry`);
       const [entry] = from;
       if (covered.has(entry)) continue; // the rule written by hand reports the same problem
-      if (fix && !lookup(decisions.replaces, entry)) throw new Error(`"replaces" in decisions.json does not say that ${entry} has a replacement`);
-      const pattern = positions(phrase, language);
-      const not = exceptions?.map((e) => positions(e, language));
+      const replaces = lookup(decisions.replaces, entry);
+      if (second && replaces === undefined) throw new Error(`"replaces" in decisions.json does not say whether ${entry} has a replacement`);
+      const fix = replaces ? second : undefined;
+      // Only an expression has no phrase.
+      const pattern = line ?? positions(/** @type {string | Position[]} */ (phrase), language);
+      const not = line === undefined ? exceptions?.map((e) => positions(e, language)) : exceptions;
       const key = JSON.stringify([language, pattern, not]);
       let rule = byPattern.get(key);
       if (!rule) {
@@ -122,13 +128,19 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
         const id = decisions.names[place] ?? first;
         if (ids.has(id)) throw new Error(`double ID ${id}: choose a name for ${place} in decisions.json`);
         ids.add(id);
-        rule = { id, group, pattern, ...(not && { not }), ...(message && { message }), from: [], on: decisions.defaultOn.includes(group) };
+        rule = /** @type {WordRule | LineRule} */ ({ id, group, ...(line === undefined ? { pattern } : { line }), ...(not && { not }), ...(message && !fix && { message }), from: [], on: decisions.defaultOn.includes(group) });
         byPattern.set(key, rule);
         rules[language].push(rule);
       }
-      if (fix && !rule.fix) Object.assign(rule, { fix, on: true });
-      if (!rule.from.includes(entry)) rule.from.push(entry);
-      coverage[entry].rules = [...new Set([...(coverage[entry].rules ?? []), rule.id])];
+      if (fix && !rule.fix) {
+        Object.assign(rule, { fix, on: true });
+        delete rule.message; // it was advice, and the engine names the replacement
+      }
+      if (message && !rule.fix) rule.message ??= message;
+      for (const name of from) {
+        if (!rule.from.includes(name)) rule.from.push(name);
+        coverage[name].rules = [...new Set([...(coverage[name].rules ?? []), rule.id])];
+      }
     }
   }
   for (const [entry, id] of covered) if (!coverage[entry]) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);

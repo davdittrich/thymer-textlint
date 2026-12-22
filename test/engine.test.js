@@ -42,6 +42,24 @@ test('an expression that fits every word needs a word, so it fits nothing before
   assert.deepEqual(find({ pattern: ['father'], not: [['father', any]] }, 'The father'), ['father']);
 });
 
+test('a "line" rule searches in any case inside words, and an exception that it touches stops it', () => {
+  const rule = { line: '\\b\\w{2,}wise\\b', not: ['\\bclockwise\\b'] };
+  assert.deepEqual(find(rule, 'Healthwise, ÄRZTEWISE, clockwise, pricewise. A wise man, twowiser, price-wise.'), ['Healthwise', 'ÄRZTEWISE', 'pricewise']);
+  const [found] = createEngine({ rules: [{ id: 'en.x', group: 'wordy', ...rule, message: 'On "{text}": avoid.' }], groups, language: 'en' }).lines(['Go pricewise.'])[0];
+  assert.deepEqual(found, { offset: 3, length: 9, message: 'On "pricewise": avoid.', replacements: [], rule: { id: 'en.x', category: { id: 'wordy', name: 'Wordy phrases' } } });
+});
+
+test('a "line" rule finds nothing that touches a link, an address or a path', () => {
+  const rule = { line: 'price\\w*' };
+  assert.deepEqual(find(rule, 'See src/old/pricewise.js, <seg/>pricelist, www.price.com and the price.'), ['pricelist', 'price']);
+  assert.deepEqual(find({ line: 'the .*wise' }, 'the <seg/> pricewise'), []);
+});
+
+test('of a "line" rule and a word pattern on the same words, one finding stays: the longer one', () => {
+  const rules = [{ id: 'en.a', group: 'wordy', line: 'the price\\w*' }, { id: 'en.b', group: 'wordy', pattern: ['the'] }];
+  assert.deepEqual(createEngine({ rules, groups, language: 'en' }).lines(['Take the pricewise.'])[0].map((m) => m.rule.id), ['en.a']);
+});
+
 test('a contraction fits with both apostrophes', () => {
   assert.deepEqual(find({ pattern: ['is', "n't"] }, "It isn't, it isn’t."), ["isn't", 'isn’t']);
 });

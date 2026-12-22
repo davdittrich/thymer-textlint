@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { read as diction } from '../rules/readers/diction.js';
 import { read } from '../rules/readers/lists.js';
 
 // Short samples in the form of the seven packages. The words are made up.
@@ -71,6 +72,91 @@ test('hedges and fillers: one entry and one rule per phrase', () => {
       rules: [{ from: [`${name}:list:a bit`], pattern: 'a bit' }, { from: [`${name}:list:don't know`], pattern: "don't know" }],
     });
   }
+});
+
+test('plainlanguage: each row of the table is one entry with its replacements, and "(omit)" deletes', () => {
+  const table = `Some text | with a line.
+
+**Don’t say** | **Say**
+---- | ----
+**it is** | **(omit)**
+appropriate | (omit), proper, right
+**assist, assistance**| **aid, help**
+time period | (either one)
+is responsible for | (omit) handles
+a and/or b | a or b or both
+for example,\\_\\_etc. | for example, such as
+/ (slash) | and, or
+notwithstanding | inspite of, still
+minimize | decrease, method
+this activity, command | us, we
+{:.example-table}
+`;
+  const { entries, rules } = read({ 'words.md': table }, { name: 'plainlanguage' });
+  assert.deepEqual(entries.map((e) => e.id.replace('plainlanguage:list:', '')), ['it is', 'appropriate', 'assist, assistance', 'time period', 'is responsible for', 'a and/or b',
+    'for example,\\_\\_etc.', '/ (slash)', 'notwithstanding', 'minimize', 'this activity, command']);
+  assert.deepEqual(rules.map((r) => [r.pattern, r.fix]), [
+    ['it is', ['']], ['appropriate', ['', 'proper', 'right']], ['assist', ['aid', 'help']], ['assistance', ['aid', 'help']], ['time period', undefined], ['is responsible for', undefined],
+    // Three mistakes of the source, corrected.
+    ['notwithstanding', ['in spite of', 'still']], ['minimize', ['decrease']], ['this activity', ['us', 'we']], ['this command', ['us', 'we']],
+  ]);
+  assert.deepEqual(rules[3].from, ['plainlanguage:list:assist, assistance']);
+});
+
+/** What the reader makes of lines of GNU Diction, without the ID of the only list. */
+const dictionOf = (...lines) => {
+  const { entries, rules } = diction({ 'diction-1.14/en': `${lines.join('\n')}\n` }, { name: 'd' });
+  const short = (id) => id.replace('d:list:', '');
+  return { entries: entries.map((e) => short(e.id)), rules: rules.map(({ from, ...rule }) => ({ from: from.map(short), ...rule })) };
+};
+
+test('diction: one entry per line, and the text goes into the message', () => {
+  const { entries, rules } = dictionOf(' a lot of\tmany', ' basically', ' as necessary\t', ' all right \t(avoid)', ' less\tUse "less"  for quantities.', ' anyway\tAvoid', ' by means of\tby, with  ');
+  assert.deepEqual(entries, ['a lot of', 'basically', 'as necessary', 'all right', 'less', 'anyway', 'by means of']);
+  assert.deepEqual(rules, [
+    // Only one plain text can be a replacement, and decisions.json says whether it is one.
+    { from: ['a lot of'], pattern: 'a lot of', fix: ['many'], message: 'GNU Diction on "{text}": many.' },
+    { from: ['basically'], pattern: 'basically' },
+    { from: ['as necessary'], pattern: 'as necessary' },
+    { from: ['all right'], pattern: 'all right', message: 'GNU Diction on "{text}": avoid.' },
+    { from: ['less'], pattern: 'less', message: 'GNU Diction on "{text}": Use "less" for quantities.' },
+    { from: ['anyway'], pattern: 'anyway', message: 'GNU Diction on "{text}": Avoid.' },
+    { from: ['by means of'], pattern: 'by means of', message: 'GNU Diction on "{text}": by, with.' },
+  ]);
+});
+
+test('diction: "=phrase" takes the text of another entry, also over two steps, and stays a text if there is none', () => {
+  const { rules } = dictionOf(' affect\t(a verb)', ' effect\t= affect', ' effected\t=effect', ' may\t= Do not confuse with "can".', ' will\t= affect\tb');
+  assert.deepEqual(rules.map((r) => r.message.replace('GNU Diction on "{text}": ', '')), ['a verb.', 'a verb.', 'a verb.', 'Do not confuse with "can".', 'a verb.']);
+});
+
+test('diction: an entry with "!" is an exception of each shorter entry in it, and has no rule of its own', () => {
+  const { entries, rules } = dictionOf(' which', ' about which\t!', ' in which\t!', ' which was', ' so that\t!', ' wise', ' clockwise\t!', 'wise');
+  assert.equal(entries.length, 8);
+  assert.deepEqual(rules, [
+    { from: ['which', 'about which', 'in which'], pattern: 'which', not: ['about which', 'in which'] },
+    { from: ['which was'], pattern: 'which was' },
+    { from: ['wise'], pattern: 'wise' },
+    { from: ['wise', 'clockwise'], line: '\\b\\w{2,}wise\\b', not: ['\\bclockwise\\b'] },
+  ]);
+});
+
+test('diction: a line without a space at its start matches inside a word, and "Und" gets no rule', () => {
+  assert.deepEqual(dictionOf('faktor\tA (b) c', 'ing behavior', 'Und').rules, [
+    { from: ['faktor'], line: '\\b\\w{2,}faktor\\b', message: 'GNU Diction on "{text}": A (b) c.' },
+    { from: ['ing behavior'], line: '\\b\\w{2,}ing behavior\\b' },
+  ]);
+});
+
+test('diction: the old German spelling also gets the current one, and a capital letter must be one in the text', () => {
+  const { entries, rules } = dictionOf(' so\tmuß, so daß', ' so daß\t!', ' so dass\t!', ' bekannt, daß', ' macht Sinn\tist sinnvoll');
+  assert.deepEqual(entries, ['so', 'so daß', 'so dass', 'bekannt, daß', 'macht Sinn']);
+  assert.deepEqual(rules, [
+    { from: ['so', 'so daß', 'so dass'], pattern: 'so', not: ['so daß', 'so dass'], message: 'GNU Diction on "{text}": muss, so dass.' },
+    { from: ['bekannt, daß'], pattern: 'bekannt, daß' },
+    { from: ['bekannt, daß'], pattern: 'bekannt, dass' },
+    { from: ['macht Sinn'], pattern: ['macht', { word: [{ is: ['Sinn', 'SINN'] }] }], fix: ['ist sinnvoll'], message: 'GNU Diction on "{text}": ist sinnvoll.' },
+  ]);
 });
 
 /** What the reader makes of patterns of retext-equality and words of cuss. */

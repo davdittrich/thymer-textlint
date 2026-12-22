@@ -454,7 +454,10 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/GSA/plainlanguage.gov/fd7694740f19c0ed20ed71c2dd1dc92699e920fa/_pages/guidelines/words/use-simple-words-phrases.md",
-        "sha256": "cede672a89387c9041ad755e8b1241ec769388103fe012a2d40abc1cd341c452"
+        "sha256": "cede672a89387c9041ad755e8b1241ec769388103fe012a2d40abc1cd341c452",
+        "paths": [
+          "use-simple-words-phrases.md"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/GSA/plainlanguage.gov/fd7694740f19c0ed20ed71c2dd1dc92699e920fa/LICENSE.md",
@@ -483,7 +486,7 @@
         "url": "http://deb.debian.org/debian/pool/main/d/diction/diction_1.14.orig.tar.gz",
         "sha256": "da012fb3a5cba6566d238cda869b0cecdbef0452780c4d368100a840472fd7fc",
         "paths": [
-          "diction-1.14/de"
+          "diction-1.14/en"
         ]
       }
     ],

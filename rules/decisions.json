@@ -27,14 +27,33 @@
     "alex": "considerate",
     "alex:cuss-mild": "mild-words",
     "hedges": "weak",
-    "fillers": "weak"
+    "fillers": "weak",
+    "plainlanguage": "wordy",
+    "diction-en": "wordy",
+    "diction-de": "wordy"
   },
   "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {
     "retext-simplify": true,
-    "alex:equality": false
+    "alex:equality": false,
+    "plainlanguage": true,
+    "plainlanguage:list:said, some, such": false,
+    "plainlanguage:list:subject": false,
+    "plainlanguage:list:this activity, command": false,
+    "diction-en": false,
+    "diction-de": false,
+    "diction-de:list:Kontrollstruktur": true,
+    "diction-de:list:größer wie": true,
+    "diction-de:list:macht Sinn": true,
+    "diction-de:list:würde Sinn machen": true,
+    "diction-de:list:würde keinen Sinn machen": true
   },
-  "cannotApply": {},
+  "cannotApply": {
+    "plainlanguage:list:a and/or b": "The letters stand for any two words. The rule for \"and/or\" reports it",
+    "plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.": "The gap stands for any text, so the row is no phrase",
+    "plainlanguage:list:/ (slash)": "A slash is no word, and it is right in a date, a path or a fraction",
+    "diction-de:list:Und": "It matches only a capital letter inside a word, which is almost never text"
+  },
   "names": {
     "write-good:adverb:many": "en.many-adverb",
     "writing-style:weasel:few": "en.few-weasel",
@@ -42,7 +61,9 @@
     "alex:equality:he-she:en.he-s": "en.he-s-alone",
     "alex:equality:females-males:en.females": "en.females-alone",
     "alex:cuss:babe": "en.babe-cuss",
-    "alex:cuss-mild:girls": "en.girls-cuss"
+    "alex:cuss-mild:girls": "en.girls-cuss",
+    "diction-en:list:so": "en.so-diction",
+    "diction-en:list:which": "en.which-diction"
   },
   "slow": {}
 }

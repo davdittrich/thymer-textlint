@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchSources } from "../rules/fetch.js";
+import { fetchSources, readCached } from "../rules/fetch.js";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
@@ -154,6 +154,16 @@ for (const [kind, cases] of [["tar.gz", { ...hostile, ...links }], ["zip", { ...
     });
   }
 }
+
+test("a file that is not in UTF-8 is read as Latin-1", () => {
+  const cache = mkdtempSync(join(tmpdir(), "prose-fetch-"));
+  for (const encoding of ["utf8", "latin1"]) {
+    mkdirSync(join(cache, encoding));
+    writeFileSync(join(cache, encoding, "de"), "größer, daß", encoding);
+    assert.equal(readCached(`https://${encoding}/de`, "de", cache), "größer, daß", encoding);
+  }
+  rmSync(cache, { recursive: true });
+});
 
 test("sources.json: each entry has a version, checksums, a count and notices, in stage order", () => {
   const sources = JSON.parse(readFileSync(new URL("../rules/sources.json", import.meta.url), "utf8"));

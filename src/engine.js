@@ -10,7 +10,8 @@ import { isLink, latin, sentences } from './words.js';
 /** @typedef {string | { word: Test[] }} Position */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: string[], message?: string }} WordRule fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
 /** @typedef {{ id: string, group: string, code: string, scope: 'line' | 'note', message: string }} CodeRule code: the name of a function in src/coderules/ */
-/** @typedef {WordRule | CodeRule} Rule */
+/** @typedef {{ id: string, group: string, line: string, not?: string[], message?: string }} LineRule line: an expression that searches anywhere in the line, in any case. not: a match that touches a hit of one of these gives no finding */
+/** @typedef {WordRule | LineRule | CodeRule} Rule */
 /** @typedef {{ offset: number, length: number, message: string, shortMessage?: string, replacements: { value: string }[],
  *   rule: { id: string, category: { id: string, name: string } } }} Match */
 
@@ -189,7 +190,9 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
     else for (const word of words) index.set(word, [...(index.get(word) ?? []), compiled]);
     return [];
   };
-  rules.forEach((rule, order) => 'code' in rule || attempt(rule, () => add(rule, order)));
+  rules.forEach((rule, order) => 'pattern' in rule && attempt(rule, () => add(rule, order)));
+  const search = (/** @type {string} */ source) => new RegExp(latin(source), 'giu');
+  const lineRules = rules.flatMap((rule, order) => ('line' in rule ? attempt(rule, () => [{ rule, order, re: search(rule.line), not: (rule.not ?? []).map(search) }]) : []));
   /** The expressions of the user. Each phrase becomes a word pattern. @type {{ own: import('./own.js').Own, order: number, re: RegExp }[]} */
   const expressions = own.filter((o) => !o.off && (o.language === 'any' || o.language === language)).flatMap((o, order) => attempt(o, () => {
     if (o.regex) return [{ own: o, order, re: expression(o.text) }];
@@ -233,6 +236,18 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
     })));
   });
 
+  /** @param {string} line @returns {Found[]} */
+  const lineMatches = (line) => lineRules.flatMap(({ rule, order, re, not }) => attempt(rule, () => {
+    const hits = [...line.matchAll(re)];
+    if (!hits.length) return [];
+    // What a match must not touch, each as [start, end].
+    const taken = [...sentences(line, language).flatMap((s) => s.words).filter(isLink).map((w) => [w.start, w.end]), ...not.flatMap((n) => [...line.matchAll(n)].map((m) => [m.index, m.index + m[0].length]))];
+    return hits.filter(({ 0: old, index }) => !taken.some(([start, end]) => index < end && start < index + old.length)).map(({ 0: old, index }) => ({ order, match: {
+      offset: index, length: old.length, message: rule.message?.replace('{text}', () => old) || messageOf(old, undefined, groups[rule.group]), replacements: [],
+      rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
+    } }));
+  }));
+
   return {
     /** The findings in each line. An expression of the user runs over all lines at once, so there are two calls of `onRun` for it. @param {string[]} texts */
     lines(texts) {
@@ -243,7 +258,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
         attempt(o, () => texts.map((line, i) => { for (const match of ownMatches(o, re, line, groups.own, language)) found[i].push({ order, match }); }));
         onRun(null);
       }
-      return texts.map((line, i) => [...resolve([...found[i], ...wordMatches(line)]), ...runCode('line', line).map((f) => f.match)].sort((a, b) => a.offset - b.offset));
+      return texts.map((line, i) => [...resolve([...found[i], ...wordMatches(line), ...lineMatches(line)]), ...runCode('line', line).map((f) => f.match)].sort((a, b) => a.offset - b.offset));
     },
     /** The findings of the rules that need the whole note. @param {import('./coderules/any.js').NoteLine[]} lines @returns {{ id: string, matches: Match[] }[]} */
     note(lines) {
