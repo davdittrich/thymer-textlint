@@ -48,13 +48,13 @@ Node 26 or newer is necessary. Run `npm ci` first.
 
 ## Tests inside Thymer
 
-The tests create notes with the title "Prose scratch" and a number, and move them to the trash. They never change a note that they did not create. The test of the panel shows its own notes in your panels, and then shows again what was there.
+The tests create notes with the title "Prose scratch" and a number, and move them to the trash. They never change a note that they did not create. Some tests show their own notes in your panels. The runner then shows again what was there, also after a failed or stopped run. After a killed run, the next run does it. It stores only the IDs for this, so a note opens at its start and not where you were in it.
 
 1. Write a file `.env` with `PROSE_WORKSPACE_LT` and `PROSE_WORKSPACE_ALONE` (the names of the test workspaces with and without LanguageTool) and `PROSE_DESKTOP_APP` (the path of the desktop app). Git ignores this file. With one workspace, use its name twice. Install `gamescope`: the runner starts the app on a hidden screen, so no window opens on yours. Without `gamescope`, it does not test the desktop app.
-2. Sign in once in the desktop app. To test the web too, sign in to Thymer in Thorium, leave its tab open and close Thorium. The runner starts Thorium with your normal profile and restores the last session.
+2. Sign in once in the desktop app. To test the web too, sign in to Thymer in Thorium, leave its tab open and close Thorium. The runner starts Thorium on the hidden screen with your normal profile, restores the last session and uses a tab of its own. Without `gamescope`, it does not test the web.
 3. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`. The speed test, `test/live/speed.live.js`, takes about three minutes. `test/live/two-plugins.live.js` moves a mouse pointer inside Thymer and makes its page smaller for a moment. `test/live/writer.live.js` takes about nine minutes. It opens a second window of the app, which edits the scratch note as a second device. `test/live/quiet.live.js` takes about two minutes, and also opens a second window. Use no other heavy program meanwhile.
 
-The runner skips a client that is not signed in and prints `NOT TESTED`. It does the same for the desktop app if the app already runs. Close it before a test. It does the same for the web if Thorium already runs without port 9222: it never closes or changes a browser that it did not start. Any program with "thorium" in its command line counts as Thorium. The runner fails if it tested no client.
+The runner skips a client that is not signed in and prints `NOT TESTED`. It does the same for the desktop app if the app already runs. Close it before a test. It does the same for the web if Thorium already runs: it never closes or changes a browser that it did not start. Any program with "thorium" in its command line counts as Thorium. The runner fails if it tested no client.
 
 In each workspace, the runner creates one empty plugin, "Prose helper", and enables hot reload on it. Both stay for the next run. If another plugin has hot reload, it gets it back after the run.
 
@@ -62,7 +62,7 @@ The tests load their code into a plugin "Prose (test)". The runner empties it an
 
 Some tests stop LanguageTool for a moment and start it again. If the runner stops in between, the open page starts LanguageTool after 30 seconds. Do not close the app before that: the runner cannot restore LanguageTool after a restart.
 
-The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. The runner closes the programs that it started, so do not use Thorium during a run that started it. If you stop a run, it still ends the hidden app, but you must close Thorium yourself.
+The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. The runner closes the programs that it started, so do not start Thorium while the runner tests the web: it would open on the hidden screen. If you stop a run with Ctrl+C, the runner cleans up and closes both. This can last a minute. A second Ctrl+C ends both at once. After a `SIGKILL` of the runner, end the program `gamescope` yourself.
 
 The runner answers the requests of LanguageTool itself while it is connected. After a run, LanguageTool in an open workspace sends requests to its server again.
 

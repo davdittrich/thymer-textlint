@@ -4,14 +4,14 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import vm from 'node:vm';
 import { setImmediate as flush, setTimeout as sleep } from 'node:timers/promises';
-import { closeProgram, connectOrStart, hiddenDesktop, open, runClients, startDesktop, startWeb, thymerTarget } from './live/run.js';
+import { closeProgram, connectOrStart, hiddenDesktop, hiddenWeb, open, runClients, startDesktop, startWeb, thymerTarget } from './live/run.js';
 import { loadPlugin, removePlugin } from './live/plugin.js';
 import scratch from './live/scratch.live.js';
 
 const ENV = { PROSE_WORKSPACE_LT: 'Test LT', PROSE_WORKSPACE_ALONE: 'Test Alone', PROSE_DESKTOP_APP: '/opt/thymer' };
 
 /** A Thymer page: the globals that the runner's expressions reach, in their own realm. */
-function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restoresHotReload = true, signedOut = false } = {}) {
+function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restoresHotReload = true, signedOut = false, shown = ['foreign'] } = {}) {
   const records = new Map();
   const note = (guid) => {
     const record = { trashed: false, trash() { record.trashed = true; } };
@@ -59,13 +59,28 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
     getPluginByGuid: (guid) => plugins.filter((p) => p.guid === guid).map(api)[0] ?? null,
     createGlobalPlugin: async () => api(plugin('New Plugin')),
   };
+  // Thymer keeps the panels and their IDs when the page or the app starts again.
+  const panels = [];
+  let lastPanel = 0;
+  const panel = (rootId) => {
+    let navigation = { type: 'edit_panel', rootId, subId: null, workspaceGuid: 'ws1', state: { positions: ['private'] } };
+    const p = { getId: () => `panel-${id}`, getNavigation: () => navigation, navigateTo: (to) => { navigation = to; }, getActiveRecord: () => ({ guid: navigation.rootId }) };
+    const id = ++lastPanel;
+    return p;
+  };
+  panels.push(...shown.map(panel));
+  const ui = {
+    getPanels: () => [...panels],
+    closePanel: (p) => { panels.splice(panels.indexOf(p), 1); },
+    createPanel: async ({ afterPanel } = {}) => { const p = panel(null); panels.splice(afterPanel ? panels.indexOf(afterPanel) + 1 : panels.length, 0, p); return p; },
+  };
   const storage = new Map();
   const globals = vm.createContext({
     document: { querySelector: (selector) => (selector.includes('password') ? (signedOut ? {} : null)
       : workspace === null || signedOut ? null : { textContent: ` ${workspace} ` }) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     CSS: { highlights: { has: (name) => highlights.has(name) } },
-    setTimeout, clearTimeout, data,
+    setTimeout, clearTimeout, data, ui,
   });
   globals.window = globals;
   const pushed = [];
@@ -78,7 +93,7 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
   globals.refreshPlugin = async (code) => {
     if (!active) return { success: false };
     pushed.push([active.name, code]);
-    vm.runInContext(`{ class AppPlugin { constructor() { this.data = data; } getWorkspaceGuid() { return 'ws1'; } }\n${code}\nnew Plugin().onLoad(); }`, globals);
+    vm.runInContext(`{ class AppPlugin { constructor() { this.data = data; this.ui = ui; } getWorkspaceGuid() { return 'ws1'; } }\n${code}\nnew Plugin().onLoad(); }`, globals);
     return { success: true };
   };
   const calls = [];
@@ -107,7 +122,7 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
     },
     close: async () => {},
   };
-  return { client, records, plugins, storage, pushed, calls, reloads: () => reloads, hideRecords: (reads) => { hidden = reads; }, pause: (event) => paused(event), connect: async () => client };
+  return { client, records, panels, plugins, storage, pushed, calls, reloads: () => reloads, hideRecords: (reads) => { hidden = reads; }, pause: (event) => paused(event), connect: async () => client };
 }
 
 const openOn = (page, more) => open({ env: ENV, connect: page.connect, timeoutMs: 50, settleMs: 0, ...more });
@@ -211,6 +226,85 @@ test('the next run removes the scratch note of a stopped run', async () => {
   await openOn(page);
   assert.equal(page.records.get(guid).trashed, true);
   assert.equal(page.records.get('foreign').trashed, false);
+});
+
+const showing = (page) => page.panels.map((p) => p.getNavigation().subId ?? p.getNavigation().rootId);
+/** A live test that shows a scratch note in the first panel and opens the panel of the plugin. Then it goes on with `end`. */
+const movingTest = (end) => `data:text/javascript,${encodeURIComponent(`export default async (session) => {
+  const note = await session.createNote();
+  await session.evaluate(async (id) => {
+    const { ui, ws } = window.proseHelper;
+    ui.getPanels()[0].navigateTo({ type: 'edit_panel', rootId: id, subId: null, workspaceGuid: ws });
+    (await ui.createPanel({ afterPanel: ui.getPanels()[0] })).navigateTo({ type: 'custom', rootId: null, subId: 'ws1-plugin-9-prose-panel', workspaceGuid: ws });
+  }, note);
+  ${end}
+}`)}`;
+const runOn = (page, end, more) => runClients({ env: ENV, files: [movingTest(end)], log: () => {}, timeoutMs: 50, settleMs: 0, clients: [['desktop', page.connect]], ...more });
+
+test('a live test that throws leaves each panel as before', async () => {
+  const page = fakePage({ shown: ['note-a', 'note-b'] });
+  await assert.rejects(runOn(page, "throw new Error('the test failed')"), /the test failed/);
+  assert.deepEqual(showing(page), ['note-a', 'note-b']);
+});
+
+test('restores the panels also when they have other IDs after a reload, or when one is gone', async () => {
+  for (const change of ["ui.getPanels().forEach((p, i) => { p.getId = () => 'new-' + i; });", 'ui.closePanel(ui.getPanels()[2]);']) {
+    const page = fakePage({ shown: ['note-a', 'note-b'] });
+    await runOn(page, `await session.evaluate(() => { const { ui } = window.proseHelper; ${change} });`);
+    assert.deepEqual(showing(page), ['note-a', 'note-b']);
+  }
+});
+
+test('restores the panels also when another part of the cleanup fails', async () => {
+  const page = fakePage({ shown: ['note-a'] });
+  await assert.rejects(runOn(page, "await session.evaluate(() => { window.proseHelper.data.getAllGlobalPlugins = async () => { throw new Error('no plugins'); }; });"), /no plugins/);
+  assert.deepEqual(showing(page), ['note-a']);
+});
+
+test('a signal stops the test, and leaves each panel as before', async () => {
+  const page = fakePage({ shown: ['note-a'] });
+  const stop = new AbortController();
+  globalThis.proseStop = () => stop.abort(new Error('stopped by SIGINT'));
+  await assert.rejects(runOn(page, 'globalThis.proseStop(); await session.evaluate(() => { window.after = true; });', { signal: stop.signal }), /stopped by SIGINT/);
+  delete globalThis.proseStop;
+  assert.deepEqual(showing(page), ['note-a']);
+  assert.equal(page.records.get('note-1').trashed, true);
+});
+
+/** A run that is killed after it moved the panels: nothing cleans up. */
+const killedRun = async (page) => {
+  const session = await openOn(page);
+  await session.savePanels();
+  await (await import(movingTest(''))).default(session);
+};
+
+test('the next run restores the panels of a killed run, from a record that holds only IDs', async () => {
+  const page = fakePage({ shown: ['note-a', 'note-b'] });
+  await killedRun(page);
+  assert.deepEqual(showing(page), ['note-1', 'ws1-plugin-9-prose-panel', 'note-b']);
+  const record = page.storage.get('thymer-prose-live:ws1:panels');
+  assert.deepEqual(JSON.parse(record)[0], ['panel-1', { type: 'edit_panel', rootId: 'note-a', subId: null, workspaceGuid: 'ws1' }]);
+  assert.doesNotMatch(record, /private/);
+  await openOn(page);
+  assert.deepEqual(showing(page), ['note-a', 'note-b']);
+  assert.equal(page.storage.has('thymer-prose-live:ws1:panels'), false);
+});
+
+test('after a killed run, keeps what the user did with the panels since', async () => {
+  const page = fakePage({ shown: ['note-a', 'note-b'] });
+  await killedRun(page);
+  page.panels[0].navigateTo({ type: 'edit_panel', rootId: 'note-c', subId: null, workspaceGuid: 'ws1' });
+  page.panels.pop();
+  await openOn(page);
+  assert.equal(showing(page)[0], 'note-c');
+  assert.equal(showing(page).some((id) => id.endsWith('-prose-panel')), false);
+});
+
+test('a session of "npm run dev" stores no panels, and closes none', async () => {
+  const page = fakePage({ shown: ['note-a', 'note-b'] });
+  await (await openOn(page)).close();
+  assert.deepEqual(showing(page), ['note-a', 'note-b']);
+  assert.equal([...page.storage.keys()].some((key) => key.endsWith(':panels')), false);
 });
 
 test('the scratch-note test creates one note and trashes it', async () => {
@@ -347,23 +441,69 @@ test('starts the app only if nothing listens on the port', async () => {
   assert.equal(started, 1);
 });
 
-test('starts Thorium with the port only if pgrep finds none', () => {
+test('starts Thorium on a hidden screen, with the password store of the desktop, and only if none runs', () => {
   const launched = [];
-  const web = (status) => startWeb({ run: (...args) => { assert.deepEqual(args, ['pgrep', ['-if', 'thorium']]); return { status }; }, start: (...args) => launched.push(args) });
+  const web = ({ status = 1, error, desktop = 'XFCE' } = {}) => startWeb({
+    desktop, run: (command, args) => { if (command === 'gamescope') return { error }; assert.deepEqual([command, args], ['pgrep', ['-if', 'thorium']]); return { status }; }, start: (...args) => { launched.push(args); return 'child'; },
+  });
   // 0: a match. 2 and 3: pgrep failed. null: pgrep did not start.
-  for (const status of [0, 2, 3, null]) assert.throws(() => web(status), { code: 'NOT_TESTED' });
+  for (const status of [0, 2, 3, null]) assert.throws(() => web({ status }), { code: 'NOT_TESTED' });
+  assert.throws(() => web({ error: Object.assign(new Error(), { code: 'ENOENT' }) }), { code: 'NOT_TESTED' });
+  assert.throws(() => web({ desktop: '' }), { code: 'NOT_TESTED' });
   assert.deepEqual(launched, []);
-  web(1);
-  assert.deepEqual(launched, [['thorium-browser', ['--remote-debugging-port=9222', '--restore-last-session']]]);
+  assert.equal(web(), 'child');
+  assert.deepEqual(launched, [['gamescope', ['--backend', 'headless', '-W', '1600', '-H', '1000', '--', 'env', 'XDG_CURRENT_DESKTOP=XFCE',
+    'thorium-browser', '--ozone-platform=x11', '--remote-debugging-port=9222', '--restore-last-session', '--disable-frame-rate-limit']]]);
 });
 
-test('skips the web client when Thorium runs without the port, and tests the desktop app', async () => {
+/** A browser with these tabs. `log` gets each call that opens, closes or reads something. */
+function fakeBrowser(urls, log) {
+  const tabs = urls.map((url, i) => ({ id: `tab-${i}`, type: 'page', url }));
+  const cdp = async ({ target }) => {
+    log.push(['connect', target]);
+    return { target, close: async () => {}, Network: { enable: async () => {}, setBypassServiceWorker: async () => {} }, Fetch: { requestPaused: () => {}, enable: async () => { log.push(['no text to LT', target]); } }, Browser: { close: async () => { log.push(['close browser']); } } };
+  };
+  cdp.List = async () => tabs;
+  cdp.New = async ({ url }) => { log.push(['new', url]); return { id: 'own' }; };
+  cdp.Close = async ({ id }) => { log.push(['close', id]); };
+  return cdp;
+}
+
+test('uses its own tab in Thorium, keeps the text of the other Thymer tabs from LT, and closes its tab and the browser', async () => {
+  const log = [];
+  const child = screen();
+  const web = hiddenWeb({ cdp: fakeBrowser(['https://example.org/', 'https://acme.thymer.com/x'], log), start: () => child, timeoutMs: 50, settleMs: 0, closeMs: 50 });
+  assert.equal((await web.connect()).target, 'own');
+  assert.equal((await web.connect()).target, 'own');
+  await web.close();
+  await ended(child);
+  assert.deepEqual(log, [['connect', 'tab-1'], ['no text to LT', 'tab-1'], ['new', 'https://acme.thymer.com'], ['connect', 'own'], ['connect', 'own'], ['close', 'own'], ['connect', undefined], ['close browser']]);
+});
+
+test('without a tab of Thymer, the web is not tested, and the browser still closes cleanly', async () => {
+  const log = [];
+  const child = screen();
+  const web = hiddenWeb({ cdp: fakeBrowser(['https://example.org/'], log), start: () => child, timeoutMs: 50, settleMs: 0, closeMs: 50 });
+  await assert.rejects(web.connect(), { code: 'NOT_TESTED' });
+  await web.close();
+  await ended(child);
+  assert.deepEqual(log, [['connect', undefined], ['close browser']]);
+});
+
+test('closes each client before the next one starts, also if it is not tested', async () => {
+  const log = [];
+  const client = (name, page) => [name, () => { log.push(`open ${name}`); return page.connect(); }, async () => { log.push(`close ${name}`); }];
+  const file = new URL('./live/scratch.live.js', import.meta.url).href;
+  await runClients({ env: ENV, files: [file], log: () => {}, timeoutMs: 50, settleMs: 0, clients: [client('web', fakePage({ signedOut: true })), client('desktop', fakePage())] });
+  assert.deepEqual(log, ['open web', 'close web', 'open desktop', 'close desktop']);
+});
+
+test('skips the web client when Thorium already runs, and tests the desktop app', async () => {
   const file = new URL('./live/scratch.live.js', import.meta.url).href;
   const lines = [];
-  const cdp = async () => { throw Object.assign(new Error(), { code: 'ECONNREFUSED' }); };
-  const web = () => connectOrStart({ cdp, port: 9222, start: () => startWeb({ run: () => ({ status: 0 }), start: () => assert.fail('started Thorium') }), timeoutMs: 50 });
-  await runClients({ env: ENV, files: [file], log: (line) => lines.push(line), timeoutMs: 50, settleMs: 0, clients: [['web', web], ['desktop', fakePage().connect]] });
-  assert.deepEqual(lines, ['NOT TESTED web: Thorium runs without debugger port 9222', `pass desktop ${file}`]);
+  const web = hiddenWeb({ start: () => startWeb({ run: () => ({ status: 0 }), start: () => assert.fail('started Thorium') }) });
+  await runClients({ env: ENV, files: [file], log: (line) => lines.push(line), timeoutMs: 50, settleMs: 0, clients: [['web', web.connect, web.close], ['desktop', fakePage().connect]] });
+  assert.deepEqual(lines, ['NOT TESTED web: Thorium already runs', `pass desktop ${file}`]);
 });
 
 test('starts the desktop app on a hidden screen, and never on the screen of the user', () => {

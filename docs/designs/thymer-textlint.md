@@ -1273,7 +1273,7 @@ All files are new, except `docs/probe-results.md`. `docs/trial/` stays as a reco
 
 | File | Stage | Cases |
 | --- | --- | --- |
-| `test/live/run.js` | 0 | Connects through the Chrome debugger, port 9222 for the browser and 9223 for the desktop app. Starts the app with that port if needed. Prepares the plugins, as described below. Creates its scratch notes in the collection "Notes", or else in the first collection that is not a journal, with `createRecord`. This gives the ID of the note, or null, which stops the run. Deletes them with `trash`. A collection is a set of notes in Thymer |
+| `test/live/run.js` | 0 | Connects through the Chrome debugger, port 9222 for the browser and 9223 for the desktop app. Starts both on a hidden screen. Prepares the plugins, as described below. Puts the panels back at the end, or at the next start after a killed run. Creates its scratch notes in the collection "Notes", or else in the first collection that is not a journal, with `createRecord`. This gives the ID of the note, or null, which stops the run. Deletes them with `trash`. A collection is a set of notes in Thymer |
 | `test/live/helper.js` | 0 | The helper plugin for hot reload, see [Bundle](#bundle) |
 | `test/live/plugin.js` | 0 | Finds the plugin "Prose (test)" or creates it, loads a bundle into it, and moves it to the trash at the end of the tests. `dev.js` uses it too and keeps the plugin |
 | `test/live/start.live.js` | 0 | T1, T6, and a bundle just under 5 MiB |

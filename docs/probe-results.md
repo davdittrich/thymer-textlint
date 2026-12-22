@@ -890,3 +890,28 @@ The new cost is in scrolling. In each frame, Prose measures each finding: 3 ms w
 - The notes of the test have 100 short lines. A longer note was not tested with "Fix all".
 - A click on "Fix all" takes the focus from the note, so the test clicks in the note again before it types. The first characters come after that click.
 - The web client is not tested (ttl-zjn.45).
+
+## Panels after a failed live run, and the web on a hidden screen (ttl-zjn.52, 2026-12-22, Thymer 1.0.20)
+
+Before the change, a test put the panels back itself, from a list in the page. An error in its cleanup, a signal or a killed process left a scratch note in the panels. Now the runner stores the IDs before each test and puts the panels back after it, or at the next start.
+
+A test showed a scratch note in the only panel of the desktop app and opened a second panel. Then the run ended in three ways. The panel was compared by its ID, type and target:
+
+| End of the run | Panels in the next run |
+| --- | --- |
+| The test throws an error | As before |
+| `SIGINT` to the runner (it ended after 11 seconds) | As before |
+| `SIGKILL` to the runner and the app. The stored panels of Thymer then showed the scratch note | As before |
+
+All seven live tests pass on the desktop with the new runner. After each one, the runner reads the panels again and fails if one differs.
+
+**The web is not tested** (ttl-zjn.45). Thorium 159 starts on the hidden screen with the owner's profile, opens the debugger port and closes without a process left. It restored one tab, and none of Thymer. In a throwaway profile, two runs in a row restored all three tabs.
+
+- `gamescope` sets `XDG_CURRENT_DESKTOP` to "gamescope". Chromium chooses the store of its cookie key by this variable, so the runner gives Thorium the value of the desktop.
+
+**Not proven:**
+
+- More than one panel of the user inside Thymer, a panel with another ID after a reload, and a panel that the user moved after a killed run. Only Node tests cover these cases.
+- A kill in the first seconds after a panel moved. Thymer stores its panels in the same storage as the runner, so both should be lost together.
+- The tab of the runner beside a Thymer tab of the owner. Only a Node test covers it.
+- After a signal, the settings of Prose do not come back, because the test does that itself.

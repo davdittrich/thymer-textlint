@@ -58,27 +58,17 @@ const setLine = (session, note, text) => session.evaluate(async (id, value) => {
 const readLines = (session, note) => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments), note);
 const titleOf = (session, note) => session.evaluate(async (id) => (await window.proseRecord(id)).getName(), note);
 
-/** Shows `note` in each panel except the one of the plugin, so the plugin never sees another one. The page keeps what the panels showed. */
+/** Shows `note` in each panel except the one of the plugin, so the plugin never sees another one. The runner shows again what was there. */
 export async function show(session, note) {
   await session.evaluate((id) => {
     const { ui, ws } = window.proseHelper;
-    const panels = ui.getPanels().filter((p) => !p.getNavigation()?.subId?.endsWith('-prose-panel'));
-    window.proseBefore ??= panels.map((p) => [p.getId(), p.getNavigation()]);
-    for (const p of panels) p.navigateTo({ type: 'edit_panel', rootId: id, subId: null, workspaceGuid: ws });
+    for (const p of ui.getPanels()) if (!p.getNavigation()?.subId?.endsWith('-prose-panel')) p.navigateTo({ type: 'edit_panel', rootId: id, subId: null, workspaceGuid: ws });
   }, note);
   await until(async () => session.evaluate((id) => {
     const shown = window.proseHelper.ui.getPanels().flatMap((p) => p.getActiveRecord()?.guid ?? []);
     return shown.length > 0 && shown.every((guid) => guid === id);
   }, note), 'each panel shows the scratch note');
 }
-const showBefore = (session) => session.evaluate(() => {
-  for (const p of window.proseHelper.ui.getPanels()) {
-    const [, before] = window.proseBefore?.find(([id]) => id === p.getId()) ?? [];
-    if (before) p.navigateTo(before);
-  }
-  delete window.proseBefore;
-  delete window.proseRecord;
-});
 
 export async function until(read, what) {
   for (const end = Date.now() + 15000; Date.now() < end; await sleep(100)) if (await read()) return;
@@ -116,19 +106,15 @@ const choose = (session, value) => session.evaluate((language) => {
   select.dispatchEvent(new Event('change'));
 }, value);
 
-/** Loads the page again. The panels can have other IDs after it, but the same order. */
+/** Loads the page again. */
 export async function reload(session) {
-  const before = await session.evaluate(() => window.proseBefore);
+  const count = () => session.evaluate(() => window.proseHelper.ui.getPanels().length);
+  const before = await count();
   await sleep(SETTLE_MS);
   await session.evaluate(() => { window.proseOld = true; setTimeout(() => location.reload()); });
   await until(() => session.evaluate(() => Boolean(!window.proseOld && window.proseHelper && window.proseTest)).catch(() => false), 'the page and both plugins start again');
   await findRecord(session);
-  await until(() => session.evaluate((old) => {
-    const panels = window.proseHelper.ui.getPanels().filter((p) => !p.getNavigation()?.subId?.endsWith('-prose-panel'));
-    if (panels.length < old.length) return false;
-    window.proseBefore = old.map(([, navigation], i) => [panels[i].getId(), navigation]);
-    return true;
-  }, before), 'the panels open again');
+  await until(async () => await count() >= before, 'the panels open again');
 }
 
 /** The stored settings of Prose. The test puts them back, because a choice of the user is among them. */
@@ -140,9 +126,9 @@ const putBack = (session, entries) => session.evaluate((old) => {
   for (const [key, value] of old) value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
 }, entries);
 
-/** Removes the plugin and its panel, puts the settings of Prose back, and shows again what the panels showed. */
+/** Removes the plugin and its panel, and puts the settings of Prose back. The runner restores the other panels. */
 export async function cleanUp(session, stored) {
-  // The plugin ends before the panels show other notes again. Thymer would keep an open panel of it, also after a restart.
+  // Thymer would keep an open panel of it, also after a restart.
   const ours = () => session.evaluate(() => {
     const { ui } = window.proseHelper;
     const panels = ui.getPanels().filter((p) => p.getNavigation()?.subId?.endsWith('-prose-panel'));
@@ -155,7 +141,7 @@ export async function cleanUp(session, stored) {
   await putBack(session, stored);
   assert.deepEqual(await settings(session), stored);
   console.log(`stored settings as before: ${stored.filter(([, value]) => value !== null).length} entries`);
-  await showBefore(session);
+  await session.evaluate(() => { delete window.proseRecord; });
 }
 
 /**

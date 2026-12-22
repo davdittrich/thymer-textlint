@@ -106,6 +106,58 @@ const trashScratch = (key, guid) => {
   record.trash();
   return true;
 };
+/** Only the IDs: `state` of a panel can hold more. */
+const savePanels = (key) => localStorage.setItem(key, JSON.stringify(window.proseHelper.ui.getPanels().map((p) => {
+  const { type = null, rootId = null, subId = null, workspaceGuid = null } = p.getNavigation() ?? {};
+  return [p.getId(), { type, rootId, subId, workspaceGuid }];
+})));
+/**
+ * Shows in each panel what `savePanels` stored, and closes the panels that the run added. Gives true, and forgets the
+ * stored panels, when nothing is left to change. fresh: the run is still going, so any difference comes from it. After a
+ * killed run, the user can have moved a panel, so only the panels that still show something of the runner change.
+ */
+const restorePanels = async (key, notesKey, fresh) => {
+  const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
+  if (!saved) return true;
+  const { ui } = window.proseHelper;
+  const notes = JSON.parse(localStorage.getItem(notesKey) ?? '[]');
+  const scratch = (p) => notes.includes(p.getNavigation()?.rootId);
+  const ours = (p) => scratch(p) || Boolean(p.getNavigation()?.subId?.endsWith('-prose-panel'));
+  const same = (p, to) => ['type', 'rootId', 'subId'].every((k) => (p.getNavigation()?.[k] ?? null) === to[k]);
+  const left = new Set(ui.getPanels());
+  const found = new Map();
+  const pair = (fits) => {
+    for (const entry of saved.filter((e) => !found.has(e))) {
+      const panel = [...left].find((p) => fits(p, entry));
+      if (panel) found.set(entry, panel);
+      left.delete(panel);
+    }
+  };
+  pair((p, [, to]) => same(p, to));
+  pair((p, [id]) => p.getId() === id && (fresh || ours(p)));
+  // A panel can have another ID after a reload. The order stays.
+  pair(scratch);
+  pair((p) => fresh || ours(p));
+  let changes = 0;
+  let afterPanel;
+  for (const entry of saved) {
+    const [, to] = entry;
+    let panel = found.get(entry);
+    if (!to.type || (!panel && !fresh)) continue;
+    panel ??= await ui.createPanel({ afterPanel });
+    if (!panel) throw new Error('Thymer did not open a panel again');
+    afterPanel = panel;
+    if (same(panel, to)) continue;
+    panel.navigateTo(to);
+    changes++;
+  }
+  for (const panel of [...left].filter(ours)) {
+    ui.closePanel(panel);
+    changes++;
+  }
+  if (!changes) localStorage.removeItem(key);
+  return !changes;
+};
 const savePlaceholder = (key) => {
   const stored = JSON.parse(localStorage.getItem(key) ?? 'null');
   if (stored?.apiKey || stored?.username) return;
@@ -263,9 +315,9 @@ async function openSecond(first, { cdp, expected, delay, timeoutMs }) {
 /**
  * A session in the test workspace `workspace` ('ALONE' or 'LT'). It refuses before it changes anything, then removes
  * what a stopped run left.
- * @param {{ env: Record<string, string | undefined>, workspace?: 'ALONE' | 'LT', connect: () => Promise<any>, cdp?: any, timeoutMs?: number, settleMs?: number }} options
+ * @param {{ env: Record<string, string | undefined>, workspace?: 'ALONE' | 'LT', connect: () => Promise<any>, cdp?: any, signal?: AbortSignal, timeoutMs?: number, settleMs?: number }} options
  */
-export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, timeoutMs = 60000, settleMs = SETTLE_MS }) {
+export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signal, timeoutMs = 60000, settleMs = SETTLE_MS }) {
   const missing = VARIABLES.filter((name) => !env[name]);
   if (missing.length) throw new Error(`set ${missing.join(', ')}`);
   const client = await connect();
@@ -293,8 +345,17 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, timeo
     const notes = `thymer-prose-live:${ws}:notes`;
     const credentials = `thymer-lt:${ws}:creds`;
     const stoppedLt = `thymer-prose-live:${ws}:lt`;
+    const panels = `thymer-prose-live:${ws}:panels`;
+    const restore = async (fresh) => {
+      // Thymer shows a change of a panel a moment later.
+      if (!await until(() => evaluate(restorePanels, panels, notes, fresh), timeoutMs)) throw new Error('a panel does not show again what it showed before the run');
+    };
     const session = {
-      evaluate,
+      /** After `signal`, each call of a test fails, so the test ends and the runner cleans up. */
+      evaluate: async (fn, ...args) => {
+        signal?.throwIfAborted();
+        return evaluate(fn, ...args);
+      },
       /** Makes the page `rate` times slower. 1 is the normal speed, which also returns when the runner disconnects. @param {number} rate */
       slow: (rate) => client.Emulation.setCPUThrottlingRate({ rate }),
       /** Moves the mouse to a point of the page. @param {number} x @param {number} y */
@@ -328,27 +389,43 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, timeo
       /** The time until LT gets an answer to its next requests. @param {number} ms */
       delayLt: (ms) => { delay.ms = ms; },
       setLt: (on) => evaluate(switchLt, stoppedLt, on),
+      /** Removes what this run or a stopped one left, except the panels. */
       async sweep() {
         if (await evaluate((key) => localStorage.getItem(key) !== null, stoppedLt)) await session.setLt(true);
         for (const guid of await evaluate(owned, notes)) await evaluate(trashScratch, notes, guid);
         await evaluate(removePlaceholder, credentials);
       },
+      /** `close` shows again what the panels show now. If the run is killed, the next `open` does it. */
+      savePanels: () => evaluate(savePanels, panels),
       async close() {
-        try {
-          await session.sweep();
-          await removePlugin(session);
-          await answered();
-          if (await evaluate(giveBackHotReload, SAVED_HOT_RELOAD)) {
+        const errors = [];
+        for (const step of [
+          // A test can stop while the page loads again.
+          () => until(() => evaluate(() => Boolean(window.proseHelper)).catch(() => false), timeoutMs),
+          // The plugin ends before the panels show the notes of the user again. The scratch notes go when no panel shows them.
+          () => removePlugin({ evaluate }),
+          () => restore(true),
+          () => session.sweep(),
+          answered,
+          async () => {
+            if (!await evaluate(giveBackHotReload, SAVED_HOT_RELOAD)) return;
             await sleep(settleMs);
             await client.Page.reload();
-          }
-        } finally {
-          await client.close();
-        }
+          },
+          () => client.close(),
+        ]) await step().catch((error) => errors.push(error));
+        if (errors.length) throw errors[0];
       },
     };
     // Without the focus, the page gets no key.
     await client.Page.bringToFront();
+    if (await evaluate((key) => localStorage.getItem(key) !== null, panels)) {
+      await removePlugin({ evaluate });
+      await restore(false).catch((error) => {
+        console.error(`after a killed run: ${error.message}`);
+        return evaluate((key) => localStorage.removeItem(key), panels);
+      });
+    }
     await session.sweep();
     if (workspace === 'LT') await evaluate(savePlaceholder, credentials);
     return session;
@@ -382,69 +459,118 @@ function appRuns() {
   }
 }
 
-/**
- * Starts the desktop app on a screen that nobody sees, so a test never opens a window on the screen of the user.
- * A running app would open that window itself, so it is left alone.
- */
-export function startDesktop({ app, running = appRuns, run = spawnSync, start = launch }) {
-  if (running()) throw notTested('the desktop app already runs');
+/** Starts a program on a screen that nobody sees, so a test never opens a window on the screen of the user. @param {string[]} command */
+function startHidden(run, start, command) {
   if (run('gamescope', ['--version']).error) throw notTested('gamescope is not installed, and the tests open no window on your screen');
-  // The hidden screen paces only one window. The last option makes the app draw 60 frames per second without that.
-  return start('gamescope', ['--backend', 'headless', '-W', '1600', '-H', '1000', '--', app, '--remote-debugging-port=9223', '--disable-frame-rate-limit']);
+  // The hidden screen paces only one window. The last option makes the program draw 60 frames per second without that.
+  return start('gamescope', ['--backend', 'headless', '-W', '1600', '-H', '1000', '--', ...command, '--disable-frame-rate-limit']);
 }
 
-/** The desktop app for the tests: `connect` starts it once, `close` ends it and its screen, and `kill` ends both at once. */
-export function hiddenDesktop({ app, start = startDesktop, connect = connectOrStart, close = closeProgram, timeoutMs = 60000, settleMs = SETTLE_MS, closeMs = 15000 }) {
+/** Starts the desktop app on the hidden screen. A running app would open the window itself, so it is left alone. */
+export function startDesktop({ app, running = appRuns, run = spawnSync, start = launch }) {
+  if (running()) throw notTested('the desktop app already runs');
+  return startHidden(run, start, [app, '--remote-debugging-port=9223']);
+}
+
+/** Starts the owner's browser on the hidden screen. A running Thorium would open the window itself, so it is left alone. */
+export function startWeb({ run = spawnSync, start = launch, desktop = process.env.XDG_CURRENT_DESKTOP } = {}) {
+  // Only status 1 means "no match". Any other program with this word in its command line also counts as Thorium.
+  if (run('pgrep', ['-if', 'thorium']).status !== 1) throw notTested('Thorium already runs');
+  // The browser chooses the store of its cookie key by this variable, and gamescope changes it. With another store, the
+  // browser cannot read the owner's cookies.
+  if (!desktop) throw notTested('XDG_CURRENT_DESKTOP is not set, so Thorium could not read its cookies');
+  return startHidden(run, start, ['env', `XDG_CURRENT_DESKTOP=${desktop}`, 'thorium-browser', '--ozone-platform=x11', '--remote-debugging-port=9222', '--restore-last-session']);
+}
+
+/** A program on the hidden screen: `connect` starts it once, `close` ends it and its screen, and `kill` ends both at once. */
+function hidden({ port, what, start, connect, close, timeoutMs = 60000, settleMs = SETTLE_MS, closeMs = 15000 }) {
   let child;
   let up = false;
   const kill = (signal = 'SIGKILL') => {
     if (!child?.pid) return;
-    // The whole group: gamescope, its X server and the app.
+    // The whole group: gamescope, its X server and the program.
     try { process.kill(-child.pid, signal); } catch (error) { if (error.code !== 'ESRCH') throw error; }
   };
   return {
     kill,
     async connect() {
-      child ??= start({ app });
+      child ??= start();
       try {
-        const client = await connect({ port: 9223, start: () => {}, timeoutMs });
+        const client = await connect({ port, start: () => {}, timeoutMs });
         up = true;
         return client;
       } catch (error) {
-        throw up ? error : notTested(`the desktop app did not start on the hidden screen (${error.message})`);
+        throw up ? error : notTested(`${what} cannot be used on the hidden screen (${error.message})`);
       }
     },
     async close() {
       if (!child) return;
-      if (up) {
-        await sleep(settleMs);
-        await close({ port: 9223 }).catch(() => {});
-        await until(() => child.exitCode !== null || child.signalCode !== null, closeMs);
-      }
+      if (up) await sleep(settleMs);
+      // A program that did not answer gets a signal, so it can still save its files.
+      await close({ port }).catch(() => kill('SIGTERM'));
+      await until(() => child.exitCode !== null || child.signalCode !== null, closeMs);
       kill();
+      child = undefined;
+      up = false;
     },
   };
 }
 
-/** Starts the owner's browser with the debugger port. A running Thorium would open a window instead, so it is left alone. */
-export function startWeb({ run = spawnSync, start = launch } = {}) {
-  // Only status 1 means "no match". Any other program with this word in its command line also counts as Thorium.
-  if (run('pgrep', ['-if', 'thorium']).status !== 1) throw notTested('Thorium runs without debugger port 9222');
-  start('thorium-browser', ['--remote-debugging-port=9222', '--restore-last-session']);
+export const hiddenDesktop = ({ app, start = startDesktop, connect = connectOrStart, close = closeProgram, ...options }) => hidden({
+  port: 9223, what: 'the desktop app', start: () => start({ app }), connect, close, ...options,
+});
+
+/** The owner's browser. The tests use a tab of their own, which opens the account of a restored Thymer tab. */
+export function hiddenWeb({ cdp = CDP, start = startWeb, ...options } = {}) {
+  let own;
+  return hidden({
+    port: 9222,
+    what: 'Thorium',
+    start,
+    async connect({ port, timeoutMs }) {
+      if (!own) {
+        let open = [];
+        const tabs = await until(async () => {
+          open = await cdp.List({ port }).catch(() => []);
+          const found = open.filter((t) => thymerTarget([t]));
+          return found.length ? found : null;
+        }, timeoutMs);
+        if (!tabs) throw new Error(`it has ${open.filter((t) => t.type === 'page').length} tabs, and none of Thymer`);
+        // The tests can store a placeholder key for LT. LT in the owner's tabs would send the text of real notes with it.
+        for (const { id } of tabs) {
+          const answers = cdp({ port, target: id }).then((client) => answerLt(client, { ms: 200 }));
+          if (!await Promise.race([answers, sleep(timeoutMs, null, { ref: false })])) throw new Error('a tab of Thymer does not answer');
+        }
+        own = (await cdp.New({ port, url: new URL(tabs[0].url).origin })).id;
+      }
+      return cdp({ port, target: own });
+    },
+    async close({ port }) {
+      if (own) await cdp.Close({ port, id: own }).catch(() => {});
+      own = undefined;
+      await closeProgram({ cdp, port });
+    },
+    // It saves the session of the owner.
+    closeMs: 30000,
+    ...options,
+  });
 }
 
 /**
  * Runs each file on each client. A file exports `default(session)` and, if it needs LT, `workspace = 'LT'`.
- * A client that is not signed in, or a browser that runs without the port, is skipped with a line. Only a person can change that.
+ * A client has a name, `connect` and, if it must end before the next one starts, `close`.
+ * A client that is not signed in, or that already runs, is skipped with a line. Only a person can change that.
  */
 export async function runClients({ clients, files, env, log = console.log, ...options }) {
   let passed = 0;
-  for (const [platform, connect] of clients) {
+  for (const [platform, connect, close] of clients) {
     try {
       for (const file of files) {
+        options.signal?.throwIfAborted();
         const { default: run, workspace } = await import(file);
         const session = await open({ env, workspace, connect, ...options });
         try {
+          await session.savePanels();
           await run(session);
         } finally {
           await session.close();
@@ -455,6 +581,9 @@ export async function runClients({ clients, files, env, log = console.log, ...op
     } catch (error) {
       if (error.code !== 'NOT_TESTED') throw error;
       log(`NOT TESTED ${platform}: ${error.message}`);
+    } finally {
+      // An open debugger port lets any local program control Thymer, so the runner closes what it started.
+      await close?.();
     }
   }
   if (!passed) throw new Error('no client was tested');
@@ -462,32 +591,29 @@ export async function runClients({ clients, files, env, log = console.log, ...op
 
 async function main(args, env) {
   const files = args.length ? args : readdirSync(import.meta.dirname).filter((f) => f.endsWith('.live.js')).map((f) => join(import.meta.dirname, f));
-  let web = false;
+  const web = hiddenWeb();
   const desktop = hiddenDesktop({ app: env.PROSE_DESKTOP_APP });
-  // Nobody sees the hidden app, so a stopped run must end it.
+  const stop = new AbortController();
+  // Nobody sees the hidden programs, so a stopped run must end them.
+  const kill = () => {
+    for (const program of [web, desktop]) program.kill('SIGTERM');
+    setTimeout(() => { web.kill(); desktop.kill(); process.exit(1); }, 3000);
+  };
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.once(signal, () => {
-      desktop.kill('SIGTERM');
-      setTimeout(() => { desktop.kill(); process.exit(1); }, 3000);
+    process.on(signal, () => {
+      // The first signal stops the test, and the runner cleans up. A second one, or a cleanup that hangs, ends all at once.
+      if (stop.signal.aborted) return kill();
+      console.error(`${signal}: the runner puts the panels back, which takes up to a minute`);
+      stop.abort(new Error(`stopped by ${signal}`));
+      setTimeout(kill, 60000).unref();
     });
   }
-  try {
-    await runClients({
-      env,
-      files: files.map((f) => pathToFileURL(resolve(f)).href),
-      clients: [
-        ['web', () => connectOrStart({ port: 9222, start: () => { startWeb(); web = true; } })],
-        ['desktop', desktop.connect],
-      ],
-    });
-  } finally {
-    // An open debugger port lets any local program control Thymer, so the runner closes what it started.
-    await desktop.close();
-    if (web) {
-      await sleep(SETTLE_MS);
-      await closeProgram({ port: 9222 }).catch((error) => console.error(`the program on port 9222 did not close (${error.code ?? error.name})`));
-    }
-  }
+  await runClients({
+    env,
+    signal: stop.signal,
+    files: files.map((f) => pathToFileURL(resolve(f)).href),
+    clients: [['web', web.connect, web.close], ['desktop', desktop.connect, desktop.close]],
+  });
 }
 
 if (import.meta.main) await main(process.argv.slice(2), process.env);
