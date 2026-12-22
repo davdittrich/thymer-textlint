@@ -3,9 +3,22 @@
 import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
 
 /** @typedef {'en' | 'de' | null} Language null: undecided */
-/** @typedef {{ text: string, key: string, start: number, end: number, space: boolean }} Word `key` is the text for comparisons */
+/** @typedef {{ text: string, key: string, start: number, end: number, space: boolean, address?: true }} Word `key` is the text for comparisons. address: an address or a path */
 
-const TOKEN = new RegExp(`${SEGMENT_MARK}|[\\p{L}\\p{N}\\p{M}_]+(?:[-‑][\\p{L}\\p{N}\\p{M}_]+)*|[^\\s]`, 'gu');
+const W = '\\p{L}\\p{N}\\p{M}_';
+const PATH = `-${W}.\\\\@+~%`;
+/** What makes a run of path signs an address or a path, if it has a letter. One slash is not enough, because of "and/or", and one letter before and after a dot neither, because of "e.g.". */
+const SIGNS = [
+  `[${W}+.-]+://`, // https://...
+  `[${PATH}/]*(?:[${W}]{2}\\.|[${W}]\\.(?=[${W}]{2})|[@\\\\])[${W}]`, // interface.js, example.com, name@example.com, C:\notes
+  `[${PATH}]*/[${PATH}]*/`, // src/old/interface
+  `[.~]{0,2}/[${W}]|\\.[${W}]{2}`, // /usr, ./src, ~/notes, .env
+];
+/** An address or a path in plain text. Brackets belong to it only in pairs, and a mark of the sentence at its end does not. */
+const ADDRESS = `(?<![${PATH}/])(?=[${PATH}/]*\\p{L})(?=${SIGNS.join('|')})`
+  + `(?:[${PATH}/?#&=;,:!$*|]|['’](?!(?:s|re|ll|ve|d|m|t)?(?![${W}]))|\\([^\\s()<>"]*\\)|\\[[^\\s[\\]<>"]*\\]|\\{[^\\s{}<>"]*\\})+(?<![.,;:!?*|])`;
+const LINK = new RegExp(`${SEGMENT_MARK}|${ADDRESS}`, 'gu');
+const TOKEN = new RegExp(`${SEGMENT_MARK}|(${ADDRESS})|[${W}]+(?:[-‑][${W}]+)*|[^\\s]`, 'gu');
 const SENTENCE_END = /[.!?…]+["“”»')\]]*\s+(?=[\p{Lu}"„“«([\d])/gu;
 const EN = 'e\\.g|i\\.e|vs|cf|Dr|Mr|Mrs|Ms|Prof|St|No|Fig|approx';
 const DE = 'z\\.\\s?B|d\\.\\s?h|u\\.\\s?a|z|d|u|o|i|bzw|ca|ggf|evtl|inkl|vgl|Dr|Prof|Nr|Str|Hr|Fr|St|Abs|Art|Mio|Mrd|\\d{1,2}';
@@ -53,13 +66,16 @@ export function sentences(text, language) {
   return starts.map((start, i) => {
     /** @type {Word[]} */
     const words = [];
-    for (const { 0: word, index } of text.slice(start, starts[i + 1]).matchAll(TOKEN)) {
+    for (const { 0: word, 1: address, index } of text.slice(start, starts[i + 1]).matchAll(TOKEN)) {
       const at = start + index;
-      words.push({ text: word, key: word === '’' ? "'" : word, start: at, end: at + word.length, space: at > start && /\s/.test(text[at - 1]) });
+      words.push({ text: word, key: word === '’' ? "'" : word, start: at, end: at + word.length, space: at > start && /\s/.test(text[at - 1]), ...(address && { address: true }) });
     }
     return { start, words: language === 'en' ? splitContractions(words) : words };
   });
 }
+
+/** The parts of a text between its links, addresses and paths. @param {string} text */
+export const prose = (text) => text.split(LINK);
 
 /** The first word that is no link. It reads no further, because a rule for the whole note calls this for many lines. @param {string} text */
 export function firstWord(text) {

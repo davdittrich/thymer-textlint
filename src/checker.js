@@ -1,8 +1,8 @@
 // @ts-check
 // When a note is checked, and what its findings are. Text enters only through `read`.
-import { applyFix, buildChunks, mapMatches, parts, proseLines, SEGMENT_MARK, segmentsEqual, TITLE } from 'thymer-languagetool/src/text.js';
+import { applyFix, buildChunks, mapMatches, parts, proseLines, segmentsEqual, TITLE } from 'thymer-languagetool/src/text.js';
 import { detect } from './language.js';
-import { sentences } from './words.js';
+import { prose, sentences } from './words.js';
 
 /** An opened note waits, so a quick look at it starts no check. An edit waits longer, and later edits do not restart the wait. */
 const OPENED_MS = 300;
@@ -91,8 +91,8 @@ function fixed({ segments, chunk }, finding, replacement, language) {
     if (!editable(next[k])) return null;
     const word = /\S+/.exec(next[k].text.slice(at));
     if (!word) continue;
-    // "iPhone" keeps its form.
-    if (word[0] === word[0].toLowerCase()) cut(k, at + word.index, word[0][0].toUpperCase());
+    // "iPhone" keeps its form, and so does "src/a.js", or "src/lib", which can be a path.
+    if (word[0] === word[0].toLowerCase() && prose(word[0])[0] && !word[0].includes('/')) cut(k, at + word.index, word[0][0].toUpperCase());
     break;
   }
   return stored(next);
@@ -153,7 +153,7 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     if (note.kept) return note.kept;
     const texts = [...note.lines.values()].filter((l) => l.id !== TITLE).map((l) => l.chunk.plainText);
     const found = detect(texts);
-    if (texts.join('').replaceAll(SEGMENT_MARK, '').length >= KEEP_LENGTH) note.kept = found;
+    if (texts.flatMap(prose).join('').length >= KEEP_LENGTH) note.kept = found;
     return found ?? (undecided === 'ask' ? null : undecided);
   }
 

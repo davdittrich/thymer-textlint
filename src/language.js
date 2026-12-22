@@ -1,6 +1,6 @@
 // @ts-check
 // The language of a text, from the common short words of English and German.
-import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
+import { prose } from './words.js';
 
 const list = (/** @type {string} */ words) => new Set(words.trim().split(/\s+/));
 /** No word stands in both lists. "in", "so" and "was" are common in both languages, so they decide nothing. */
@@ -19,7 +19,7 @@ const PERCENT = 15;
 
 /** The language with more common words than the other, if they are enough of all words. Null: undecided. @param {string[]} texts @returns {import('./words.js').Language} */
 export function detect(texts) {
-  const words = texts.flatMap((text) => text.replaceAll(SEGMENT_MARK, ' ').toLowerCase().match(/\p{L}+/gu) ?? []);
+  const words = texts.flatMap(prose).flatMap((text) => text.toLowerCase().match(/\p{L}+/gu) ?? []);
   const [de, en] = [WORDS.de, WORDS.en].map((common) => words.filter((word) => common.has(word)).length);
   if (de === en || Math.max(de, en) * 100 < PERCENT * words.length) return null;
   return de > en ? 'de' : 'en';

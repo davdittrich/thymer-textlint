@@ -389,6 +389,13 @@ test('keeps the language of a note with 80 characters until a refresh or until t
   assert.equal(languages(it.log).at(-1), 'de');
 });
 
+test('an address does not count for the 80 characters', async () => {
+  const lines = [line('l1', `Das ist der https://example.com/${'x'.repeat(80)}`)];
+  const it = await opened({ note: { title: '', lines } });
+  await edit(it, () => { lines[0] = line('l1', EN); });
+  assert.deepEqual(languages(it.log), ['de', 'en']);
+});
+
 test('keeps a language only from 80 characters on, and never the one of the setting', async () => {
   const start = 'Das ist der Anfang ';
   for (const [length, second] of [[79, 'en'], [80, 'de']]) {
@@ -551,6 +558,8 @@ test('at the start of a sentence, the next word gets the capital of a deleted wo
   assert.equal(await planned('Very', '', 'Ask Dr. Very big.'), 'Ask Dr. big.');
   assert.equal(await planned('actually', '', 'actually this works.'), 'this works.');
   assert.equal(await planned('Actually', '', 'Actually iPhones work.'), 'iPhones work.');
+  // An address or a path with a capital is another one.
+  for (const place of ['src/a.js', 'example.com,', 'src/lib']) assert.equal(await planned('Actually', '', `Actually ${place} works.`), `${place} works.`);
 });
 
 test('no fix if the word that needs the capital is in a link', async () => {

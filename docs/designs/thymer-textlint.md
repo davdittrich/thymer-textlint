@@ -645,6 +645,7 @@ sentences(text, language)  // -> [{ start, words: [{ text, key, start, end, spac
 - `key` is the text for comparisons: a curly apostrophe becomes a straight one. `space` says whether a space comes before the word.
 - In English, contractions are two words, as in LanguageTool: "do" and "n't", "it" and "'s". The endings are "n't", "'s", "'m", "'re", "'ll", "'ve" and "'d". In German, "geht's" is three.
 - `<seg/>` is one word with its length of 6. No position matches it, not even one without a word list, but a `gap` may pass over it. The engine drops a match of a `line` rule or an own pattern that touches it. For code rules it is one word that equals no other word, and it counts in length rules.
+- An address or a path in plain text is one word with `address: true`. Examples are `src/interface.js` and `name@example.com`. A pattern fits only the whole address, for example `node.js`. The engine drops a match of a `line` rule or an own pattern that touches it. For code rules it equals no other word, and its words do not count for the language. `src/words.js` alone decides what an address is. It is a run of signs with a letter and one of these: `://`, `@`, `\`, two slashes, or a dot inside. A slash or a dot at its start also counts. One slash is not enough, because of "and/or", and single letters around each dot are not either, because of "e.g.". A word beside a single slash gets no replacement, because "src/interface" can be a path.
 - A sentence ends at `.`, `!`, `?` or `…`. A closing quote or bracket can follow. Then come a space and one of these: a capital letter, a digit, an opening quote or an opening bracket. Abbreviations such as "e.g." and "Dr.", single capital letters, and German numbers such as "3." do not end it. The lists are in [`language.mjs`](../trial/language.mjs). For a note without a language, the function uses the abbreviations of both languages and does not split contractions.
 
 ### Finding
@@ -773,7 +774,7 @@ Four rules hold for all readers:
 **German headings.** `humanizer-de` and `klartext` have 108 numbered headings. With the first change below, 39 of them become word lists, 28 become `line` rules, and 23 become code in `src/coderules/de.js`. 18 get a reason, because they need understanding or do not apply to a note. [Part 5 of the decisions file](../research-sources-decisions.md#5-the-108-german-headings) has the table. Its final form is the first result of stage 5d, and its changed rows stand on the decision list. Two changes to the draft in that table are already decided:
 
 - `klartext` 33 wants straight quotation marks and gets a reason, because German uses its own marks (`humanizer-de` 46).
-- `humanizer-de` 22 finds addresses of search pages. It sees only an address in plain text, because a link is `<seg/>` for the engine.
+- `humanizer-de` 22 finds addresses of search pages. It sees only an address in plain text, because a link is `<seg/>` for the engine. It must be a code rule, because the engine drops a match of a `line` rule that touches an address.
 
 **Types of Vale rules**
 

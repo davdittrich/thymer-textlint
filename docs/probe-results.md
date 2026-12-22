@@ -523,7 +523,7 @@ pass desktop .../test/live/start.live.js
 - **Deletions.** 22 rules delete first: the 21 entries with `omit: true`, and "aforementioned", whose replacement is the instruction "remove".
 - **Size.** `dist/plugin.js`, `plugin.css` and `plugin.json` have 177,549 of 5,242,880 bytes.
 - **Speed.** In Node, a line of 5,000 characters with 833 findings takes 10 ms, with the comparison of the overlaps.
-- **Not covered by the design.** A word inside an address in plain text, such as "interface" in "src/interface.js", is a word for the engine and gets a replacement.
+- **Not covered by the design.** A word inside an address in plain text, such as "interface" in "src/interface.js", is a word for the engine and gets a replacement. Repaired in ttl-zjn.47.
 
 ## The first checks written as code (ttl-zjn.9, 2026-12-22)
 

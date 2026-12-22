@@ -19,7 +19,7 @@ export function passive(text, _, language) {
   return sentences(text, language).flatMap(({ words }) => words.flatMap(({ key, start }, i) => {
     if (!TO_BE.has(key.toLowerCase())) return [];
     const [next, after] = [words[i + 1], words[i + 2]];
-    const last = [next, .../ly$/i.test(next?.key) ? [after] : []].find((w) => participle(w?.key.toLowerCase()));
+    const last = [next, ...!next?.address && /ly$/i.test(next?.key) ? [after] : []].find((w) => participle(w?.key.toLowerCase()));
     return last ? [{ offset: start, length: last.end - start }] : [];
   }));
 }

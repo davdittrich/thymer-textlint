@@ -50,9 +50,9 @@ peng bye fragen fakten top toi und man arbeit üben nicht leben stellen ferne es
 export function repeatedWord(text, _, language) {
   // A single letter is a word that German can repeat, as in "A B B A".
   const allowed = (/** @type {string} */ word) => TWICE.has(word) || (language !== 'en' && (word.length === 1 || TWICE_DE.has(word)));
-  return sentences(text, language).flatMap(({ words }) => words.filter(({ key }, i) => {
+  return sentences(text, language).flatMap(({ words }) => words.filter(({ key, address }, i) => {
     const word = key.toLowerCase();
-    return word === words[i - 1]?.key.toLowerCase() && word !== SEGMENT_MARK && /\p{L}/u.test(word) && !allowed(word);
+    return word === words[i - 1]?.key.toLowerCase() && word !== SEGMENT_MARK && !address && /\p{L}/u.test(word) && !allowed(word);
   }).map((w) => ({ offset: w.start, length: w.text.length })));
 }
 

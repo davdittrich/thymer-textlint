@@ -144,6 +144,35 @@ test('a match that ends inside a contraction gives no replacement', () => {
   assert.deepEqual(offers('interface', 'meet', "The 'interface' colour"), [['meet']]);
 });
 
+test('a word inside an address or a path gives no finding, and the prose beside it still does', () => {
+  const words = 'src/interface.js interface.js ./interface ~/interface /interface src/old/interface.d.ts C:\\my\\interface.txt .interface example.com/a,interface?interface=1#interface '
+    + 'https://interface.example/a_(interface)/l\'interface interface@example.com my.interface+interface@example.com @interface/interface src/old/interface';
+  for (const place of words.split(' ')) {
+    for (const text of [`${place} here`, `Open (${place}), "${place}": ${place}.`, `[it](${place})`]) assert.deepEqual(offers('interface', 'meet', text), [], text);
+    assert.deepEqual(offers('interface', 'meet', `The interface of ${place}. Interface`), [['meet'], ['Meet']], place);
+  }
+});
+
+test('a single slash, an abbreviation, an ellipsis or a number makes no address', () => {
+  assert.equal(offers('and / or', '', 'this and/or that').length, 1);
+  assert.deepEqual(offers('e . g .', 'for example', 'Fruit, e.g. apples'), [['for example']]);
+  for (const text of ['wait...interface', 'interface: 3.5', 'interface.', 'interface/', 'interface, 24.12.2026']) assert.equal(offers('interface', 'meet', text).length, 1, text);
+});
+
+test('a pattern can still name a whole address, such as a product', () => {
+  assert.deepEqual(offers('node.js', 'Node.js', 'We use node.js, not src/node.js.'), [['Node.js']]);
+});
+
+test('a word beside a slash can be part of a short path, so its finding is advice', () => {
+  for (const text of ['Open src/interface now', 'Open interface/src now']) assert.deepEqual(offers('interface', 'meet', text), [[]], text);
+  assert.deepEqual(offers('interface', 'meet', 'We / interface / now'), [['meet']]);
+});
+
+test('beside a deleted word, an address counts as a link', () => {
+  assert.deepEqual(offers('basically', '', 'Basically /usr/bin.'), [['']]);
+  assert.deepEqual(offers('very', '', 'a very example.com'), [[]]);
+});
+
 /** The IDs of the findings in one line. Each rule is [id, pattern, fix?]. */
 const kept = (rules, text) => createEngine({ rules: rules.map(([id, pattern, fix]) => ({ id, group: 'wordy', pattern: pattern.split(' '), ...(fix !== undefined && { fix: [fix] }) })), groups, language: 'en' })
   .lines([text])[0].map((m) => m.rule.id);

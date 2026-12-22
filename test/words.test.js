@@ -49,3 +49,16 @@ test('abbreviations, initials and German ordinals do not end a sentence', () => 
 test('the mark for a link is one word', () => {
   assert.deepEqual(words('See <seg/>, or a<b'), [['See', '<seg/>', ',', 'or', 'a', '<', 'b']]);
 });
+
+test('an address or a path is one word, without the mark of the sentence at its end', () => {
+  assert.deepEqual(sentences('Is it src/a.js? Yes', 'en')[0].words.slice(2), [
+    { text: 'src/a.js', key: 'src/a.js', start: 6, end: 14, space: true, address: true },
+    { text: '?', key: '?', start: 14, end: 15, space: false },
+  ]);
+  assert.deepEqual(words("(https://example.com/a_(b)), example.com's **a.js** node.js."), [['(', 'https://example.com/a_(b)', ')', ',', 'example.com', "'s", '*', '*', 'a.js', '*', '*', 'node.js', '.']]);
+});
+
+test('one slash, single letters, numbers and a missing word make no address', () => {
+  const all = (text, language) => sentences(text, language).flatMap((s) => s.words).filter((w) => w.address).map((w) => w.text);
+  for (const text of ['and/or, he/she, km/h, TCP/IP', 'e.g., i.e., z.B. a.m./p.m. U.S.A.', '3.5 10.30 24.12.2026 24/12/2026 1/2', 'wait...what a / b // C++ 50% +/- x@ @', 'end. Then etc.) go']) assert.deepEqual(all(text, 'en'), [], text);
+});

@@ -103,3 +103,12 @@ test('passive voice: one adverb may stand between, the participles of rousseau c
   for (const word of ['beaten', 'shaved', 'undergone', 'withdrawn']) assert.equal(voice(`It was ${word}.`).length, 1, word);
   for (const text of ['It was <seg/> taken.', 'It was. Taken by surprise, he left.', 'It was not a well-kept secret.', 'It was red-headed.', 'We have taken it.']) assert.deepEqual(voice(text), [], text);
 });
+
+test('no code rule reads the parts of an address or a path as prose', () => {
+  assert.deepEqual(marks(unmatchedPair, null)('See https://example.com/a[1]?b={c} and src/(old).js, or (src/a.js).'), []);
+  assert.deepEqual(marks(unmatchedPair, null)('See (src/a.js and [b.js](https://example.com/c).'), [[4, '(']]);
+  assert.deepEqual(marks(repeatedWord, 'en')('cp a/the/the src/a.js src/a.js the the'), [[35, 'the']]);
+  assert.deepEqual(marks(commaCount, 'en')('Go to https://example.com/1,2,3,4,5,6 now'), []);
+  assert.deepEqual(marks(passive, 'en')('It is example.ly used, and src/is taken/was/used.'), []);
+  assert.deepEqual(emptySection(note('# src/interface.js')), [{ id: 'l0', offset: 0, length: 16, whole: true }]);
+});

@@ -38,8 +38,10 @@ function like(old, fix, germanInside) {
 }
 
 const WORD = /^[\p{L}\p{N}\p{M}_]/u;
-/** @param {import('./words.js').Word | undefined} w a link counts as a word */
-const isWord = (w) => Boolean(w && (WORD.test(w.text) || w.text === SEGMENT_MARK));
+/** @param {import('./words.js').Word} w */
+const isLink = (w) => Boolean(w.address || w.text === SEGMENT_MARK);
+/** @param {import('./words.js').Word | undefined} w a link or an address counts as a word */
+const isWord = (w) => Boolean(w && (WORD.test(w.text) || isLink(w)));
 /** Whether a text starts with a vowel sound. A short list of exceptions, no dictionary. */
 const VOWEL = /^(?:hour|honest|honou?r|heir|8|1[18](?!\d)|(?!eu|uni(?![nm])|us[aeiu]|ut[ei]|ur[aeio]|ubi|one(?![a-z])|once)[aeiou])/i;
 
@@ -52,13 +54,16 @@ function safe(fix, words, first, last, language) {
   const [before, after] = [words[first - 1], words[last + 1]];
   // The rest of a contraction: "There is" in "There isn't".
   if (after && !after.space && /^n?['’]\p{L}/iu.test(after.text)) return false;
+  // "src/interface" can be a path. "and/or" is none, so the finding stays.
+  if ((before?.text === '/' && !words[first].space) || (after?.text === '/' && !after.space)) return false;
   if (!fix && !isWord(after) && !(isWord(before) && !/^[,;:]$/.test(after?.text ?? ''))) return false;
   if (language !== 'en') return true;
   let article = first - 1;
   while (/^["“'‘([]$/.test(words[article]?.text)) article--;
   if (!/^an?$/i.test(words[article]?.text)) return true;
-  const next = fix || words.slice(last + 1).find(isWord)?.text;
-  return Boolean(next && next !== SEGMENT_MARK) && VOWEL.test(words[first].text) === VOWEL.test(/** @type {string} */ (next));
+  const word = words.slice(last + 1).find(isWord);
+  const next = fix || (word && !isLink(word) && word.text);
+  return Boolean(next) && VOWEL.test(words[first].text) === VOWEL.test(/** @type {string} */ (next));
 }
 
 /**

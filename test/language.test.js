@@ -41,3 +41,8 @@ const OTHERS = {
   Swedish: 'Staden ligger vid havet. Invånarna har levt av fiske och handel i flera hundra år. På sommaren kommer turister till stränderna och den gamla hamnen. Museet berättar om stadens historia, och varje år hålls en stor fest på torget.',
 };
 for (const [name, text] of Object.entries(OTHERS)) test(`${name} is undecided`, () => assert.equal(detect(text.split(/(?<=\.) /)), null));
+
+test('the words in an address or a path do not count', () => {
+  assert.equal(detect(['https://example.com/the/of/and/that/with der Rest und']), 'de');
+  assert.equal(detect(['src/the.js the/of/and.txt']), null);
+});
