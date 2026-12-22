@@ -56,6 +56,65 @@ export const patterns = {
   }
 });
 
+test('writing-style: the words of a settings file with comments, and two checks', () => {
+  const file = '{\n\t"extra_words": ["whats"],\n\t// "weasel_words": ["none"]\n\t"weasel_words": ["many", "is a number"],\n\t"passive_voice_irregulars": ["known"]\n}\n';
+  assert.deepEqual(read({ 'SublimeWritingStyle.sublime-settings': file }, { name: 'writing-style' }), {
+    entries: ['weasel:many', 'weasel:is a number', 'extra:whats', 'passive:passive', 'repeated-word:repeated-word'].map((id) => ({ id: `writing-style:${id}` })),
+    rules: [['weasel', 'many'], ['weasel', 'is a number'], ['extra', 'whats']].map(([list, pattern]) => ({ from: [`writing-style:${list}:${pattern}`], pattern })),
+  });
+});
+
+test('hedges and fillers: one entry and one rule per phrase', () => {
+  for (const name of ['hedges', 'fillers']) {
+    assert.deepEqual(read({ 'package/index.js': `/** A comment. */\nexport const ${name} = [\n  'a bit',\n  "don't know"\n]\n` }, { name }), {
+      entries: [{ id: `${name}:list:a bit` }, { id: `${name}:list:don't know` }],
+      rules: [{ from: [`${name}:list:a bit`], pattern: 'a bit' }, { from: [`${name}:list:don't know`], pattern: "don't know" }],
+    });
+  }
+});
+
+/** What the reader makes of patterns of retext-equality and words of cuss. */
+const alex = (patterns, cuss = '{}') => read({ 'package/lib/en.js': `export const patterns = [${patterns}]`, 'package/index.js': `export const cuss = ${cuss}` }, { name: 'alex' });
+const pattern = (inconsiderate, more = "type: 'basic'") => `{id: 'x', categories: ['a'], inconsiderate: ${inconsiderate}, ${more}}`;
+
+test('alex: a word of cuss is one entry, and rating 0 is a list of its own', () => {
+  assert.deepEqual(alex('', "{bad: 2, 'so so': 1, mild: 0}"), {
+    entries: ['cuss:bad', 'cuss:so so', 'cuss-mild:mild'].map((id) => ({ id: `alex:${id}` })),
+    rules: [['cuss', 'bad'], ['cuss', 'so so'], ['cuss-mild', 'mild']].map(([list, word]) => ({ from: [`alex:${list}:${word}`], pattern: word })),
+  });
+  for (const bad of ["{a: 3}", "{a: '1'}", '{a: f()}']) assert.throws(() => alex('', bad), /cuss/, bad);
+});
+
+test('alex: a pattern of retext-equality is one entry with a rule per phrase, and the better words go into the message', () => {
+  const { entries, rules } = alex(pattern("{'x y': 'a', z: 'a'}", "type: 'basic', considerate: {b: 'a', 'c d': 'a', e: 'a', f: 'a'}, note: 'n'"));
+  assert.deepEqual(entries, [{ id: 'alex:equality:x' }]);
+  const from = ['alex:equality:x'];
+  assert.deepEqual(rules, [{ from, pattern: ['x', 'y'], message: 'Consider "b", "c d" or "e" instead of "{text}".' }, { from, pattern: ['z'], message: 'Consider "b", "c d" or "e" instead of "{text}".' }]);
+  assert.equal(alex(pattern("{x: 'a'}", "type: 'basic', considerate: {b: 'a'}, condition: 'when y'")).rules[0].message, 'Consider "b" instead of "{text}" when y.');
+  assert.deepEqual(alex(pattern("{x: 'a'}")).rules, [{ from, pattern: ['x'] }]);
+});
+
+test('alex: * is any word, a phrase with a capital letter wants the same letters, and a comma divides two phrases', () => {
+  const patterns = (inconsiderate) => alex(pattern(inconsiderate)).rules.map((r) => r.pattern);
+  const any = { word: [{ re: '[\\p{L}\\p{N}].*' }] };
+  assert.deepEqual(patterns("{'make * * so': 'a', 'has ADD': 'a', 'x, x y': 'a'}"), [['make', any, any, 'so'], [{ word: [{ is: ['has'] }] }, { word: [{ is: ['ADD'] }] }], ['x'], ['x', 'y']]);
+});
+
+test('alex: a word that the source lists without its hyphen or apostrophe also fits with it', () => {
+  assert.deepEqual(alex(pattern("{'ablebodied one': 'a', 'downs syndrome': 'a'}")).rules.map((r) => r.pattern), [[{ word: ['ablebodied', 'able-bodied'] }, 'one'], ['downs', 'syndrome'], ["down's", 'syndrome']]);
+});
+
+test('alex: of a pattern with two sides, both sides together are an exception', () => {
+  const { rules } = alex(pattern("{her: 'f', hers: 'f', him: 'm', \"he'd\": 'm', he: 'm', 'an x': 'm'}", "type: 'or'"));
+  assert.equal(rules.length, 6);
+  assert.equal(new Set(rules.map((r) => JSON.stringify(r.not))).size, 1);
+  const [f, m, join] = [{ word: ['her', 'hers'] }, { word: ['him', 'he'] }, { word: ['and', 'or', '/'] }];
+  const joins = (a, b) => [[a, b], [a, join, b], [a, 'and/or', b]];
+  // At the end, "he" also covers "he'd".
+  assert.deepEqual(rules[0].not, [...joins(f, m), ...joins(f, 'an x'), ...joins(m, f), ...joins("he'd", f), ...joins('an x', f)]);
+  for (const bad of [pattern("{x: 'f'}", "type: 'or'"), pattern("{x: 'f', y: 'm', z: 'n'}", "type: 'or'"), pattern("{x: 'f'}", "type: 'other'"), pattern("{x: 'f'}", "type: 'basic', other: 'x'")]) assert.throws(() => alex(bad), /"x"/, bad);
+});
+
 test('a source that is one check has one entry and no rule', () => {
   for (const name of ['max-comma', 'no-empty-section', 'no-unmatched-pair']) assert.deepEqual(read({}, { name }), { entries: [{ id: `${name}:list:${name}` }], rules: [] });
 });

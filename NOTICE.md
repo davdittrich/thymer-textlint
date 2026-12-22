@@ -1079,3 +1079,211 @@ necessary.  Here is a sample; alter the names:
 
 That's all there is to it!
 ```
+
+## writing-style
+
+Version: a8771565bfca721b60db145399399fe9b109e5e6
+
+Copyright (c) 2012-2015 Per Larsen
+Licence: MIT
+
+```text
+{
+	"extra_words": ["which", "is", "are", "secondly", "whats", "further"],
+	"weasel_words": [
+		"many", "various", "very", "fairly", "several", "extremely",
+	    "exceedingly", "quite", "remarkably", "few", "surprisingly",
+	    "mostly", "largely", "huge", "tiny", "are a number", "is a number",
+	    "excellent", "interestingly", "significantly", "substantially",
+	    "clearly", "vast", "relatively", "completely", "literally",
+	    "not rocket science", "outside the box"
+	],
+	"passive_voice_irregulars": [
+		"awoken", "been", "born", "beat", "become", "begun", "bent", "beset",
+	    "bet", "bid", "bidden", "bound", "bitten", "bled", "blown", "broken",
+		"bred", "brought", "broadcast", "built", "burnt", "burst", "bought",
+	    "cast", "caught", "chosen", "clung", "come", "cost", "crept", "cut",
+	    "dealt", "dug", "dived", "done", "drawn", "dreamt", "driven", "drunk",
+	    "eaten", "fallen", "fed", "felt", "fought", "found", "fit", "fled",
+	    "flung", "flown", "forbidden", "forgotten", "foregone", "forgiven",
+	    "forsaken", "frozen", "gotten", "given", "gone", "ground", "grown",
+	    "hung", "heard", "hidden", "hit", "held", "hurt", "kept", "knelt", "knit",
+	    "known", "laid", "led", "leapt", "learnt", "left", "lent", "let", "lain",
+	    "lighted", "lost", "made", "meant", "met", "misspelt", "mistaken", "mown",
+	    "overcome", "overdone", "overtaken", "overthrown", "paid", "pled", "proven",
+	    "put", "quit", "read", "rid", "ridden", "rung", "risen", "run", "sawn",
+	    "said", "seen", "sought", "sold", "sent", "set", "sewn", "shaken", "shaven",
+	    "shorn", "shed", "shone", "shod", "shot", "shown", "shrunk", "shut",
+	    "sung", "sunk", "sat", "slept", "slain", "slid", "slung", "slit",
+	    "smitten", "sown", "spoken", "sped", "spent", "spilt", "spun", "spit",
+	    "split", "spread", "sprung", "stood", "stolen", "stuck", "stung",
+	    "stunk", "stridden", "struck", "strung", "striven", "sworn", "swept",
+	    "swollen", "swum", "swung", "taken", "taught", "torn", "told", "thought",
+	    "thrived", "thrown", "thrust", "trodden", "understood", "upheld", "upset",
+	    "woken", "worn", "woven", "wed", "wept", "wound", "won", "withheld",
+	    "withstood", "wrung", "written"
+	],
+	// "\\b\\(am\\|are\\|were\\|being\\|is\\|been\\|was\\|be\\)\\b\\([[:space:]]\\|\\s<\\|\\s>\\)+\\([[:word:]]+ed\\|"
+	"passive_voice_linking_verbs": ["am", "are", "were", "being", "is", "been", "was", "be"],
+	"extensions": [".py", ".tex", ".md", ".mdown", ".markdown", ".txt", ".rst"],
+	"enabled": true,
+	"theme": "light"
+}
+```
+
+## alex
+
+Version: alex 11.0.1; retext-equality 6.6.0, cuss 2.2.0
+
+Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+Licence: MIT
+
+alex
+
+```text
+(The MIT License)
+
+Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+Licence: MIT
+
+retext-equality
+
+```text
+(The MIT License)
+
+Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+Licence: MIT
+
+cuss. Its readme names outside sources of the English list: Luis von Ahn's research group (Carnegie Mellon) and the Wikipedia list of ethnic slurs.
+
+```text
+(The MIT License)
+
+Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## hedges
+
+Version: 2.0.1
+
+Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
+Licence: MIT
+
+```text
+(The MIT License)
+
+Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## fillers
+
+Version: 2.0.1
+
+Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
+Licence: MIT
+
+```text
+(The MIT License)
+
+Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```

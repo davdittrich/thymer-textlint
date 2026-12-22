@@ -4,6 +4,8 @@
     "weak": "Weak and vague words",
     "cliche": "Clichés and jargon",
     "usage": "Word choice",
+    "considerate": "Considerate language",
+    "mild-words": "Words that are rarely offensive",
     "passive": "Passive voice",
     "repeat": "Repeated words",
     "pairs": "Unmatched brackets and quotes",
@@ -20,15 +22,27 @@
     "write-good:so": "weak",
     "write-good:there-is": "wordy",
     "weasel-words-german": "weak",
-    "retext-simplify": "wordy"
+    "retext-simplify": "wordy",
+    "writing-style": "weak",
+    "alex": "considerate",
+    "alex:cuss-mild": "mild-words",
+    "hedges": "weak",
+    "fillers": "weak"
   },
   "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {
-    "retext-simplify": true
+    "retext-simplify": true,
+    "alex:equality": false
   },
   "cannotApply": {},
   "names": {
-    "write-good:adverb:many": "en.many-adverb"
+    "write-good:adverb:many": "en.many-adverb",
+    "writing-style:weasel:few": "en.few-weasel",
+    "alex:equality:he-she:en.she-s": "en.she-s-alone",
+    "alex:equality:he-she:en.he-s": "en.he-s-alone",
+    "alex:equality:females-males:en.females": "en.females-alone",
+    "alex:cuss:babe": "en.babe-cuss",
+    "alex:cuss-mild:girls": "en.girls-cuss"
   },
   "slow": {}
 }

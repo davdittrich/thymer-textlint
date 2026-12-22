@@ -30,6 +30,18 @@ test('a position can list several words', () => {
   assert.deepEqual(find({ pattern: ['there', { word: ['is', 'are'] }] }, 'There are two, there is one, there was.'), ['There are', 'there is']);
 });
 
+test('a position can want the same letters, beside words that fit in any case', () => {
+  const rule = { pattern: ['has', { word: [{ is: ['ADD', 'Md'] }, 'ocd'] }] };
+  assert.deepEqual(find(rule, 'He has ADD, she has add, one has Add, one HAS Md, one has MD, and one has Ocd.'), ['has ADD', 'HAS Md', 'has Ocd']);
+  assert.deepEqual(find({ pattern: ['add'], not: [['to', { word: [{ is: ['ADD'] }] }]] }, 'To ADD, to add.'), ['add']);
+});
+
+test('an expression that fits every word needs a word, so it fits nothing before or after the sentence', () => {
+  const any = { word: [{ re: '[\\p{L}\\p{N}].*' }] };
+  assert.deepEqual(find({ pattern: ['father', 'of', any] }, 'The father of modern art is the father of'), ['father of modern']);
+  assert.deepEqual(find({ pattern: ['father'], not: [['father', any]] }, 'The father'), ['father']);
+});
+
 test('a contraction fits with both apostrophes', () => {
   assert.deepEqual(find({ pattern: ['is', "n't"] }, "It isn't, it isn’t."), ["isn't", 'isn’t']);
 });
@@ -71,6 +83,13 @@ test('a finding with a replacement names both texts, and one that deletes says s
     ['Use "use" instead of "utilize".', [{ value: 'use' }, { value: 'apply' }]],
     ['Delete "literally".', [{ value: '' }, { value: 'indeed' }]],
   ]);
+});
+
+test('{text} in the message of a rule is the marked text, and in one of the user it stays', () => {
+  const message = 'Consider "$&" instead of "{text}".';
+  const messages = (options) => createEngine({ rules: [], groups, language: 'en', ...options }).lines(['A Barman.'])[0].map((m) => m.message);
+  assert.deepEqual(messages({ rules: [{ id: 'en.x', group: 'wordy', pattern: ['barman'], message }] }), ['Consider "$&" instead of "Barman".']);
+  assert.deepEqual(messages({ own: [{ id: 'own.1', text: 'barman', regex: false, fix: '', message, language: 'any', off: false }] }), [message]);
 });
 
 test('a replacement copies the capitals of the match, also inside a sentence', () => {

@@ -408,7 +408,7 @@ test('CUJ 6: a German note gets only German and neutral rules, an English one on
   const words = 'neutral, sehr, very';
   for (const [text, name, found] of [
     [`Das ist ein Satz auf Deutsch, und er hat Wörter: ${words}`, 'German', ['neutral', 'sehr']],
-    [`They went to the market with some words: ${words}`, 'English', ['neutral', 'very']],
+    [`They went to the market with the words: ${words}`, 'English', ['neutral', 'very']],
     ['Milch, Brot, Butter, Salz, Pfeffer, neutral, sehr, very', 'Undecided language', ['neutral']],
   ]) {
     const thymer = start({ n1: { title: 'My note', lines: [['l1', text]] } }, { rules: allRules });
@@ -1113,6 +1113,9 @@ test('the worker lists each rule with its group, its title and whether it is on'
   assert.deepEqual(rule('any.empty-section'), { id: 'any.empty-section', group: 'sections', title: 'This section is empty.', message: 'This section is empty.', on: true });
   assert.deepEqual([rule('de.äußerst').title, rule('de.äußerst').on], ['"äußerst"', false]);
   assert.equal(new Set(rules.map((r) => r.id)).size, rules.length);
+  const titles = rules.map((r) => r.title);
+  for (const title of ['"ADD"', '"father of *"', '"ablebodied/able-bodied"']) assert.ok(titles.includes(title), title);
+  assert.deepEqual(titles.filter((title) => !/[\p{L}\p{N}]/u.test(title)), []);
 });
 
 test('without a turned-off rule, no request for the list goes to the worker', async () => {
@@ -1160,23 +1163,41 @@ test('the settings show all groups, and the panel stays there while a check goes
 });
 
 test('a rule without a finding can be found by its words and turned on, also after a reload', async () => {
-  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'It clearly works.']] } });
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'It remarkably works.']] } });
   await thymer.plugin.open();
   await thymer.check();
   await press(thymer, 'Settings');
-  await enter(thymer, 'Search the rules', 'clearly');
-  assert.match(thymer.shows(), /Search the rules \| Weak and vague words: "clearly" \| Turn on \| Limits/);
+  await enter(thymer, 'Search the rules', 'remarkably');
+  assert.match(thymer.shows(), /Search the rules \| Weak and vague words: "remarkably" \| Turn on \| Limits/);
   await press(thymer, 'Turn on');
   // The worker says that it is on now.
-  assert.match(thymer.shows(), /"clearly" \| Turn off \| Limits/);
-  assert.deepEqual([storedAs(thymer, 'rules'), ids(thymer)], ['{"state":{"en.clearly":true}}', ['l1']]);
+  assert.match(thymer.shows(), /"remarkably" \| Turn off \| Limits/);
+  assert.deepEqual([storedAs(thymer, 'rules'), ids(thymer)], ['{"state":{"en.remarkably":true}}', ['l1']]);
   await press(thymer, 'Turn off');
-  assert.deepEqual([storedAs(thymer, 'rules'), ids(thymer)], ['{"state":{"en.clearly":false}}', []]);
+  assert.deepEqual([storedAs(thymer, 'rules'), ids(thymer)], ['{"state":{"en.remarkably":false}}', []]);
   await enter(thymer, 'Search the rules', '');
   // "Weak and vague words" is the second group.
   all(thymer.sdk.panels.at(-1).element.children[0].shadowRoot).filter((e) => e.textContent === 'all')[1].click();
   await thymer.check();
-  assert.equal(storedAs(thymer, 'rules'), '{"state":{"en.clearly":false,"weak":true}}');
+  assert.equal(storedAs(thymer, 'rules'), '{"state":{"en.remarkably":false,"weak":true}}');
+});
+
+test('considerate language and mild words are off at first, and each group brings only its own words', async () => {
+  const lines = ['He walks home.', 'He or she walks home.', 'She/he walks home.', 'Able-bodied people met the Chairman.', 'We walk past the cemetery.', 'He has ADD, and we add salt.'];
+  const thymer = start({ n1: { title: 'My note', lines: lines.map((text, i) => [`l${i}`, text]) } });
+  await thymer.plugin.open();
+  const words = async (group, state) => {
+    thymer.plugin.setGroup(group, state);
+    await thymer.check();
+    return thymer.found();
+  };
+  await thymer.check();
+  assert.deepEqual(thymer.found(), []);
+  assert.deepEqual(await words('considerate', 'all'), ['He', 'Able-bodied', 'Chairman', 'He', 'ADD']);
+  assert.match(thymer.shows(), /Considerate language \(5\).*Consider "chair", "head" or "chairperson" instead of "Chairman"\./);
+  await words('considerate', 'recommended');
+  assert.deepEqual(await words('mild-words', 'all'), ['cemetery']);
+  assert.deepEqual(thymer.seen, []);
 });
 
 const COMMAS = { n1: { title: 'My note', lines: [['l1', 'We saw a cat, a dog, a fish and a bird.']] } };

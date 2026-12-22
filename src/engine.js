@@ -6,9 +6,9 @@ import { FIRST } from './limits.js';
 import { expression, phrase } from './own.js';
 import { isLink, latin, sentences } from './words.js';
 
-/** @typedef {string | { at: 'start' } | { re: string }} Test a word in any case, the start of the sentence, or an expression for the whole word */
+/** @typedef {string | { at: 'start' } | { re: string } | { is: string[] }} Test a word in any case, the start of the sentence, an expression for the whole word, or words with exactly these letters */
 /** @typedef {string | { word: Test[] }} Position */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: string[], message?: string }} WordRule fix: the replacements, and an empty one deletes the match */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: string[], message?: string }} WordRule fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
 /** @typedef {{ id: string, group: string, code: string, scope: 'line' | 'note', message: string }} CodeRule code: the name of a function in src/coderules/ */
 /** @typedef {WordRule | CodeRule} Rule */
 /** @typedef {{ offset: number, length: number, message: string, shortMessage?: string, replacements: { value: string }[],
@@ -20,16 +20,22 @@ import { isLink, latin, sentences } from './words.js';
 const CODE = { ...any, ...en };
 
 const START = '\n';
-/** What fits a position: a set of keys, or a test if it has an expression. No word of a note holds a line break, so START fits only the sentence start. @param {Position} p @returns {Set<string> | { has(key: string): boolean }} */
+/** What fits a position: a set of keys, or a test if it has an expression. No word of a note holds a line break, so START fits only the sentence start.
+ * exact: a second test for the word with its own letters, if the position has `is`. @param {Position} p @returns {(Set<string> | { has(key: string): boolean }) & { exact?: (word: string) => boolean }} */
 function keys(p) {
   const tests = typeof p === 'string' ? [p] : p.word;
   const words = new Set(tests.flatMap((t) => (typeof t === 'string' ? t.toLowerCase() : 'at' in t ? START : [])));
   const all = tests.flatMap((t) => (typeof t === 'object' && 're' in t ? new RegExp(`^(?:${latin(t.re)})$`, 'iu') : []));
-  return all.length ? { has: (key) => words.has(key) || all.some((re) => re.test(key)) } : words;
+  const base = all.length ? { has: (/** @type {string} */ key) => words.has(key) || all.some((re) => re.test(key)) } : words;
+  const is = tests.flatMap((t) => (typeof t === 'object' && 'is' in t ? t.is : []));
+  if (!is.length) return base;
+  const others = keys({ word: tests.filter((t) => typeof t === 'string' || !('is' in t)) });
+  is.forEach((word) => words.add(word.toLowerCase()));
+  return Object.assign(base, { exact: (/** @type {string} */ word) => is.includes(word) || others.has(word.toLowerCase()) });
 }
 
-/** @param {{ has(key: string): boolean }[]} pattern @param {string[]} text @param {number} i */
-const fits = (pattern, text, i) => pattern.every((p, k) => p.has(text[i + k]));
+/** @param {ReturnType<typeof keys>[]} pattern @param {string[]} text in lower case @param {string[]} own the same words with their letters @param {number} i */
+const fits = (pattern, text, own, i) => i >= 0 && i + pattern.length <= text.length && pattern.every((p, k) => p.has(text[i + k]) && (!p.exact || p.exact(own[i + k])));
 
 /** @param {string} s */
 const upperFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -199,13 +205,14 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
 
   /** @param {string} line @returns {Found[]} */
   const wordMatches = (line) => sentences(line, language).flatMap(({ start, words }) => {
-    const text = [START, ...words.map((w) => w.key.toLowerCase())];
+    const own = [START, ...words.map((w) => w.key)];
+    const text = own.map((word) => word.toLowerCase());
     return text.flatMap((word, i) => candidates(word).flatMap(({ rule, order, at, pattern, not }) => attempt(rule, () => {
       const first = i - at;
-      if (!fits(pattern, text, first)) return [];
+      if (!fits(pattern, text, own, first)) return [];
       const last = first + pattern.length - 1;
-      const excepted = not.some((/** @type {Set<string>[]} */ n) => {
-        for (let k = first - n.length + 1; k <= last; k++) if (fits(n, text, k)) return true;
+      const excepted = not.some((/** @type {ReturnType<typeof keys>[]} */ n) => {
+        for (let k = first - n.length + 1; k <= last; k++) if (fits(n, text, own, k)) return true;
         return false;
       });
       if (excepted) return [];
@@ -220,7 +227,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
       if (rule.fix && !fixes.length && rule.group !== 'own') return [];
       const replacements = fixes.filter((f) => safe(f, words, from, last - 1, language)).map((value) => ({ value }));
       return [{ order, match: {
-        offset, length: end - offset, message: rule.message || messageOf(old, replacements[0]?.value, name), replacements,
+        offset, length: end - offset, message: (rule.group === 'own' ? rule.message : rule.message?.replace('{text}', () => old)) || messageOf(old, replacements[0]?.value, name), replacements,
         rule: { id: rule.id, category: { id: rule.group, name } },
       } }];
     })));

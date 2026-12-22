@@ -319,7 +319,10 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/thedataking/SublimeWritingStyle/a8771565bfca721b60db145399399fe9b109e5e6/SublimeWritingStyle.sublime-settings",
-        "sha256": "340de9cdb90f4e192c5a0fdef7e420279ecc365757bfa00b3963aab2e17d8547"
+        "sha256": "340de9cdb90f4e192c5a0fdef7e420279ecc365757bfa00b3963aab2e17d8547",
+        "paths": [
+          "SublimeWritingStyle.sublime-settings"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/thedataking/SublimeWritingStyle/a8771565bfca721b60db145399399fe9b109e5e6/SublimeWritingStyle.py",
@@ -371,6 +374,7 @@
         "licence": "MIT",
         "file": "license",
         "copyright": "Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>",
+        "archive": "license",
         "note": "alex"
       },
       {

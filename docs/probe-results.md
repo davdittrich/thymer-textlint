@@ -1040,3 +1040,69 @@ In Node, an import with 1,000 own patterns takes 15 ms, one with 10,000 takes 0.
 - The web client did not run this test, because it needs the owner's browser.
 
 The runner changed for this test, so some of the other files ran again. `settings.live.js`, `export.live.js`, `two-plugins.live.js` and `scratch.live.js` pass. `quiet.live.js` failed once with "waited 15 seconds: the page and both plugins start again" and passed in the next run. Ticket ttl-zjn.55 describes the same failure from before this change. Its cause is still unknown. `own.live.js`, `panel.live.js`, `speed.live.js`, `start.live.js` and `writer.live.js` did not run again.
+
+## Writing Style, `alex`, `hedges` and `fillers` (ttl-zjn.20, 2026-12-23)
+
+Before the change, "The chairman of the board met them." gave no finding with all rules on. The four sources reported nothing, because the build skipped them.
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| Writing Style `a8771565` | 36: 34 words and 2 checks | MIT, Per Larsen | 36 | 4 | 6 |
+| `alex` 11.0.1 with `retext-equality` 6.6.0 and `cuss` 2.2.0 | 2,220: 425 patterns with 915 phrases, and 1,795 words | MIT, Titus Wormer, one notice for each package | 2,687 | 1 | 2,679 |
+| `hedges` 2.0.1 | 162 | MIT, Titus Wormer | 162 | 4 | 120 |
+| `fillers` 2.0.1 | 83 | MIT, Titus Wormer | 83 | 3 | 32 |
+
+- The rules that are on were on before: they are equal to rules of an earlier source with a replacement, or they are code rules. The new sources turn nothing on and add no replacement.
+- `npm run rules` counts each entry and gave the same files twice. No ID disappeared, and no ID has another pattern. English now has 4,152 rules.
+- A check outside the repository read the four sources again and put each phrase into a sentence. All 2,959 phrases give a finding on exactly the phrase. These are the 915 and 4 more, because four items hold two phrases, and the 2,040 of the lists.
+- The same check joined both sides of the 172 patterns with "or", "and", "/", "and/or" and a space, in both orders. None of the 4,250 texts gives a finding of its pattern.
+- `*` at the end of a pattern found a bug in the engine: such a rule threw an error at the end of a sentence, and the engine turned it off. The engine now needs a word there.
+
+### Findings
+
+`node rules/report.js` ran on the public texts of ttl-zjn.11, in the same versions, before and after the change. The new copy has 3,495 lines, 48 fewer than then, because the texts were divided in another way. They were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings, findings in 3,495 lines (1,541 English, 1,954 German) | 2,525, 72.2 per 100 lines | 2,525, 72.2 per 100 lines |
+| All rules on | 8,148, 233.1 per 100 lines | 15,521, 444.1 per 100 lines |
+| Weak words | 1,580, 45.2 | 6,579, 188.2 |
+| Considerate language | None | 1,854, 53.0 |
+| Words that are rarely offensive | None | 526, 15.1 |
+
+The texts before and after a fix are the same as before the change. In the English lines alone, without the other sources:
+
+| List | Findings | Per 100 English lines | Most frequent |
+| --- | --- | --- | --- |
+| Writing Style | 3,353 | 217.6 | "is" 1,343, "are" 827, "which" 617 |
+| `retext-equality` | 1,842 | 119.5 | "he" 392, "his" 374, "man" 203 |
+| `cuss`, rating 1 and 2 | 114 | 7.4 | "god" 17, "devil" 7, "trap" 6 |
+| `cuss`, rating 0 | 543 | 35.2 | "japanese" 37, "period" 31, "fire" 29 |
+| `hedges` | 4,292 | 278.5 | "can" 333, "some" 299, "most" 242 |
+| `fillers` | 1,957 | 127.0 | "so" 287, "most" 242, "like" 145 |
+
+All these lists are off at first, so they do not count for G13.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 550 findings | All groups on, 2,055 findings (1,565 before) |
+| --- | --- | --- |
+| A, LT alone: LT | 733 ms | 739 ms |
+| B, both: LT | 735 ms | 745 ms |
+| B, both: Prose, first and last finding | 330 and 364 ms | 339 and 419 ms |
+| C, Prose alone, first and last finding | 323 and 361 ms | 334 and 416 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 3 and 4 ms | 11 and 12 ms |
+| C: the same at a quarter of the processor speed | 14 and 23 ms | 19 and 25 ms |
+
+**Size.** The plugin has 849,849 of 5,242,880 bytes. Before, `dist/plugin.js` alone had 312,746 bytes.
+
+**Live.** `npm run test:live` passed all 11 test files in the desktop app, on the hidden screen. Nine files compare the stored settings with those before, and they were equal.
+
+**Not proven:**
+
+- The meaning of a word. "Miss." at the end of a sentence and "spade" in a garden give findings with these groups on.
+- That the list of words with a hyphen or an apostrophe is complete. It was written by hand.
+- The web client did not run, because it needs the owner's browser.

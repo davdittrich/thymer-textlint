@@ -10,7 +10,7 @@ import { read as lists } from './readers/lists.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'languagetool-notice';
+export const LAST = 'fillers';
 const READERS = { lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -21,7 +21,7 @@ const READERS = { lists };
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
  *   slow?: Record<string, string> }} Decisions slow: why a rule that needs over 100 ms may stay */
 /** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[] }} WordRule */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[], message?: string }} WordRule */
 /** @typedef {WordRule | (ManualRule & { on: boolean })} BuiltRule */
 /** @typedef {import('./readers/lists.js').Examples} Examples */
 
@@ -31,15 +31,18 @@ function lookup(table, entry) {
   return table[entry] ?? table[`${source}:${list}`] ?? table[source];
 }
 
-/** @param {string | Position[]} phrase @param {string} language @returns {Position[]} */
-const positions = (phrase, language) => (typeof phrase !== 'string' ? phrase
-  : sentences(phrase, language === 'any' ? null : /** @type {'en' | 'de'} */ (language)).flatMap((s) => s.words.map((w) => w.key.toLowerCase())));
+/** Each text becomes its words. @param {string | Position[]} phrase @param {string} language @returns {Position[]} */
+function positions(phrase, language) {
+  const list = typeof phrase === 'string' ? [phrase] : phrase;
+  return list.flatMap(/** @returns {Position[]} */ (p) => (typeof p !== 'string' ? [p]
+    : sentences(p, language === 'any' ? null : /** @type {'en' | 'de'} */ (language)).flatMap((s) => s.words.map((w) => w.key.toLowerCase()))));
+}
 
-/** @param {string} language @param {Position[]} pattern @param {string} entry */
-function idOf(language, pattern, entry) {
+/** @param {string} language @param {Position[]} pattern @param {string} entry @param {boolean} several whether the entry has more rules */
+function idOf(language, pattern, entry, several) {
   if (pattern.every((p) => typeof p === 'string' && /^[\p{L}\p{N}\p{M}_'-]+$/u.test(p))) return `${language}.${pattern.join('-').replace(/[-']+/g, '-')}`;
   const [source, list, ...text] = entry.split(':');
-  return `${language}.${source}.${list}.${createHash('sha256').update(text.join(':')).digest('hex').slice(0, 8)}`;
+  return `${language}.${source}.${list}.${createHash('sha256').update(several ? JSON.stringify(pattern) : text.join(':')).digest('hex').slice(0, 8)}`;
 }
 
 /** @param {Source} source @param {(file: SourceFile, path: string) => string} text */
@@ -98,7 +101,10 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     if (read.entries.length !== source.count) throw new Error(`the reader found ${read.entries.length} entries in ${source.name}, and "count" in sources.json says ${source.count}`);
     given.push(...Object.entries(read.examples ?? {}));
     for (const { id, reason } of read.entries) coverage[id] = { ...(reason && { reason }), ...coverage[id], n: (coverage[id]?.n ?? 0) + 1 };
-    for (const { from, pattern: phrase, not: exceptions, fix } of read.rules) {
+    /** The different patterns of an entry. A list can hold an entry twice. @type {Map<string, Set<string>>} */
+    const patternsOf = new Map();
+    for (const { from: [entry], pattern, not } of read.rules) patternsOf.set(entry, (patternsOf.get(entry) ?? new Set()).add(JSON.stringify([pattern, not])));
+    for (const { from, pattern: phrase, not: exceptions, fix, message } of read.rules) {
       for (const name of from) if (!coverage[name]) throw new Error(`a rule of ${source.name} names "${name}" in "from", and no reader found this entry`);
       const [entry] = from;
       if (covered.has(entry)) continue; // the rule written by hand reports the same problem
@@ -110,16 +116,19 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       if (!rule) {
         const group = lookup(decisions.groupOf, entry);
         if (!group) throw new Error(`no group for ${entry} in decisions.json`);
-        const id = decisions.names[entry] ?? idOf(language, pattern, entry);
-        if (ids.has(id)) throw new Error(`double ID ${id}: choose a name for ${entry} in decisions.json`);
+        const several = Number(patternsOf.get(entry)?.size) > 1;
+        const first = idOf(language, pattern, entry, several);
+        const place = several ? `${entry}:${first}` : entry;
+        const id = decisions.names[place] ?? first;
+        if (ids.has(id)) throw new Error(`double ID ${id}: choose a name for ${place} in decisions.json`);
         ids.add(id);
-        rule = { id, group, pattern, ...(not && { not }), from: [], on: decisions.defaultOn.includes(group) };
+        rule = { id, group, pattern, ...(not && { not }), ...(message && { message }), from: [], on: decisions.defaultOn.includes(group) };
         byPattern.set(key, rule);
         rules[language].push(rule);
       }
       if (fix && !rule.fix) Object.assign(rule, { fix, on: true });
       if (!rule.from.includes(entry)) rule.from.push(entry);
-      coverage[entry].rules = [rule.id];
+      coverage[entry].rules = [...new Set([...(coverage[entry].rules ?? []), rule.id])];
     }
   }
   for (const [entry, id] of covered) if (!coverage[entry]) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);

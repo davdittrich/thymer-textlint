@@ -1,6 +1,6 @@
 [
 {"id":"any.unmatched-pair","group":"pairs","code":"unmatchedPair","scope":"line","lt":true,"message":"This mark has no partner.","from":["no-unmatched-pair:list:no-unmatched-pair"],"on":true},
-{"id":"any.repeated-word","group":"repeat","code":"repeatedWord","scope":"line","lt":true,"message":"This word stands twice in a row.","from":["write-good:illusion:illusion"],"on":true},
+{"id":"any.repeated-word","group":"repeat","code":"repeatedWord","scope":"line","lt":true,"message":"This word stands twice in a row.","from":["write-good:illusion:illusion","writing-style:repeated-word:repeated-word"],"on":true},
 {"id":"any.comma-count","group":"length","code":"commaCount","scope":"line","message":"This sentence has many commas. Consider two sentences.","from":["max-comma:list:max-comma"],"on":false},
 {"id":"any.empty-section","group":"sections","code":"emptySection","scope":"note","message":"This section is empty.","from":["no-empty-section:list:no-empty-section"],"on":true}
 ]

@@ -26,7 +26,7 @@ const input = (entries, { sources = [source('one')], decisions, last = 'one', ma
   readers: { lists: (files, { name }) => {
     if (files.list) assert.deepEqual(files, { list: `list of https://example.test/${name}.tgz` });
     const all = entries.map(([list, entry, rule = { pattern: entry }]) => ({ id: `${name}:${list}:${entry}`, rule }));
-    return { entries: all.map(({ id, rule }) => ({ id, ...(rule?.reason && { reason: rule.reason }) })), rules: all.flatMap(({ id, rule }) => (rule && !rule.reason ? [{ from: [id], ...rule }] : [])),
+    return { entries: all.map(({ id, rule }) => ({ id, ...(rule?.reason && { reason: rule.reason }) })), rules: all.flatMap(({ id, rule }) => (rule && !rule.reason ? [rule].flat().map((r) => ({ from: [id], ...r })) : [])),
       examples: Object.fromEntries(all.flatMap(({ id, rule }) => (rule?.example ? [[rule.exampleOf ?? id, rule.example]] : []))) };
   } },
 });
@@ -45,6 +45,27 @@ test('a pattern with other signs or positions gets an ID with the hash of its en
   assert.deepEqual(en.map((r) => r.id), ['en.one.long.7e82188b', 'en.one.long.a1d98908']);
   assert.deepEqual(en[1].pattern, [{ word: [{ at: 'start' }] }, 'so']);
   assert.deepEqual(en[1].not, [['so', 'far']]);
+});
+
+test('a list of positions can hold phrases, and each becomes its words', () => {
+  const either = { word: ['and', 'or'] };
+  const { rules: { en } } = run([['words', "she'd", { pattern: ["she'd"], not: [["she'd", either, 'the he']] }], ['words', 'x', { pattern: [either, 'so far'] }]]);
+  assert.deepEqual(en.map((r) => [r.pattern, r.not]), [[['she', "'d"], [['she', "'d", either, 'the', 'he']]], [[either, 'so', 'far'], undefined]]);
+});
+
+test('an entry with several rules names them all, and an ID with a hash comes from the pattern', () => {
+  const pattern = [{ word: ['a', 'b'] }];
+  const { rules: { en }, coverage } = run([['words', 'x', [{ pattern: 'far' }, { pattern }, { pattern: 'far off' }]]]);
+  // printf '[{"word":["a","b"]}]' | sha256sum
+  assert.deepEqual(en.map((r) => r.id), ['en.far', 'en.one.words.7d74739a', 'en.far-off']);
+  assert.deepEqual(coverage, { 'one:words:x': { rules: en.map((r) => r.id) } });
+  const twice = ['words', 'x', { pattern }];
+  assert.deepEqual(run([twice, twice]).rules.en, run([twice]).rules.en);
+});
+
+test('a reader can give the message of a rule that it brings first', () => {
+  const { rules: { en } } = run([['words', 'very', { pattern: 'very', message: 'Consider less.' }], ['long', 'far'], ['words', 'Far', { pattern: 'far', message: 'Consider near.' }]]);
+  assert.deepEqual(en.map((r) => r.message), ['Consider less.', undefined]);
 });
 
 test('equal rules become one, with the ID and the group of the first', () => {
@@ -80,6 +101,12 @@ test('a double ID stops the build, and a name from decisions.json solves it', ()
   const entries = [['words', 'many', { pattern: 'many', not: ['too many'] }], ['long', 'many']];
   assert.throws(() => run(entries), /en\.many/);
   assert.deepEqual(run(entries, { decisions: { names: { 'one:long:many': 'en.any-many' } } }).rules.en.map((r) => r.id), ['en.many', 'en.any-many']);
+});
+
+test('a double ID of an entry with several rules needs the ID in its key, so the other rules keep theirs', () => {
+  const entries = [['words', 'many'], ['long', 'x', [{ pattern: 'far' }, { pattern: 'many', not: ['too many'] }]]];
+  assert.throws(() => run(entries), /double ID en\.many: choose a name for one:long:x:en\.many in/);
+  assert.deepEqual(run(entries, { decisions: { names: { 'one:long:x:en.many': 'en.many-alone' } } }).rules.en.map((r) => r.id), ['en.many', 'en.far', 'en.many-alone']);
 });
 
 test('an entry without a rule shows its reason', () => {
@@ -221,12 +248,13 @@ test('the stress texts have lines of 5,000 characters, and one of opening quotat
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'languagetool-notice');
+  assert.equal(LAST, 'fillers');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
-  for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1]]) {
+  for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
@@ -247,6 +275,11 @@ test('the committed files hold each entry of the included sources once', () => {
   // The rest are advice: only a replacement turns a rule of these lists on.
   assert.deepEqual(en.filter((r) => !r.code && r.on !== Boolean(r.fix)), []);
   assert.deepEqual(en.filter((r) => !r.fix && r.from.some((id) => id.startsWith('retext-simplify:'))).map((r) => r.from.at(-1)), ['retext-simplify:list:and/or']);
+  // Of the 255 words with the rating 0, "desire" has a replacement from an earlier source, and "bi" is also a pattern of retext-equality.
+  const listed = (list) => coverage.filter(([id]) => id.startsWith(`alex:${list}:`));
+  assert.deepEqual(['equality', 'cuss', 'cuss-mild'].map((list) => listed(list).length), [425, 1540, 255]);
+  assert.deepEqual(listed('cuss-mild').filter(([, e]) => rule(e.rules[0]).group !== 'mild-words').map(([id]) => id), ['alex:cuss-mild:bi', 'alex:cuss-mild:desire']);
+  assert.deepEqual(en.filter((r) => r.fix && ['considerate', 'mild-words'].includes(r.group)), [], 'all of it is advice');
   const de = json('built/de.json');
   assert.equal(de.length, 28);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });
