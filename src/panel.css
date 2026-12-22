@@ -42,3 +42,25 @@ button[aria-pressed='true'] {
   border-color: currentColor;
   font-weight: bold;
 }
+label {
+  display: block;
+  margin: 8px 0;
+}
+input,
+select {
+  margin: 0 4px;
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+input[type='number'] {
+  width: 5em;
+}
+/* The open list has the background of the system, so its text needs the color of the system. */
+option {
+  color: CanvasText;
+  background: Canvas;
+}

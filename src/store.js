@@ -1,14 +1,15 @@
 // @ts-check
 // The settings, in the storage of this browser. Each entry has its own key, so a damaged one never harms the others.
+import { isLimit, LIMITS } from './limits.js';
 
 /**
  * undecided: the language of a note that has too few common words. languages: what the user chose, by note ID.
- * state: what the user chose for a rule or a group, by its ID. An absent one is as delivered. allowed: a finding on exactly this text is hidden.
+ * state: what the user chose for a rule or a group, by its ID. An absent one is as delivered. limits: those that the user changed. allowed: a finding on exactly this text is hidden.
  * dismissed: the keys of hidden findings, from `dismissalKey` in checker.js.
  * @typedef {{
  *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de' },
  *   languages: Record<string, 'en' | 'de'>,
- *   rules: { state: Record<string, boolean> },
+ *   rules: { state: Record<string, boolean>, limits?: Partial<import('./limits.js').Limits> },
  *   allowed: string[],
  *   dismissed: string[],
  * }} Entries
@@ -20,11 +21,14 @@ const FIRST = { general: { checking: true, undecided: 'ask' }, languages: {}, ru
 const DISMISSALS = 5000;
 /** @param {any} value */
 const texts = (value) => value.every((/** @type {unknown} */ text) => typeof text === 'string');
+const isMap = (/** @type {unknown} */ value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 /** Whether a stored list, or a stored object together with the first values, has the form of its entry. @type {{ [K in keyof Entries]: (value: any) => boolean }} */
 const VALID = {
   general: ({ checking, undecided }) => typeof checking === 'boolean' && ['ask', 'en', 'de'].includes(undecided),
   languages: (value) => Object.values(value).every((language) => language === 'en' || language === 'de'),
-  rules: ({ state }) => Boolean(state) && typeof state === 'object' && !Array.isArray(state) && Object.values(state).every((on) => typeof on === 'boolean'),
+  rules: ({ state, limits = {} }) => isMap(state) && Object.values(state).every((on) => typeof on === 'boolean')
+    // A later version can have more limits, also other than numbers.
+    && isMap(limits) && Object.entries(limits).every(([name, value]) => !Object.hasOwn(LIMITS, name) || isLimit(value)),
   allowed: texts,
   dismissed: texts,
 };

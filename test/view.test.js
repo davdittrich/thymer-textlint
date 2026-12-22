@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderCard, renderPanel } from '../src/view.js';
+import { renderCard, renderPanel, renderSettings } from '../src/view.js';
 import { all, fakeDocument, text } from './fakes.js';
 
 const finding = (message, more) => ({ id: message, message, matchedText: 'in fact', replacements: [], fixable: true, ...more });
 const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
-const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {} };
+const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {}, onTab() {}, onLimit() {}, onDisallowWord() {}, onShowIgnored() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
   renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
   return root;
 };
 const LANGUAGE = 'Automatic | English | German';
-const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change`;
+const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change | Settings`;
 /** The buttons of a group for its three states. */
 const STATES = 'off | recommended | all';
 const press = (root, label) => all(root).find((e) => e.tagName === 'BUTTON' && e.textContent === label).click();
@@ -25,10 +25,10 @@ test('shows the note, its language, the number of findings, and each group with 
 });
 
 test('shows each state', () => {
-  assert.equal(text(draw({ title: '', state: undefined })), 'Open a note to check it.');
+  assert.equal(text(draw({ title: '', state: undefined })), 'Open a note to check it. | Settings');
   assert.equal(text(draw({ state: state('checking') })), `My note | English: checking | ${BUTTONS}`);
   assert.equal(text(draw({ state: state('error', { error: 'No answer.' }) })), `My note | No answer. | ${BUTTONS}`);
-  assert.equal(text(draw({ state: state('off') })), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change`);
+  assert.equal(text(draw({ state: state('off') })), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change | Settings`);
   assert.equal(text(draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.')] }] })), `My note | English: 1 finding | ${BUTTONS} | A (1) | ${STATES} | F. | Go to line | …`);
   assert.equal(text(draw({})), `My note | English: 0 findings | ${BUTTONS}`);
 });
@@ -38,7 +38,7 @@ test('asks for the language of an undecided note', () => {
   const undecided = (kind) => ({ state: { ...state(kind), language: null } });
   assert.equal(text(draw(undecided('checking'))), `My note | Undecided language: checking | ${BUTTONS}`);
   assert.equal(text(draw(undecided('done'))), `My note | Undecided language: 0 findings | ${ask} | ${BUTTONS}`);
-  assert.equal(text(draw(undecided('off'))), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change`);
+  assert.equal(text(draw(undecided('off'))), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change | Settings`);
 });
 
 test('the language of the note is a list with the choice of the user, and a redraw keeps its focus', () => {
@@ -62,7 +62,7 @@ test('the language of the note is a list with the choice of the user, and a redr
 test('shows the notices about the settings, also without a note', () => {
   const notices = ['First notice.', 'Second notice.'];
   assert.equal(text(draw({ notices })), `First notice. | Second notice. | My note | English: 0 findings | ${BUTTONS}`);
-  assert.equal(text(draw({ notices, state: undefined })), 'First notice. | Second notice. | Open a note to check it.');
+  assert.equal(text(draw({ notices, state: undefined })), 'First notice. | Second notice. | Open a note to check it. | Settings');
 });
 
 test('names the lines that are not checked and the rules that failed', () => {
@@ -177,7 +177,7 @@ test('"Revert last change" names its note, and is off without one', () => {
 test('shows the counts of the last action, and meanwhile that it waits', () => {
   assert.equal(text(draw({ notice: '1 fix applied.' })), `My note | English: 0 findings | 1 fix applied. | ${BUTTONS}`);
   assert.equal(text(draw({ notice: '1 fix applied.', waiting: true })), `My note | English: 0 findings | Waiting for a pause in typing. | ${BUTTONS}`);
-  assert.equal(text(draw({ notice: '1 fix applied.', state: undefined })), '1 fix applied. | Open a note to check it.');
+  assert.equal(text(draw({ notice: '1 fix applied.', state: undefined })), '1 fix applied. | Open a note to check it. | Settings');
 });
 
 test('"…" shows and hides the actions that quiet a finding, and a redraw keeps them open and the focus in them', () => {
@@ -345,4 +345,188 @@ test('a redraw keeps the elements of a group that did not change, and does not m
   // A group that goes away and one that changes its place.
   draw({ groups: [{ id: 'b', title: 'B', findings: b }, { id: 'c', title: 'C', findings: a }] }, none, root);
   assert.deepEqual([sections()[0] === other, sections().map((e) => e.children[0].textContent)], [true, ['B (2)', 'C (3)']]);
+});
+
+const rules = (count, id = 'en.a') => Array.from({ length: count }, (_, i) => ({ id: `${id}${i}`, title: `"${id} ${i}"`, on: true }));
+const RULES = [
+  { id: 'wordy', title: 'Wordy phrases', state: 'recommended', rules: [{ id: 'en.utilize', title: '"utilize/utilise"', on: true }, { id: 'en.in-order-to', title: '"in order to"', on: false }] },
+  { id: 'sections', title: 'Empty sections', state: 'off', rules: [{ id: 'any.empty', title: 'This section is empty.', on: false }] },
+];
+const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
+const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask' }, allowed: [], dismissed: 0, ...model }, actions);
+  return root;
+};
+const focusOf = (root) => root.getRootNode().activeElement;
+/** The field with this label. */
+const field = (root, label) => all(root).find((e) => e.tagName === 'LABEL' && e.textContent === label).children[0];
+const search = (root, words) => {
+  field(root, 'Search the rules').value = words;
+  field(root, 'Search the rules').listeners.input();
+};
+/** The names of the rules that the tab shows. */
+const shownRules = (root) => all(root).filter((e) => e.tagName === 'LI').map((e) => e.children[0].textContent);
+
+test('"Settings" and "Findings" change the tab, and the focus goes to the other button', () => {
+  const calls = [];
+  const actions = { ...none, onTab: (tab) => calls.push(tab) };
+  for (const model of [{}, { state: undefined }]) {
+    const root = draw(model, actions);
+    all(root).find((e) => e.textContent === 'Settings').focus();
+    press(root, 'Settings');
+    drawSettings({}, actions, root);
+    assert.equal(focusOf(root).textContent, 'Findings');
+    assert.ok(!text(root).includes('My note') && !text(root).includes('Open a note'));
+    press(root, 'Findings');
+    draw(model, actions, root);
+    assert.equal(focusOf(root).textContent, 'Settings');
+    assert.ok(!text(root).includes('Search the rules'));
+  }
+  assert.deepEqual(calls, ['settings', 'findings', 'settings', 'findings']);
+});
+
+test('the settings show each group closed, with its number of rules, and a click shows and hides its rules', () => {
+  const calls = [];
+  const root = drawSettings({}, { ...none, onRule: (...args) => calls.push(args), onGroup: (...args) => calls.push(args) });
+  assert.ok(text(root).startsWith(`Findings | Search the rules | Wordy phrases (2) | ${STATES} | Show rules | Empty sections (1) | ${STATES} | Show rules`));
+  assert.deepEqual(shownRules(root), []);
+  const open = all(root).find((e) => e.textContent === 'Show rules');
+  assert.deepEqual([open.ariaExpanded, open.ariaLabel], ['false', 'Show rules: Wordy phrases']);
+  open.focus();
+  press(root, 'Show rules');
+  assert.equal(focusOf(root).textContent, 'Hide rules');
+  assert.equal(focusOf(root).ariaExpanded, 'true');
+  assert.ok(text(root).includes('Hide rules | "utilize/utilise" | Turn off | "in order to" | Turn on | Empty sections (1)'));
+  press(root, 'Turn off');
+  press(root, 'Turn on');
+  press(root, 'all');
+  assert.deepEqual(calls, [['en.utilize', false], ['en.in-order-to', true], ['wordy', 'all']]);
+  // A redraw keeps the group open.
+  drawSettings({}, none, root);
+  assert.equal(shownRules(root).length, 2);
+  press(root, 'Hide rules');
+  assert.deepEqual(shownRules(root), []);
+  press(root, 'Show rules');
+  all(root).filter((e) => e.textContent === 'Show rules')[0].click();
+  assert.ok(text(root).includes('This section is empty. | Group is off'));
+  assert.equal(all(root).find((e) => e.textContent === 'Group is off').disabled, true);
+});
+
+test('the search finds a rule by its words, in any case and order, also in a closed group', () => {
+  const calls = [];
+  const root = drawSettings({}, { ...none, onRule: (...args) => calls.push(args) });
+  search(root, ' ORDER in ');
+  assert.deepEqual(shownRules(root), ['Wordy phrases: "in order to"']);
+  assert.ok(!text(root).includes(STATES));
+  press(root, 'Turn on');
+  assert.deepEqual(calls, [['en.in-order-to', true]]);
+  search(root, 'section');
+  assert.deepEqual(shownRules(root), ['Empty sections: This section is empty.']);
+  search(root, 'section utilise');
+  assert.ok(text(root).includes('Search the rules | No rule has these words.'));
+  search(root, '');
+  assert.ok(text(root).includes(`Wordy phrases (2) | ${STATES} | Show rules`));
+});
+
+test('a list shows 100 rules, and a button shows 100 more and gives the focus to the first new one when nothing is left', () => {
+  const groups = [{ id: 'a', title: 'A', state: 'all', rules: rules(150) }, { id: 'b', title: 'B', state: 'all', rules: rules(100, 'en.b') }];
+  const root = drawSettings({ groups });
+  press(root, 'Show rules');
+  press(root, 'Show rules');
+  assert.deepEqual([shownRules(root).length, labels(root, /^Show \d/)], [200, ['Show 50 more']]);
+  all(root).find((e) => e.textContent === 'Show 50 more').focus();
+  press(root, 'Show 50 more');
+  assert.deepEqual([shownRules(root).length, labels(root, /^Show \d/)], [250, []]);
+  assert.equal(focusOf(root), all(root).filter((e) => e.tagName === 'LI')[100].children[1]);
+  // The search has one list for all groups.
+  search(root, 'en');
+  assert.deepEqual([shownRules(root).length, labels(root, /^Show \d/)], [100, ['Show 100 more']]);
+  press(root, 'Show 100 more');
+  assert.deepEqual([shownRules(root).length, labels(root, /^Show \d/)], [200, ['Show 50 more']]);
+  // Other words start with 100 again.
+  search(root, 'en.');
+  assert.equal(shownRules(root).length, 100);
+});
+
+test('the settings say that the list of rules is missing, and show the other settings', () => {
+  const root = drawSettings({ groups: null, notices: ['A notice.'] });
+  assert.ok(text(root).startsWith('Findings | A notice. | Search the rules | The list of rules is not here yet. | Limits'));
+});
+
+test('a limit is saved when the user leaves the field, and a value that is no whole number from 0 is not', () => {
+  const calls = [];
+  const root = drawSettings({}, { ...none, onLimit: (...args) => calls.push(args) });
+  const input = field(root, 'Commas in an English sentence');
+  assert.deepEqual([input.type, input.min, input.value], ['number', '0', '4']);
+  for (const value of ['', '-1', '2.5', 'x']) {
+    input.value = value;
+    input.listeners.change();
+    assert.equal(input.value, '4', value);
+  }
+  assert.deepEqual(calls, []);
+  input.value = '2';
+  input.listeners.change();
+  assert.deepEqual(calls, [['commasEn', 2]]);
+});
+
+test('a redraw of the settings keeps the field itself, so its focus, unsaved input and caret stay', () => {
+  const root = drawSettings();
+  const labelsOf = () => all(root).filter((e) => e.tagName === 'LABEL');
+  const before = labelsOf();
+  assert.equal(before.length, 4);
+  const [query, first, second] = before.map((e) => e.children[0]);
+  const moved = [];
+  const { insertBefore } = root;
+  root.insertBefore = (node, next) => { moved.push(node); insertBefore(node, next); };
+  first.focus();
+  first.value = '12';
+  query.value = 'order';
+  // The value of the store changed in both, and the user typed only in the first one.
+  drawSettings({ notices: ['New.'], groups: null, limits: LIMITS.map((l) => ({ ...l, value: 9 })), allowed: ['x'], general: { undecided: 'de' } }, none, root);
+  assert.ok(labelsOf().every((e, i) => e === before[i]) && !moved.some((e) => before.includes(e)));
+  assert.deepEqual([focusOf(root) === first, first.value, second.value, query.value], [true, '12', '9', 'order']);
+  assert.equal(field(root, 'Language for undecided notes').value, 'de');
+  // Both stay when the user looks at the findings.
+  draw({}, none, root);
+  drawSettings({}, none, root);
+  assert.deepEqual([field(root, 'Commas in an English sentence').value, shownRules(root)], ['12', ['Wordy phrases: "in order to"']]);
+});
+
+test('a redraw keeps a list that did not change, so a click that first saves a limit still hits its button', () => {
+  const root = drawSettings({ allowed: ['x'], dismissed: 1 });
+  press(root, 'Show rules');
+  const buttons = () => all(root).filter((e) => e.tagName === 'BUTTON');
+  const before = buttons();
+  drawSettings({ allowed: ['x'], dismissed: 1, groups: structuredClone(RULES), limits: LIMITS.map((l) => ({ ...l, value: 9 })) }, none, root);
+  assert.ok(before.length > 10 && buttons().every((e, i) => e === before[i]));
+});
+
+test('the language for undecided notes is a list with three choices', () => {
+  const calls = [];
+  const select = field(drawSettings({ general: { undecided: 'en' } }, { ...none, onGeneral: (change) => calls.push(change) }), 'Language for undecided notes');
+  assert.deepEqual([select.value, select.children.map((o) => [o.value, o.textContent])], ['en', [['ask', 'Ask'], ['en', 'English'], ['de', 'German']]]);
+  select.value = 'de';
+  select.listeners.change();
+  assert.deepEqual(calls, [{ undecided: 'de' }]);
+});
+
+test('each allowed word can go, the next one gets the focus, and the ignored findings can come back', () => {
+  const calls = [];
+  const actions = { ...none, onDisallowWord: (...args) => calls.push(args), onShowIgnored: () => calls.push('ignored') };
+  const root = drawSettings({ allowed: ['in fact', '<b>very</b>'], dismissed: 2 }, actions);
+  assert.ok(text(root).endsWith('Allowed words (2) | in fact | Remove | <b>very</b> | Remove | Ignored findings (2) | Show ignored findings again'));
+  const remove = () => all(root).filter((e) => e.textContent === 'Remove');
+  assert.equal(remove()[0].ariaLabel, 'Remove "in fact"');
+  remove()[0].focus();
+  remove()[0].click();
+  drawSettings({ allowed: ['<b>very</b>'], dismissed: 2 }, actions, root);
+  assert.equal(focusOf(root), remove()[0]);
+  const again = () => all(root).find((e) => e.textContent === 'Show ignored findings again');
+  again().focus();
+  again().click();
+  assert.deepEqual(calls, [['in fact'], 'ignored']);
+  drawSettings({ allowed: ['<b>very</b>'], dismissed: 0 }, actions, root);
+  assert.equal(again().disabled, true);
+  // A button that is off cannot keep the focus, so the last one before it gets it.
+  assert.equal(focusOf(root), remove()[0]);
 });

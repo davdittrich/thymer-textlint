@@ -109,7 +109,7 @@ test('keeps the last 5,000 dismissals, and deletes the oldest', () => {
 
 test('a damaged entry for rules, words or dismissals is reset, and a setting of a later version stays', () => {
   for (const [name, first, texts] of [
-    ['rules', { state: {} }, ['{', 'null', '[]', '7', '{"state":null}', '{"state":[]}', '{"state":{"en.very":"off"}}']],
+    ['rules', { state: {} }, ['{', 'null', '[]', '7', '{"state":null}', '{"state":[]}', '{"state":{"en.very":"off"}}', '{"limits":null}', '{"limits":[]}', ...['"4"', '-1', '2.5', 'null'].map((value) => `{"limits":{"commasEn":${value}}}`)]],
     ['allowed', [], ['{', 'null', '{}', '"very"', '[1]', '["very",null]']],
     ['dismissed', [], ['{', 'null', '{}', '7', '[{}]']],
   ]) {
@@ -119,7 +119,7 @@ test('a damaged entry for rules, words or dismissals is reset, and a setting of 
       assert.deepEqual([store.get(name), store.get(name), resets], [first, first, [name]], damage);
     }
   }
-  assert.deepEqual(createStore(fakeStorage([['thymer-prose:ws1:rules', '{"limits":{"commasEn":4}}']]), 'ws1', never).get('rules'), { state: {}, limits: { commasEn: 4 } });
+  assert.deepEqual(createStore(fakeStorage([['thymer-prose:ws1:rules', '{"limits":{"commasEn":4,"later":["x"]}}']]), 'ws1', never).get('rules'), { state: {}, limits: { commasEn: 4, later: ['x'] } });
 });
 
 test('a value that the browser does not save holds until the reload', () => {

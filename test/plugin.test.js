@@ -129,7 +129,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
 }
 const NOTE = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'A plain line.']] } };
 const LANGUAGE = 'Automatic | English | German';
-const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change`;
+const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change | Settings`;
 /** The buttons of a group for its three states. */
 const STATES = 'off | recommended | all';
 const FINDING = `My note | English: 1 finding | ${BUTTONS} | Wordy phrases (1) | ${STATES} | Use "to" instead of "in order to". | Replace with "to" | Go to line | …`;
@@ -139,7 +139,7 @@ const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal },
 test('an open note with a wordy phrase shows its finding in the panel, without a network and without LT', async () => {
   const thymer = start(NOTE);
   await thymer.plugin.open();
-  assert.equal(thymer.shows(), 'Open a note to check it.');
+  assert.equal(thymer.shows(), 'Open a note to check it. | Settings');
   await thymer.check();
   assert.equal(thymer.shows(), FINDING);
   assert.deepEqual(thymer.seen, []);
@@ -187,7 +187,7 @@ test('follows the note that has the focus, and forgets a closed note', async () 
   assert.equal(thymer.shows(), `Other | English: 0 findings | ${BUTTONS}`);
   thymer.sdk.panels.splice(0, 2);
   thymer.fire('panel.closed');
-  assert.equal(thymer.shows(), 'Open a note to check it.');
+  assert.equal(thymer.shows(), 'Open a note to check it. | Settings');
 });
 
 test('shows a note that opens while the panel itself has the focus', async () => {
@@ -275,7 +275,7 @@ test('an edit of a closed note starts no check, one without a note checks the op
   thymer.fire('lineitem.deleted', edit(null));
   assert.equal(thymer.clock.timers.size, 1);
   thymer.fire('record.updated', { ...edit('n1'), trashed: true });
-  assert.deepEqual([thymer.clock.timers.size, thymer.shows()], [0, 'Open a note to check it.']);
+  assert.deepEqual([thymer.clock.timers.size, thymer.shows()], [0, 'Open a note to check it. | Settings']);
 });
 
 test('reads no note that its panel left without an event', async () => {
@@ -338,8 +338,9 @@ test('the command "Prose: Open panel" puts the focus on a button of the panel, a
   thymer.doc.onFocus = (el) => moves.push(el.textContent || el.tagName);
   await thymer.command('Prose: Open panel');
   await thymer.check(0);
-  assert.deepEqual(moves, [], 'no note was checked yet, so there is no button');
+  assert.deepEqual(moves.splice(0), ['INPUT', 'Settings'], 'no note was checked yet, so this is the only button');
   await thymer.check();
+  moves.length = 0;
   await thymer.command('Prose: Open panel');
   assert.deepEqual(moves, []);
   await thymer.check(0);
@@ -368,7 +369,7 @@ test('checking stays off after a reload, reads no note and starts no worker, unt
   await thymer.plugin.open();
   await thymer.check();
   await thymer.command('Prose: Turn checking on or off');
-  const off = `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change`;
+  const off = `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change | Settings`;
   assert.equal(thymer.shows(), off);
   thymer.restart();
   await thymer.check();
@@ -443,7 +444,7 @@ test('the stored language for undecided notes works', async () => {
 test('CUJ 5: a damaged entry is reset alone, and the panel says so until the reload', async () => {
   const [general, languages] = ['thymer-prose:ws1:general', 'thymer-prose:ws1:languages'];
   const DAMAGED = {
-    [general]: 'the general settings', [languages]: 'the languages that you chose for notes', 'thymer-prose:ws1:rules': 'the rules and groups that you turned on or off',
+    [general]: 'the general settings', [languages]: 'the languages that you chose for notes', 'thymer-prose:ws1:rules': 'the rules, groups and limits that you changed',
     'thymer-prose:ws1:allowed': 'the words that you allowed', 'thymer-prose:ws1:dismissed': 'the findings that you ignored',
   };
   for (const [damaged, label] of Object.entries(DAMAGED)) {
@@ -491,7 +492,7 @@ test('the first code rules report in the panel, and an embedded note is the cont
   await thymer.check();
   const [, count, ...rest] = thymer.shows().split(' | ');
   assert.equal(count, 'English: 5 findings');
-  assert.deepEqual(rest.slice(6).filter((t) => !['Go to line', '…', ...STATES.split(' | ')].includes(t)).sort(), [
+  assert.deepEqual(rest.slice(BUTTONS.split(' | ').length).filter((t) => !['Go to line', '…', ...STATES.split(' | ')].includes(t)).sort(), [
     'Empty sections (1)', 'Length and readability (1)', 'Passive voice (1)', 'Repeated words (1)', 'This mark has no partner.', 'This may be passive voice. Consider an active verb.',
     'This section is empty.', 'This sentence has many commas. Consider two sentences.', 'This word stands twice in a row.', 'Unmatched brackets and quotes (1)',
   ]);
@@ -766,7 +767,7 @@ test('CUJ 1: a click on the replacement in the panel writes only that text, and 
   assert.deepEqual(thymer.writes, [['l1', 'We do this to win.']]);
   assert.equal(thymer.notice(), WAITING);
   await thymer.check(500);
-  assert.equal(thymer.shows(), `My note | English: 0 findings | ${DONE} | ${BUTTONS} in "My note"`);
+  assert.equal(thymer.shows(), `My note | English: 0 findings | ${DONE} | ${BUTTONS.replace('change', 'change in "My note"')}`);
   assert.equal(thymer.line('l2'), 'A plain line.');
   await thymer.act('Revert');
   assert.deepEqual(thymer.writes.slice(1), [['l1', 'We do this in order to win.']]);
@@ -1126,4 +1127,162 @@ test('without a turned-off rule, no request for the list goes to the worker', as
   thymer.plugin.setRule('en.very', false);
   await thymer.check();
   assert.equal(lists.length, 1);
+});
+
+/** The control of a field in the settings. */
+const fieldOf = (thymer, label) => all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.tagName === 'LABEL' && e.textContent === label).children[0];
+/** Types a value into a field and leaves it, or chooses one in a list. */
+const enter = async (thymer, label, value) => {
+  const input = fieldOf(thymer, label);
+  input.value = value;
+  input.listeners[label.startsWith('Search') ? 'input' : 'change']();
+  await thymer.check();
+};
+const press = async (thymer, label) => {
+  thymer.press(label);
+  await thymer.check();
+};
+const storedAs = (thymer, name) => thymer.storage.getItem(`thymer-prose:ws1:${name}`);
+
+test('the settings show all groups, and the panel stays there while a check goes on', async () => {
+  const thymer = await quietNote();
+  await press(thymer, 'Settings');
+  const shown = thymer.shows();
+  assert.match(shown, /^Findings \| Search the rules \| Wordy phrases \(\d+\) \| off \| recommended \| all \| Show rules \| Weak and vague words \(\d+\)/);
+  for (const title of ['Clichés and jargon', 'Passive voice', 'Unmatched brackets and quotes']) assert.ok(shown.includes(`${title} (`), title);
+  thymer.fire('lineitem.updated', edit('n1'));
+  await thymer.check(1000);
+  assert.equal(thymer.shows(), shown);
+  await press(thymer, 'Findings');
+  assert.match(thymer.shows(), /^My note \| English: 3 findings/);
+  assert.deepEqual(thymer.seen, []);
+});
+
+test('a rule without a finding can be found by its words and turned on, also after a reload', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'It clearly works.']] } });
+  await thymer.plugin.open();
+  await thymer.check();
+  await press(thymer, 'Settings');
+  await enter(thymer, 'Search the rules', 'clearly');
+  assert.match(thymer.shows(), /Search the rules \| Weak and vague words: "clearly" \| Turn on \| Limits/);
+  await press(thymer, 'Turn on');
+  // The worker says that it is on now.
+  assert.match(thymer.shows(), /"clearly" \| Turn off \| Limits/);
+  assert.deepEqual([storedAs(thymer, 'rules'), ids(thymer)], ['{"state":{"en.clearly":true}}', ['l1']]);
+  await press(thymer, 'Turn off');
+  assert.deepEqual([storedAs(thymer, 'rules'), ids(thymer)], ['{"state":{"en.clearly":false}}', []]);
+  await enter(thymer, 'Search the rules', '');
+  // "Weak and vague words" is the second group.
+  all(thymer.sdk.panels.at(-1).element.children[0].shadowRoot).filter((e) => e.textContent === 'all')[1].click();
+  await thymer.check();
+  assert.equal(storedAs(thymer, 'rules'), '{"state":{"en.clearly":false,"weak":true}}');
+});
+
+const COMMAS = { n1: { title: 'My note', lines: [['l1', 'We saw a cat, a dog, a fish and a bird.']] } };
+
+test('a changed limit changes the findings, and stays after a reload', async () => {
+  const thymer = start(COMMAS, { storage: fakeStorage([['thymer-prose:ws1:rules', '{"state":{"length":true}}']]) });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.deepEqual(ids(thymer), []);
+  await press(thymer, 'Settings');
+  assert.equal(fieldOf(thymer, 'Commas in an English sentence').value, '4');
+  await enter(thymer, 'Commas in an English sentence', '1');
+  assert.deepEqual([ids(thymer), storedAs(thymer, 'rules')], [['l1'], '{"state":{"length":true},"limits":{"commasEn":1}}']);
+  await enter(thymer, 'Commas in a German sentence', '9');
+  thymer.restart();
+  await thymer.check();
+  assert.deepEqual([ids(thymer), storedAs(thymer, 'rules')], [['l1'], '{"state":{"length":true},"limits":{"commasEn":1,"commasDe":9}}']);
+  await press(thymer, 'Settings');
+  assert.deepEqual(['Commas in an English sentence', 'Commas in a German sentence'].map((label) => fieldOf(thymer, label).value), ['1', '9']);
+  await enter(thymer, 'Commas in an English sentence', '2');
+  assert.deepEqual(ids(thymer), []);
+});
+
+test('two tabs that change different limits both keep their change', async () => {
+  const storage = fakeStorage();
+  const [one, two] = [start(COMMAS, { storage }), start(COMMAS, { storage })];
+  one.plugin.setLimit('commasEn', 1);
+  two.plugin.setLimit('commasDe', 1);
+  assert.equal(storedAs(two, 'rules'), '{"state":{},"limits":{"commasEn":1,"commasDe":1}}');
+});
+
+test('the language for undecided notes changes the note, without a message about checking', async () => {
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', 'Milch, Brot']] } });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.match(thymer.shows(), /^My note \| Undecided language/);
+  await press(thymer, 'Settings');
+  await enter(thymer, 'Language for undecided notes', 'de');
+  assert.equal(storedAs(thymer, 'general'), '{"checking":true,"undecided":"de"}');
+  await press(thymer, 'Findings');
+  assert.match(thymer.shows(), /^My note \| German: 0 findings/);
+  assert.deepEqual([thymer.toasts, thymer.workers.length], [[], 1]);
+});
+
+test('an allowed word can go, and "Show ignored findings again" brings all of them back', async () => {
+  const thymer = await quietNote();
+  thymer.press('…');
+  thymer.press('Ignore here');
+  thymer.press('…');
+  thymer.press('Always allow this word');
+  assert.deepEqual(ids(thymer), ['l3']);
+  await press(thymer, 'Settings');
+  assert.ok(thymer.shows().endsWith('Allowed words (1) | in order to | Remove | Ignored findings (1) | Show ignored findings again'));
+  await press(thymer, 'Remove');
+  assert.deepEqual([ids(thymer), storedAs(thymer, 'allowed')], [['l2', 'l3'], '[]']);
+  await press(thymer, 'Show ignored findings again');
+  assert.deepEqual([ids(thymer), storedAs(thymer, 'dismissed')], [['l1', 'l2', 'l3'], '[]']);
+  assert.ok(thymer.shows().endsWith('Allowed words (0) | Ignored findings (0) | Show ignored findings again'));
+  assert.equal(thymer.workers.length, 1);
+});
+
+test('the settings work without an open note, and say when the browser does not save them', async () => {
+  const thymer = await quietNote();
+  thymer.sdk.panels.shift();
+  thymer.fire('panel.closed');
+  await press(thymer, 'Settings');
+  await enter(thymer, 'Search the rules', 'utilize');
+  // Two changes in a row: the first one ends the request for the list, and the second one the next request.
+  thymer.press('Turn off');
+  thymer.plugin.setRule('en.very', false);
+  await thymer.check();
+  assert.match(thymer.shows(), /"utilize" \| Turn on/);
+  thymer.storage.setItem = () => { throw new Error('QuotaExceededError'); };
+  await enter(thymer, 'Commas in an English sentence', '1');
+  assert.match(thymer.shows(), /^Findings \| This browser did not save the rules, groups and limits that you changed\./);
+});
+
+test('a worker that does not start leaves the settings usable, and is not asked again and again', async () => {
+  const thymer = await quietNote();
+  let asked = 0;
+  thymer.plugin.client.check = async () => { asked++; return null; };
+  await press(thymer, 'Settings');
+  assert.match(thymer.shows(), /The list of rules is not here yet\./);
+  assert.ok(asked < 3, `${asked} requests`);
+  await enter(thymer, 'Commas in an English sentence', '1');
+  assert.equal(storedAs(thymer, 'rules'), '{"state":{},"limits":{"commasEn":1}}');
+});
+
+test('Thymer gets no key from a field of the panel, but still those from a button', async () => {
+  const thymer = await quietNote();
+  const root = thymer.sdk.panels.at(-1).element.children[0].shadowRoot.children[1];
+  const passes = (type, tagName) => {
+    let passed = true;
+    root.listeners[type]({ target: { tagName }, stopPropagation() { passed = false; } });
+    return passed;
+  };
+  for (const type of ['keydown', 'keypress', 'keyup']) assert.deepEqual(['INPUT', 'SELECT', 'BUTTON'].map((tag) => passes(type, tag)), [false, false, true], type);
+});
+
+test('undo and redo do nothing in a field, because the browser would go on in the note', async () => {
+  const thymer = await quietNote();
+  const root = thymer.sdk.panels.at(-1).element.children[0].shadowRoot.children[1];
+  const cancels = (tagName, key, more) => {
+    let cancelled = false;
+    root.listeners.keydown({ target: { tagName }, key, ...more, stopPropagation() {}, preventDefault() { cancelled = true; } });
+    return cancelled;
+  };
+  assert.deepEqual([['z', { ctrlKey: true }], ['Z', { metaKey: true }], ['y', { ctrlKey: true }]].map(([key, more]) => cancels('INPUT', key, more)), [true, true, true]);
+  assert.deepEqual([cancels('INPUT', 'z', {}), cancels('INPUT', 'a', { ctrlKey: true }), cancels('BUTTON', 'z', { ctrlKey: true })], [false, false, false]);
 });

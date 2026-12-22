@@ -110,10 +110,11 @@ function messageOf(old, fix, group) {
 
 /**
  * @param {{ rules: Rule[], groups: Record<string, string>, language: import('./words.js').Language,
- *   onFail?: (id: string) => void }} options
- *   rules: only those that are on. groups: titles for the messages. onFail: this rule threw an error, and the engine does not use it again
+ *   limits?: Partial<import('./limits.js').Limits>, onFail?: (id: string) => void }} options
+ *   rules: only those that are on. groups: titles for the messages. limits: what the user changed. onFail: this rule threw an error, and the engine does not use it again
  */
-export function createEngine({ rules, groups, language, onFail = () => {} }) {
+export function createEngine({ rules, groups, language, limits, onFail = () => {} }) {
+  const all = { ...FIRST, ...limits };
   /** Each rule stands under the words of its cheapest position, so a sentence without them never runs it. @type {Map<string, any[]>} */
   const index = new Map();
   /** @type {Set<Rule>} */
@@ -131,7 +132,7 @@ export function createEngine({ rules, groups, language, onFail = () => {} }) {
   };
   const codeRules = /** @type {CodeRule[]} */ (rules.filter((rule) => 'code' in rule));
   /** What the code rules of a scope find. No finding is removed, because each rule reports another problem. @param {CodeRule['scope']} scope @param {unknown[]} args */
-  const runCode = (scope, ...args) => codeRules.filter((rule) => rule.scope === scope).flatMap((rule) => attempt(rule, () => CODE[rule.code](...args, FIRST, language).map((found) => ({ id: found.id, match: {
+  const runCode = (scope, ...args) => codeRules.filter((rule) => rule.scope === scope).flatMap((rule) => attempt(rule, () => CODE[rule.code](...args, all, language).map((found) => ({ id: found.id, match: {
     offset: found.offset, length: found.length, message: rule.message, ...(found.whole && { shortMessage: 'whole' }), replacements: [],
     rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
   } }))));

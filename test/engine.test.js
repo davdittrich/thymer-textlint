@@ -254,3 +254,8 @@ test('a code rule that throws is reported once, and the others still run', () =>
   for (let i = 0; i < 2; i++) assert.equal(engine.note([{ id: 'a', type: 'heading', level: 1, depth: 0, text: 'Plan', bold: [] }]).length, 1);
   assert.deepEqual(failed, ['any.line', 'any.note']);
 });
+
+test('a limit of the user replaces the first value, and the other limits keep theirs', () => {
+  const count = (limits, language) => createEngine({ rules: [CODE[1]], groups: { length: 'Length' }, language, limits }).lines(['a, b, c, d'])[0].length;
+  assert.deepEqual([count(undefined, 'en'), count({ commasEn: 2 }, 'en'), count({ commasEn: 3 }, 'en'), count({ commasEn: 2 }, 'de'), count({ commasEn: 2 }, null)], [0, 1, 0, 0, 0]);
+});

@@ -14,6 +14,7 @@ const LT_SERVER = 'https://api.languagetoolplus.com/*';
 // A wrong selector finds nothing, and the runner refuses to run.
 const WORKSPACE_NAME = '.id--workspace-button .overflow-ellipsis';
 const HELPER = 'Prose helper';
+const KEY_CODES = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46 };
 // Thymer drops a write when the page closes right after it (thymer-jira, docs/probe-results.md, kvl7.69).
 const SETTLE_MS = 10000;
 const notTested = (reason) => Object.assign(new Error(reason), { code: 'NOT_TESTED' });
@@ -366,9 +367,12 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
       },
       /** Presses a key: a name such as "Shift", or one character, which the page gets as text. With `ctrl`, it gets no text. @param {string} key @param {{ ctrl?: boolean }} [options] */
       async key(key, { ctrl = false } = {}) {
-        const modifiers = ctrl ? 2 : 0;
-        await client.Input.dispatchKeyEvent({ type: 'keyDown', key, modifiers, ...(key.length === 1 && !ctrl && { text: key }), ...(key === 'Enter' && { text: '\r' }) });
-        await client.Input.dispatchKeyEvent({ type: 'keyUp', key, modifiers });
+        // A page can read these too, and the browser needs them for a key that edits a field.
+        const windowsVirtualKeyCode = KEY_CODES[key] ?? (/^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0);
+        const code = /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key === ' ' ? 'Space' : key.length > 1 ? key : '';
+        const more = { key, modifiers: ctrl ? 2 : 0, windowsVirtualKeyCode, code };
+        await client.Input.dispatchKeyEvent({ type: 'keyDown', ...more, ...(key.length === 1 && !ctrl && { text: key }), ...(key === 'Enter' && { text: '\r' }) });
+        await client.Input.dispatchKeyEvent({ type: 'keyUp', ...more });
       },
       /** Opens a second client of the workspace. The test closes it. */
       second: () => openSecond(client, { cdp, expected, delay, timeoutMs }),

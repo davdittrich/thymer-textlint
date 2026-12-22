@@ -23,7 +23,7 @@ function engineFor(language) {
   let engine = engines.get(language);
   if (!engine) {
     const rules = [...(language ? read(language) : []), ...read('any')];
-    engine = createEngine({ rules: rules.filter(isOn), groups: config.groups, language, onFail: (id) => failed.add(id) });
+    engine = createEngine({ rules: rules.filter(isOn), groups: config.groups, language, limits: config.limits, onFail: (id) => failed.add(id) });
     engines.set(language, engine);
   }
   return engine;

@@ -5,7 +5,8 @@ import { createMarks } from 'thymer-languagetool/src/marks.js';
 import { createChecker, dismissalKey } from './src/checker.js';
 import { createWorkerClient } from './src/worker-client.js';
 import { createStore } from './src/store.js';
-import { renderCard, renderPanel } from './src/view.js';
+import { FIRST, LIMITS } from './src/limits.js';
+import { renderCard, renderPanel, renderSettings } from './src/view.js';
 import { createWriter } from './src/writer.js';
 
 const PANEL = 'prose-panel';
@@ -23,7 +24,7 @@ const KEPT = 20;
 const DOUBLE_CLICK_MS = 500;
 const SDK_TIMEOUT_MS = 15000;
 /** What the notices call the entries of the store. */
-const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes', rules: 'the rules and groups that you turned on or off', allowed: 'the words that you allowed', dismissed: 'the findings that you ignored' };
+const SETTINGS = { general: 'the general settings', languages: 'the languages that you chose for notes', rules: 'the rules, groups and limits that you changed', allowed: 'the words that you allowed', dismissed: 'the findings that you ignored' };
 
 /** @typedef {import('./src/checker.js').Finding} Finding */
 /** A side of a word. Null: LT's code chooses it. @typedef {'above' | 'below' | null} Side */
@@ -166,8 +167,10 @@ export class Plugin extends AppPlugin {
   /** @type {string[]} */ handlers = [];
   /** @type {PluginCommandPaletteCommand[]} */ commands = [];
   /** Whether an `open` is creating our panel now. */ opening = false;
-  /** Each rule by its ID, for the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
+  /** @type {import('./src/view.js').Tab} */ tab = 'findings';
+  /** Each rule by its ID, for the settings and the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
   /** Whether the worker was asked for the rules. */ asking = false;
+  /** Whether `rules` belong to the present configuration, or the answer that comes will. */ listed = false;
   /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
 
   /** What the panel and the card can do with a finding. @type {import('./src/view.js').CardActions} */
@@ -188,6 +191,10 @@ export class Plugin extends AppPlugin {
     onGeneral: (change) => this.general(change),
     onLanguage: (choice) => this.chooseLanguage(this.activeId ?? '', choice),
     onGroup: (group, value) => this.setGroup(group, value),
+    onTab: (tab) => { this.tab = tab; this.render(); },
+    onLimit: (name, value) => this.setLimit(name, value),
+    onDisallowWord: (word) => { this.save('allowed', (old) => old.filter((w) => w !== word)); this.checker?.filter(); },
+    onShowIgnored: () => { this.save('dismissed', () => []); this.checker?.filter(); },
   };
 
   onKey = () => { this.lastKey = Date.now(); };
@@ -276,7 +283,10 @@ export class Plugin extends AppPlugin {
 
   /** Gives the worker its settings. This ends it, and the next request starts a new one. */
   configure() {
-    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state: this.store?.get('rules').state ?? {} });
+    const { state = {}, limits } = this.store?.get('rules') ?? {};
+    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits });
+    this.listed = false;
+    if (this.tab === 'settings') this.askRules();
   }
 
   /** Checks all lines of all open notes, because one worker serves them all. */
@@ -289,11 +299,14 @@ export class Plugin extends AppPlugin {
   save(name, change) {
     if (this.store?.set(name, change)) this.unsaved.delete(name);
     else this.unsaved.add(name);
+    // Without an open note, no check follows that would draw them.
+    if (this.tab === 'settings') this.render();
   }
 
-  /** Saves a general setting. @param {{ checking: boolean }} change */
+  /** Saves a general setting. @param {Partial<Entries['general']>} change */
   general(change) {
     this.save('general', (old) => ({ ...old, ...change }));
+    if (!('checking' in change)) return this.checker?.refresh();
     this.toast(`Checking is ${change.checking ? 'on' : 'off'} in this browser.`);
     this.checkNow();
   }
@@ -329,6 +342,12 @@ export class Plugin extends AppPlugin {
     this.checkNow();
   }
 
+  /** @param {string} name of a limit in src/limits.js @param {number} value */
+  setLimit(name, value) {
+    this.save('rules', ({ limits, ...more }) => ({ ...more, limits: { ...limits, [name]: value } }));
+    this.checkNow();
+  }
+
   /** The list "Turned off": groups first. It shows the ID of a rule until the worker gave the titles. @param {Record<string, boolean>} state @returns {import('./src/view.js').Off[]} */
   turnedOff(state) {
     const off = Object.keys(state).filter((id) => !state[id]);
@@ -342,13 +361,19 @@ export class Plugin extends AppPlugin {
     ];
   }
 
-  /** Gets the titles of the rules, once. A changed setting can end the request, and then the next redraw asks again. */
+  /** Gets the rules for the present configuration. If the worker does not answer, the next redraw asks again. */
   async askRules() {
-    if (this.asking || this.rules) return;
+    if (this.asking || this.listed) return;
     this.asking = true;
     /** @type {import('./src/worker-client.js').List | null} */
-    const answer = await this.client?.check({ list: true });
+    let answer;
+    // A changed setting ends the request.
+    do {
+      this.listed = true;
+      answer = await this.client?.check({ list: true });
+    } while (!this.listed);
     this.asking = false;
+    this.listed = Boolean(answer);
     if (!answer) return;
     this.rules = new Map(answer.rules.map((rule) => [rule.id, rule]));
     this.render();
@@ -567,6 +592,14 @@ export class Plugin extends AppPlugin {
       const [style, root] = [doc.createElement('style'), doc.createElement('div')];
       style.textContent = PROSE_PANEL_CSS;
       root.className = 'prose-panel';
+      // Thymer would run its shortcuts while the user types here: Ctrl+K opens its window and takes the focus.
+      const stop = (/** @type {KeyboardEvent} */ event) => {
+        if (!/^(?:INPUT|SELECT)$/.test(/** @type {Element} */ (event.target).tagName)) return;
+        event.stopPropagation();
+        // The browser has one undo list for the page. After the field it goes on in the note, and the next letters land there.
+        if ((event.ctrlKey || event.metaKey) && /^[zy]$/i.test(event.key)) event.preventDefault();
+      };
+      for (const type of /** @type {const} */ (['keydown', 'keypress', 'keyup'])) root.addEventListener(type, stop);
       shadow.append(style, root);
     }
     return /** @type {HTMLElement} */ (shadow.children[1]);
@@ -584,11 +617,38 @@ export class Plugin extends AppPlugin {
     this.underlines?.set(now);
   }
 
+  /** What happened to the settings. */
+  notices() {
+    return [
+      ...[...this.reset].map((name) => `Prose could not read ${SETTINGS[name]}, so it reset them.`),
+      ...[...this.unsaved].map((name) => `This browser did not save ${SETTINGS[name]}. Your last change holds until the reload.`),
+    ];
+  }
+
+  /** Draws the second tab. @param {HTMLElement} root */
+  renderSettings(root) {
+    const store = /** @type {NonNullable<typeof this.store>} */ (this.store);
+    this.askRules();
+    // The store can find a damaged entry, so it is read before the notices.
+    const [{ state, limits }, general, allowed, dismissed] = [store.get('rules'), store.get('general'), store.get('allowed'), store.get('dismissed')];
+    const values = { ...FIRST, ...limits };
+    const rules = this.rules && [...this.rules.values()];
+    renderSettings(root, {
+      notices: this.notices(),
+      groups: rules && Object.entries(PROSE_GROUPS).map(([id, title]) => ({ id, title, state: groupState(state[id]), rules: rules.filter((r) => r.group === id) })),
+      limits: Object.entries(LIMITS).map(([name, { label }]) => ({ name, label, value: values[/** @type {keyof typeof LIMITS} */ (name)] })),
+      general,
+      allowed,
+      dismissed: dismissed.length,
+    }, this.panelActions);
+  }
+
   render() {
     if (this.unloaded) return;
     this.underline();
     const element = this.panelOpen() ? this.panel?.getElement() : null;
     if (!element) return;
+    if (this.tab === 'settings') return this.renderSettings(this.root(element));
     const id = this.activeId ?? '';
     // The store can find a damaged entry, so it is read before the notices.
     const { state = {} } = this.store?.get('rules') ?? {};
@@ -604,15 +664,12 @@ export class Plugin extends AppPlugin {
     const off = this.turnedOff(state);
     const shown = this.states.get(id);
     // The findings come first, so a check that runs does not wait for the titles.
-    if (off.some((o) => !o.group) && shown && shown.kind !== 'checking') this.askRules();
+    if (!this.rules && off.some((o) => !o.group) && shown && shown.kind !== 'checking') this.askRules();
     renderPanel(this.root(element), {
       title: this.data.getRecord(id)?.getName() ?? '',
       state: shown,
       languageChoice,
-      notices: [
-        ...[...this.reset].map((name) => `Prose could not read ${SETTINGS[name]}, so it reset them.`),
-        ...[...this.unsaved].map((name) => `This browser did not save ${SETTINGS[name]}. Your last change holds until the reload.`),
-      ],
+      notices: this.notices(),
       notice: this.notice,
       waiting: this.acting > 0,
       undoTitle: undoId ? this.data.getRecord(undoId)?.getName() ?? '' : null,

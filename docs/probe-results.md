@@ -915,3 +915,30 @@ All seven live tests pass on the desktop with the new runner. After each one, th
 - A kill in the first seconds after a panel moved. Thymer stores its panels in the same storage as the runner, so both should be lost together.
 - The tab of the runner beside a Thymer tab of the owner. Only a Node test covers it.
 - After a signal, the settings of Prose do not come back, because the test does that itself.
+
+## The settings tab and the keys of Thymer (ttl-zjn.16, 2026-12-22, Thymer 1.0.20)
+
+**Thymer runs its shortcuts while the user types in the panel.** The debugger clicked in the search field and pressed keys. The test read the scratch note and the page after each one:
+
+| Key in the search field | Without a stop | With a stop at the panel |
+| --- | --- | --- |
+| Letters, Backspace, copy, cut and paste | Only the field changes | The same for letters and Backspace. The test did not try the others |
+| Ctrl+K | Thymer takes the focus | Nothing |
+| Ctrl+B | Nothing to see | Nothing |
+| Ctrl+Z | Thymer cancels it: the field and the note stay | The browser takes back the letters in the field. The next Ctrl+Z moves the focus out of the panel |
+
+The panel now stops `keydown`, `keypress` and `keyup` that come from a field or a list of choices. It also cancels undo and redo there, because after a second Ctrl+Z the next letters could land in the note. No run changed the note by a shortcut from the field. Keys on a button still reach Thymer.
+
+A focus that a script sets does not count for Thymer: the keys then went into the note. Tests must click, or use the tab key.
+
+`test/live/settings.live.js` uses the keyboard alone after the command that puts the focus into the panel:
+
+| Step | Result |
+| --- | --- |
+| Type "cm", go one letter to the left, and change a limit outside the field | The search field keeps the focus, the text and the caret: "om" then gives "comm" with the caret after "com" |
+| Search "commas", and turn the rule for many commas on | One rule is found. With the limit 4, a sentence with 2 commas gives no finding |
+| Type the limit 1 and press Tab | One finding, and the focus is in the next field |
+| Load the page again | The rule is on, the limit is 1, and the finding is there |
+| Type the limit 2 | No finding |
+
+At a quarter of the processor speed, with the layout of the panel: a search that shows 100 rules took 9 to 11 ms, and the group with 697 rules took 7 to 12 ms to open. It shows 100 of them.
