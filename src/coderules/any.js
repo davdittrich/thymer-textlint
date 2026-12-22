@@ -1,7 +1,7 @@
 // @ts-check
 // The code rules for every language. Each one gives the places of one problem, and rules/manual/any.json has its message.
 import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
-import { sentences } from '../words.js';
+import { firstWord, sentences } from '../words.js';
 
 /** @typedef {import('../words.js').Language} Language */
 /** @typedef {import('../limits.js').Limits} Limits */
@@ -11,9 +11,8 @@ import { sentences } from '../words.js';
  * @typedef {{ id: string, type: string, level: number, depth: number, text: string | null, bold: [number, number][] }} NoteLine
  */
 
-/** The first word that is no link, as the mark of the whole. @param {import('../words.js').Word[]} words @returns {Found[]} */
-function whole(words) {
-  const word = words.find((w) => w.text !== SEGMENT_MARK);
+/** The first word that is no link, as the mark of the whole. @param {{ start: number, text: string } | undefined} word @returns {Found[]} */
+function whole(word) {
   return word ? [{ offset: word.start, length: word.text.length, whole: true }] : [];
 }
 
@@ -38,7 +37,7 @@ export function unmatchedPair(text) {
 /** @param {string} text @param {Limits} limits @param {Language} language @returns {Found[]} */
 export function commaCount(text, { commasEn, commasDe }, language) {
   const most = language ? { en: commasEn, de: commasDe }[language] : Math.max(commasEn, commasDe);
-  return sentences(text, language).flatMap(({ words }) => (words.filter((w) => w.text === ',').length > most ? whole(words) : []));
+  return sentences(text, language).flatMap(({ words }) => (words.filter((w) => w.text === ',').length > most ? whole(words.find((w) => w.text !== SEGMENT_MARK)) : []));
 }
 
 /** Correct in English, from proselint. */
@@ -63,6 +62,6 @@ export function emptySection(lines) {
   return filled.flatMap(({ id, type, level, text }, i) => {
     const next = filled[i + 1];
     if (type !== 'heading' || text === null || (next && (next.type !== 'heading' || next.text === null || next.level > level))) return [];
-    return whole(sentences(text, null).flatMap((s) => s.words)).map((f) => ({ id, ...f }));
+    return whole(firstWord(text)).map((f) => ({ id, ...f }));
   });
 }

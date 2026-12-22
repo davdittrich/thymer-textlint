@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { compile, LAST } from '../rules/compile.js';
+import { build, changedIds, compile, LAST } from '../rules/compile.js';
+import { stressTexts } from '../rules/stress.js';
 
 const DECISIONS = {
   groups: { wordy: 'Wordy phrases', weak: 'Weak and vague words' },
@@ -17,13 +18,16 @@ const source = (name, more) => ({
   notices: [{ licence: 'MIT', file: 'LICENSE', copyright: `Copyright (c) ${name}` }], ...more,
 });
 /** Compiles entries `[list, entry, rule?]` of the source "one". */
-const run = (entries, { sources = [source('one')], decisions, last = 'one', manual } = {}) => compile({
-  sources, last, manual: { any: [], en: [], de: [], ...manual }, decisions: { ...DECISIONS, ...decisions },
-  text: (file, path) => `${path} of ${file.url}`,
+const run = (entries, options) => compile(input(entries, options));
+const input = (entries, { sources = [source('one')], decisions, last = 'one', manual, text = (file, path) => `${path} of ${file.url}` } = {}) => ({
+  // The number of entries is right, unless a test says otherwise.
+  sources: sources.map((s) => (s.reader ? { count: entries.length, ...s } : s)), last, manual: { any: [], en: [], de: [], ...manual }, decisions: { ...DECISIONS, ...decisions },
+  text,
   readers: { lists: (files, { name }) => {
     if (files.list) assert.deepEqual(files, { list: `list of https://example.test/${name}.tgz` });
     const all = entries.map(([list, entry, rule = { pattern: entry }]) => ({ id: `${name}:${list}:${entry}`, rule }));
-    return { entries: all.map(({ id }) => ({ id })), rules: all.flatMap(({ id, rule }) => (rule ? [{ from: [id], ...rule }] : [])) };
+    return { entries: all.map(({ id, rule }) => ({ id, ...(rule?.reason && { reason: rule.reason }) })), rules: all.flatMap(({ id, rule }) => (rule && !rule.reason ? [{ from: [id], ...rule }] : [])),
+      examples: Object.fromEntries(all.flatMap(({ id, rule }) => (rule?.example ? [[rule.exampleOf ?? id, rule.example]] : []))) };
   } },
 });
 
@@ -82,6 +86,35 @@ test('an entry without a rule shows its reason', () => {
   assert.deepEqual(run([['check', 'passive', null]]).coverage, { 'one:check:passive': { reason: 'Not built yet' } });
 });
 
+test('an entry with neither a rule nor a reason stops the build, and a reader can give the reason', () => {
+  assert.throws(() => run([['words', 'very'], ['words', 'lost', null]]), /one:words:lost/);
+  assert.deepEqual(run([['words', 'lost', { reason: 'needs word-class data' }]]).coverage, { 'one:words:lost': { reason: 'needs word-class data' } });
+});
+
+test('a name in "from" that no reader found stops the build', () => {
+  const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: ['one:words:vary'] };
+  assert.throws(() => run([['words', 'very']], { manual: { any: [rule] } }), /any\.check.*one:words:vary/);
+  assert.throws(() => run([['words', 'very', { from: ['one:words:very', 'one:words:vary'], pattern: 'very' }]]), /one:words:vary/);
+});
+
+test('another number of entries than "count" stops the build', () => {
+  const entries = [['words', 'very'], ['words', 'very']];
+  assert.throws(() => run(entries, { sources: [source('one', { count: 1 })] }), /2 entries in one.*says 1/);
+  assert.throws(() => run(entries, { sources: [source('one', { count: undefined })] }), /2 entries in one/);
+});
+
+test('the examples of the entries become those of their rules', () => {
+  const [very, many] = [{ bad: [{ text: 'very good', start: 0, end: 4 }], good: ['good'] }, { bad: [{ text: 'Very bad' }] }];
+  const entries = [['words', 'very', { pattern: 'very', example: very }], ['long', 'Very', { pattern: 'Very', example: many }], ['words', 'none', { reason: 'no', example: many }]];
+  assert.deepEqual(run(entries).examples, { 'en.very': { bad: [...very.bad, ...many.bad], good: ['good'] } });
+});
+
+test('an example that is missing, or that belongs to no entry, stops the build', () => {
+  const by = (example, exampleOf) => () => run([['words', 'very', { pattern: 'very', example, exampleOf }]]);
+  assert.throws(by({ bad: [], good: ['good'] }), /example.*one:words:very/);
+  assert.throws(by({ bad: [{ text: 'very' }] }, 'one:words:vary'), /example.*one:words:vary/);
+});
+
 test('a rule written by hand stands first and covers its entries, and a pattern of such an entry is no rule of its own', () => {
   const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: ['one:check:passive', 'one:words:was done'] };
   const { rules, coverage } = run([['words', 'very'], ['words', 'was done'], ['check', 'passive', null]], { manual: { any: [rule], en: [{ ...rule, id: 'en.other', group: 'weak', from: [], lt: true }] } });
@@ -96,6 +129,7 @@ test('a code rule without a message, with an unknown group or with the ID of ano
   assert.throws(by({ id: 'en.a', message: undefined }), /en\.a.*message/);
   assert.throws(by({ id: 'en.a', group: 'none' }), /en\.a.*group/);
   assert.throws(by({}), /en\.very/);
+  assert.throws(() => run([], { manual: { en: [rule, rule] } }), /double ID en\.very/);
 });
 
 test('a list without a group stops the build', () => {
@@ -112,6 +146,17 @@ test('skips the sources after the last included one and names them', () => {
   assert.throws(() => run([], { last: 'none' }), /none/);
 });
 
+test('a source without a notice, or with half of one, stops the build', () => {
+  const by = (notices, text) => () => run([], { sources: [source('one', { notices })], ...(text !== undefined && { text }) });
+  const [whole] = source('one').notices;
+  assert.throws(by(undefined), /one.*notice/);
+  assert.throws(by([]), /one.*notice/);
+  for (const part of ['licence', 'copyright', 'file']) assert.throws(by([{ ...whole, [part]: '' }]), /one.*notice/, part);
+  assert.throws(by([{ ...whole, archive: 'none.tgz' }]), /one.*notice/);
+  assert.throws(by([whole], (file, path) => (path === 'LICENSE' ? ' \n' : `${path} of ${file.url}`)), /one.*notice/);
+  assert.throws(() => run([], { sources: [source('zero', { reader: undefined, notices: [] }), source('one')] }), /zero.*notice/);
+});
+
 test('a notice names its archive, and a source without a licence file gets no text', () => {
   const { notice } = run([], { sources: [source('one', {
     files: ['a', 'b'].map((name) => ({ url: `https://example.test/${name}.tgz`, paths: [] })),
@@ -124,9 +169,62 @@ test('a notice names its archive, and a source without a licence file gets no te
   assert.doesNotMatch(notice, /package\.json of/);
 });
 
+test('names the IDs that disappeared, and those whose pattern changed', () => {
+  const rule = { id: 'en.a', group: 'wordy', pattern: ['a'], from: ['one:words:a'], on: false };
+  const code = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: [], on: true };
+  const before = [rule, { ...rule, id: 'en.b' }, { ...rule, id: 'en.c' }, { ...rule, id: 'en.d' }, code];
+  // Another group, source or replacement leaves the pattern as it is. A new rule is no news.
+  const after = [{ ...rule, group: 'weak', from: [], on: true, fix: ['x'] }, { ...rule, id: 'en.c', not: [['b']] }, { ...rule, id: 'en.d', pattern: ['d'] }, { ...rule, id: 'en.e' }, { ...code, code: 'other' }];
+  assert.deepEqual(changedIds(before, after), { gone: ['en.b'], changed: ['en.c', 'en.d', 'any.check'] });
+  assert.deepEqual(changedIds(before, before), { gone: [], changed: [] });
+});
+
+/** An engine with one more code rule, which is slow on purpose. */
+const SLOW_CODE = `data:text/javascript,${encodeURIComponent(`
+  import { createEngine as real } from '${new URL('../src/engine.js', import.meta.url)}';
+  const wait = (ms) => { const end = performance.now() + ms; while (performance.now() < end); return []; };
+  export const createEngine = (options) => (options.rules[0].code === 'lines' ? { lines: () => wait(150) }
+    : options.rules[0].code === 'note' ? { note: (lines) => wait(lines.length === 500 && lines.every((l) => l.text.length === 5000) ? 150 : 0) } : real(options));`)}`;
+const built = (entries, { slow, engine, ...options } = {}) => build({ ...input(entries, { ...options, decisions: { slow, ...options.decisions } }), engine });
+
+test('a slow expression stops the build, also one that never ends', async () => {
+  const entries = [['words', 'very'], ['words', 'aa', { pattern: [{ word: ['aa', { re: '(a+)+x' }] }] }]];
+  const { rules: { en: [, { id }] } } = run(entries);
+  await assert.rejects(built(entries), (e) => e.message.includes(id) && e.message.includes('(a+)+x') && !e.message.includes('en.very'));
+});
+
+test('a complete rule that is slow only in the engine stops the build', async () => {
+  // Each word of the line starts the exception again, and it fails at its last word.
+  const long = Array(200).fill('a').join(' ');
+  await assert.rejects(built([['words', 'a', { pattern: 'a', not: [`${long} b`] }]]), /en\.a (?:needs \d+ ms|gives no answer)/);
+});
+
+test('a slow code rule stops the build, for a line and for a note of 500 lines', async () => {
+  const rule = (scope, code) => ({ manual: { any: [{ id: `any.${code}`, group: 'wordy', code, scope, message: 'm', from: [] }] }, engine: SLOW_CODE });
+  await assert.rejects(built([], rule('line', 'lines')), /any\.lines needs \d+ ms/);
+  await assert.rejects(built([], rule('note', 'note')), /any\.note needs \d+ ms/);
+  assert.equal((await built([], { ...rule('line', 'lines'), slow: { 'any.lines': 'the control' } })).rules.any.length, 1);
+});
+
+test('a rule that the engine cannot run stops the build', async () => {
+  const rule = { id: 'any.none', group: 'wordy', code: 'none', scope: 'line', message: 'm', from: [] };
+  await assert.rejects(built([], { manual: { any: [rule] } }), /any\.none.*error/);
+  await assert.rejects(built([['words', 'a', { pattern: [{ word: ['a', { re: '(' }] }] }]]), /en\.one\.words\..*error/);
+});
+
+test('the stress texts have lines of 5,000 characters, and one of opening quotation marks without spaces', () => {
+  const texts = stressTexts({ pattern: ['in', { word: ['order', 'case'] }], not: [['so', 'in']] });
+  assert.ok(texts.every((t) => t.length === 5000 && !/[.!?…]/.test(t)));
+  assert.ok(texts.includes('„'.repeat(5000)) && texts.includes('“'.repeat(5000)));
+  for (const start of ['in order in order ', 'in in ', 'order order ', 'so in so in ', 'in in in in in in in in in order in in ']) assert.ok(texts.some((t) => t.startsWith(start)), start);
+});
+
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
   assert.equal(LAST, 'languagetool-notice');
+  const sources = json('sources.json').map((s) => s.name);
+  const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
+  assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);

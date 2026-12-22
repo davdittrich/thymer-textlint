@@ -28,5 +28,6 @@
   "cannotApply": {},
   "names": {
     "write-good:adverb:many": "en.many-adverb"
-  }
+  },
+  "slow": {}
 }

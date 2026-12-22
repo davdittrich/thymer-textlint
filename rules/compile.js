@@ -1,11 +1,13 @@
 // @ts-check
 // npm run rules: turns the sources in rules/cache/ into rules/built/ and NOTICE.md. The sources are data: nothing here runs them.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { sentences } from '../src/words.js';
 import { fetchSources, readCached } from './fetch.js';
 import { read as lists } from './readers/lists.js';
+import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
 export const LAST = 'languagetool-notice';
@@ -13,13 +15,15 @@ const READERS = { lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */
 /** @typedef {{ url: string, paths?: string[] }} SourceFile */
-/** @typedef {{ name: string, version: string, reader?: string, language?: 'en' | 'de' | 'any', files: SourceFile[],
+/** @typedef {{ name: string, version: string, reader?: string, count?: number, language?: 'en' | 'de' | 'any', files: SourceFile[],
  *   notices: { licence: string, copyright: string, file: string, archive?: string, note?: string }[] }} Source */
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
- *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string> }} Decisions */
+ *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
+ *   slow?: Record<string, string> }} Decisions slow: why a rule that needs over 100 ms may stay */
 /** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[] }} WordRule */
 /** @typedef {WordRule | (ManualRule & { on: boolean })} BuiltRule */
+/** @typedef {import('./readers/lists.js').Examples} Examples */
 
 /** The value of the most specific key: the entry, its list, or its source. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
 function lookup(table, entry) {
@@ -40,12 +44,16 @@ function idOf(language, pattern, entry) {
 
 /** @param {Source} source @param {(file: SourceFile, path: string) => string} text */
 function noticeOf({ name, version, files, notices }, text) {
+  if (!notices?.length) throw new Error(`${name} in sources.json has no notice`);
   const blocks = notices.map(({ licence, copyright, file, archive, note }) => {
-    const from = /** @type {SourceFile} */ (files.find((f) => !archive || basename(f.url) === archive));
+    const from = files.find((f) => !archive || basename(f.url) === archive);
+    // A source without a licence file names its licence only in package.json.
+    const hasText = basename(file ?? '') !== 'package.json';
+    const body = hasText && from && file ? text(from, file).trim() : '';
+    if (!licence || !copyright || !from || (hasText && !body)) throw new Error(`${name} in sources.json has a notice without a licence, a copyright line or a text`);
     const lines = [`${copyright}\nLicence: ${licence}`];
     if (note) lines.push(note);
-    // A source without a licence file names its licence only in package.json.
-    if (basename(file) !== 'package.json') lines.push(`\`\`\`text\n${text(from, file).trim()}\n\`\`\``);
+    if (hasText) lines.push(`\`\`\`text\n${body}\n\`\`\``);
     return lines.join('\n\n');
   });
   return [`## ${name}\n\nVersion: ${version}`, ...blocks].join('\n\n');
@@ -68,11 +76,14 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
   const ids = new Set();
   /** The ID of the rule written by hand that reports an entry. @type {Map<string, string>} */
   const covered = new Map();
+  /** By entry. @type {[string, Examples][]} */
+  const given = [];
 
   for (const language of /** @type {const} */ (['any', 'en', 'de'])) {
     for (const rule of manual[language]) {
       if (!rule.message) throw new Error(`${rule.id} in rules/manual/ has no message`);
       if (!decisions.groups[rule.group]) throw new Error(`${rule.id} in rules/manual/ has a group without a title in decisions.json`);
+      if (ids.has(rule.id)) throw new Error(`double ID ${rule.id} in rules/manual/`);
       ids.add(rule.id);
       rules[language].push({ ...rule, on: decisions.defaultOn.includes(rule.group) });
       for (const entry of rule.from) covered.set(entry, rule.id);
@@ -83,9 +94,13 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     if (!source.reader) continue; // an entry for the notice alone
     const language = /** @type {'any' | 'en' | 'de'} */ (source.language);
     const files = Object.fromEntries(source.files.flatMap((f) => (f.paths ?? []).map((path) => [path, text(f, path)])));
-    const found = readers[source.reader](files, source);
-    for (const { id } of found.entries) coverage[id] = { ...coverage[id], n: (coverage[id]?.n ?? 0) + 1 };
-    for (const { from: [entry], pattern: phrase, not: exceptions, fix } of found.rules) {
+    const read = readers[source.reader](files, source);
+    if (read.entries.length !== source.count) throw new Error(`the reader found ${read.entries.length} entries in ${source.name}, and "count" in sources.json says ${source.count}`);
+    given.push(...Object.entries(read.examples ?? {}));
+    for (const { id, reason } of read.entries) coverage[id] = { ...(reason && { reason }), ...coverage[id], n: (coverage[id]?.n ?? 0) + 1 };
+    for (const { from, pattern: phrase, not: exceptions, fix } of read.rules) {
+      for (const name of from) if (!coverage[name]) throw new Error(`a rule of ${source.name} names "${name}" in "from", and no reader found this entry`);
+      const [entry] = from;
       if (covered.has(entry)) continue; // the rule written by hand reports the same problem
       if (fix && !lookup(decisions.replaces, entry)) throw new Error(`"replaces" in decisions.json does not say that ${entry} has a replacement`);
       const pattern = positions(phrase, language);
@@ -107,14 +122,57 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       coverage[entry].rules = [rule.id];
     }
   }
+  for (const [entry, id] of covered) if (!coverage[entry]) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);
+  const missing = [];
   for (const [entry, item] of Object.entries(coverage)) {
     const byHand = covered.get(entry);
     if (byHand) item.rules = [byHand];
-    if (!item.rules) item.reason = lookup(decisions.cannotApply, entry);
+    if (item.rules) delete item.reason;
+    else item.reason = lookup(decisions.cannotApply, entry) || item.reason;
+    if (!item.rules && !item.reason) missing.push(entry);
     if (item.n === 1) delete item.n;
   }
+  if (missing.length) throw new Error(`${missing.length} entries have no rule and no reason: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', ...' : ''}`);
+  /** By rule ID. @type {Record<string, Required<Examples>>} */
+  const examples = {};
+  for (const [entry, { bad, good = [] }] of given) {
+    if (!coverage[entry]) throw new Error(`an example belongs to "${entry}", and no reader found this entry`);
+    if (!bad?.length) throw new Error(`no example of wrong text for ${entry}`);
+    // An entry without a rule has its reason in the coverage table.
+    for (const id of coverage[entry].rules ?? []) {
+      examples[id] ??= { bad: [], good: [] };
+      examples[id].bad.push(...bad);
+      examples[id].good.push(...good);
+    }
+  }
   const notice = `${['# Notices', 'Prose is under GPL-3.0-or-later. It holds data and code from these sources.', ...sources.slice(0, end).map((s) => noticeOf(s, text))].join('\n\n')}\n`;
-  return { rules, coverage, notice, skipped: sources.slice(end).map((s) => s.name) };
+  return { rules, coverage, examples, notice, skipped: sources.slice(end).map((s) => s.name) };
+}
+
+/** compile(), and it also refuses a slow rule. engine: the address of another engine, for the tests. @param {Parameters<typeof compile>[0] & { engine?: string }} input */
+export async function build({ engine, ...input }) {
+  const result = compile(input);
+  const slow = (await slowRules(result.rules, engine)).filter(({ id }) => !input.decisions.slow?.[id]);
+  if (slow.length) throw new Error(`rules that are too slow or that do not work:\n${slow.map((s) => s.problem).join('\n')}\nRun it again alone. "slow" in decisions.json can hold a reason to keep a rule.`);
+  return result;
+}
+
+/** The IDs that disappeared, and those whose pattern or code changed. @param {BuiltRule[]} before @param {BuiltRule[]} after */
+export function changedIds(before, after) {
+  const matching = (/** @type {any} */ { group, fix, message, from, on, lt, ...rest }) => JSON.stringify(rest);
+  const now = new Map(after.map((rule) => [rule.id, matching(rule)]));
+  const known = before.filter(({ id }) => now.has(id));
+  return { gone: before.filter(({ id }) => !now.has(id)).map(({ id }) => id), changed: known.filter((rule) => now.get(rule.id) !== matching(rule)).map(({ id }) => id) };
+}
+
+/** The rules of the last commit, or null outside a repository. @returns {BuiltRule[] | null} */
+function committedRules() {
+  try {
+    return ['any', 'en', 'de'].flatMap((name) => JSON.parse(execFileSync('git', ['show', `HEAD:./built/${name}.json`],
+      { cwd: import.meta.dirname, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })));
+  } catch {
+    return null;
+  }
 }
 
 /** JSON with one line per item, so a changed rule is one changed line. @param {object} value */
@@ -128,14 +186,17 @@ function lines(value) {
 if (import.meta.main) {
   const json = (/** @type {string} */ name) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
   await fetchSources();
-  const { rules, coverage, notice, skipped } = compile({
+  const { rules, coverage, examples, notice, skipped } = await build({
     sources: json('sources.json'), decisions: json('decisions.json'),
     manual: { any: json('manual/any.json'), en: json('manual/en.json'), de: json('manual/de.json') }, last: LAST, readers: READERS,
     text: (file, path) => readCached(file.url, path),
   });
   mkdirSync(new URL('built/', import.meta.url), { recursive: true });
-  for (const [name, content] of Object.entries({ ...rules, coverage })) writeFileSync(new URL(`built/${name}.json`, import.meta.url), lines(content));
+  for (const [name, content] of Object.entries({ ...rules, coverage, examples })) writeFileSync(new URL(`built/${name}.json`, import.meta.url), lines(content));
   writeFileSync(new URL('../NOTICE.md', import.meta.url), notice);
   console.log(`rules: ${Object.entries(rules).map(([name, list]) => `${list.length} ${name}`).join(', ')}. Entries: ${Object.keys(coverage).length}`);
   console.log(`last included source: ${LAST}. Skipped: ${skipped.join(', ') || 'none'}`);
+  const before = committedRules();
+  const { gone, changed } = changedIds(before ?? [], Object.values(rules).flat());
+  console.log(before ? `since the last commit, IDs that disappeared: ${gone.join(', ') || 'none'}. IDs with another pattern: ${changed.join(', ') || 'none'}` : 'no committed rules to compare the IDs with');
 }

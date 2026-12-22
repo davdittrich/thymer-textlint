@@ -49,7 +49,8 @@ function fixes(alternatives) {
 }
 
 /** @typedef {{ from: string[], pattern: string | import('../../src/engine.js').Position[], not?: string[], fix?: string[] }} SourceRule a text is a phrase */
-/** @typedef {{ entries: { id: string }[], rules: SourceRule[] }} Read */
+/** @typedef {{ bad: { text: string, start?: number, end?: number, fixes?: string[] }[], good?: string[] }} Examples start and end: the marked part of a wrong text */
+/** reason: why this entry has no rule. examples: by entry ID. @typedef {{ entries: { id: string, reason?: string }[], rules: SourceRule[], examples?: Record<string, Examples> }} Read */
 
 /** @param {string} name @param {string[]} texts */
 const phrases = (name, texts) => texts.map((entry) => ({ list: name, entry, pattern: entry }));

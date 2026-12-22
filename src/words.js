@@ -60,3 +60,9 @@ export function sentences(text, language) {
     return { start, words: language === 'en' ? splitContractions(words) : words };
   });
 }
+
+/** The first word that is no link. It reads no further, because a rule for the whole note calls this for many lines. @param {string} text */
+export function firstWord(text) {
+  for (const { 0: word, index } of text.matchAll(TOKEN)) if (word !== SEGMENT_MARK) return { start: index, text: word };
+  return undefined;
+}
