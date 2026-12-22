@@ -1,6 +1,6 @@
 // The runner of the tests inside Thymer: node test/live/run.js [file]. See "Inside Thymer" in the design.
 import { spawn } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -10,11 +10,15 @@ import { removePlugin } from './plugin.js';
 
 const VARIABLES = ['PROSE_WORKSPACE_LT', 'PROSE_WORKSPACE_ALONE', 'PROSE_DESKTOP_APP'];
 const LT_SERVER = 'https://api.languagetoolplus.com/*';
-// Not yet confirmed in a signed-in Thymer: the SDK has no call for the workspace name, so the runner reads the
-// account button of the sidebar. A wrong selector finds nothing, and the runner refuses to run.
-const WORKSPACE_NAME = '.sidebar-account-name';
+// The SDK has no call for the workspace name, so the runner reads the workspace button (seen in Thymer 1.0.20).
+// A wrong selector finds nothing, and the runner refuses to run.
+const WORKSPACE_NAME = '.id--workspace-button .overflow-ellipsis';
+const HELPER = 'Prose helper';
+// Thymer drops a write when the page closes right after it (thymer-jira, docs/probe-results.md, kvl7.69).
+const SETTLE_MS = 10000;
 // The test browser keeps its own profile, so one sign-in is enough and the everyday profile stays untouched.
 const PROFILE = join(homedir(), '.local/share/thymer-textlint/chromium');
+const signedOut = () => Object.assign(new Error('not signed in'), { code: 'SIGNED_OUT' });
 
 /** @param {{ type: string, url: string }[]} targets the first page of a Thymer account */
 export const thymerTarget = (targets) => targets.find((t) => t.type === 'page' && URL.canParse(t.url)
@@ -50,11 +54,45 @@ export async function connectOrStart({ cdp = CDP, port, start, timeoutMs = 60000
   return client;
 }
 
+/** Closes the program on `port`. */
+export async function closeProgram({ cdp = CDP, port }) {
+  const client = await cdp({ port });
+  // The program often ends the connection before it answers.
+  await client.Browser.close().catch(() => {});
+}
+
 // The functions below run in the page. They reach only its globals.
-const readName = (selector) => document.querySelector(selector)?.textContent.trim() || null;
+const readAccount = (selector) => {
+  const name = document.querySelector(selector)?.textContent.trim();
+  return name ? { name } : document.querySelector('input[type=password]') && { signedOut: true };
+};
+const hotReloadName = () => { const { hotReloadEnabled, name } = window.debugPing?.() ?? {}; return hotReloadEnabled ? name : null; };
+const findOrCreateHost = async ({ data }, name) => {
+  const found = (await data.getAllGlobalPlugins()).find((p) => p.getName() === name);
+  if (found) return found.getGuid();
+  const host = await data.createGlobalPlugin();
+  if (!await host?.savePlugin({ ver: 1, name, icon: 'ti-flask', custom: {} }, 'class Plugin extends AppPlugin {}')) throw new Error(`Thymer did not create "${name}"`);
+  return host.getGuid();
+};
+const HOT_RELOAD = ['enabled', 'code', 'config', 'css'].map((k) => `hotreload-${k}`);
+const SAVED_HOT_RELOAD = 'thymer-prose-live:hotreload';
+const setHotReload = (plugin, guid, keys, saved) => {
+  // Another plugin has hot reload: the runner gives it back at the end.
+  if (localStorage.getItem(keys[0])) localStorage.setItem(saved, JSON.stringify(keys.map((k) => [k, localStorage.getItem(k)])));
+  for (const key of keys) localStorage.setItem(key, '');
+  localStorage.setItem(keys[0], JSON.stringify({ wsguid: plugin.getWorkspaceGuid(), guid }));
+};
+const giveBackHotReload = (saved) => {
+  const values = JSON.parse(localStorage.getItem(saved) ?? 'null');
+  if (!values) return false;
+  for (const [key, value] of values) value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
+  localStorage.removeItem(saved);
+  return true;
+};
 const owned = (key) => JSON.parse(localStorage.getItem(key) ?? '[]');
 const createScratch = async (key) => {
-  const [collection] = await window.proseHelper.data.getAllCollections();
+  const collections = await window.proseHelper.data.getAllCollections();
+  const collection = collections.find((c) => c.getName() === 'Notes') ?? collections.find((c) => !c.isJournalPlugin());
   const guid = collection.createRecord(`Prose scratch ${Date.now()}`);
   if (!guid) throw new Error('createRecord gave no note');
   localStorage.setItem(key, JSON.stringify([...JSON.parse(localStorage.getItem(key) ?? '[]'), guid]));
@@ -65,14 +103,18 @@ const trashScratch = (key, guid) => {
   if (!notes.includes(guid)) throw new Error('the runner did not create this note');
   const record = window.proseHelper.data.getRecord(guid);
   if (!record) return false;
+  // shortcut: the note stays in the list, so the next run trashes it again if Thymer lost this call. The list only
+  // grows, by 40 bytes per note. Shorten it when it gets slow.
   record.trash();
-  localStorage.setItem(key, JSON.stringify(notes.filter((n) => n !== guid)));
   return true;
 };
 const savePlaceholder = (key) => {
   const stored = JSON.parse(localStorage.getItem(key) ?? 'null');
   if (stored?.apiKey || stored?.username) return;
   localStorage.setItem(key, JSON.stringify({ username: 'placeholder', apiKey: 'placeholder', savedAt: Date.now() }));
+};
+const removePlaceholder = (key) => {
+  if (JSON.parse(localStorage.getItem(key) ?? 'null')?.username === 'placeholder') localStorage.removeItem(key);
 };
 const switchLt = async (key, on) => {
   const { data } = window.proseHelper;
@@ -116,11 +158,45 @@ async function answerLt({ Network, Fetch }) {
 }
 
 /**
+ * Runs `fn(plugin, ...args)` in the page, with any loaded plugin as the first argument. The debugger finds the plugins
+ * in memory, so this needs no hot reload.
+ */
+async function withPlugin({ Runtime }, fn, ...args) {
+  const { result: base } = await Runtime.evaluate({
+    expression: '(() => { let p = JournalCorePlugin.prototype; for (let up; (up = Object.getPrototypeOf(p)) !== Object.prototype;) p = up; return p; })()',
+  });
+  const { objects } = await Runtime.queryObjects({ prototypeObjectId: base.objectId });
+  const { result, exceptionDetails } = await Runtime.callFunctionOn({
+    objectId: objects.objectId,
+    functionDeclaration: `async function (...args) { return (${fn})(this.find((p) => p.data?.createGlobalPlugin && p.getWorkspaceGuid), ...args); }`,
+    arguments: args.map((value) => ({ value })), awaitPromise: true, returnByValue: true,
+  });
+  if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text);
+  return result.value;
+}
+
+/** Points hot reload at the plugin "Prose helper", which it creates once. Never at a plugin of another project. */
+async function enableHotReload(client, evaluate, { timeoutMs, settleMs }) {
+  if (await evaluate((key) => localStorage.getItem(key) !== null, HOT_RELOAD[0]) && await until(() => evaluate(hotReloadName), timeoutMs) === HELPER) return;
+  // Thymer loads all plugins in one step. Before that step the helper would look absent, and a second one would follow.
+  const loaded = await until(() => withPlugin(client, (plugin) => Boolean(plugin)).catch(() => false), timeoutMs);
+  if (!loaded) throw new Error('Thymer loaded no plugin, so hot reload cannot start');
+  const guid = await withPlugin(client, findOrCreateHost, HELPER);
+  await withPlugin(client, setHotReload, guid, HOT_RELOAD, SAVED_HOT_RELOAD);
+  await sleep(settleMs);
+  await client.Page.reload();
+  // The name shows last, about one second after the plugins.
+  const ready = async () => await evaluate(hotReloadName) === HELPER && (await evaluate(readAccount, WORKSPACE_NAME))?.name;
+  if (await until(() => ready().catch(() => false), timeoutMs)) return;
+  throw new Error('Thymer did not enable hot reload on "Prose helper"');
+}
+
+/**
  * A session in the test workspace `workspace` ('ALONE' or 'LT'). It refuses before it changes anything, then removes
  * what a stopped run left.
- * @param {{ env: Record<string, string | undefined>, workspace?: 'ALONE' | 'LT', connect: () => Promise<any>, timeoutMs?: number }} options
+ * @param {{ env: Record<string, string | undefined>, workspace?: 'ALONE' | 'LT', connect: () => Promise<any>, timeoutMs?: number, settleMs?: number }} options
  */
-export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 60000 }) {
+export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 60000, settleMs = SETTLE_MS }) {
   const missing = VARIABLES.filter((name) => !env[name]);
   if (missing.length) throw new Error(`set ${missing.join(', ')}`);
   const client = await connect();
@@ -133,46 +209,57 @@ export async function open({ env, workspace = 'ALONE', connect, timeoutMs = 6000
   };
   try {
     const expected = env[`PROSE_WORKSPACE_${workspace}`];
-    const name = await until(() => evaluate(readName, WORKSPACE_NAME), timeoutMs);
+    const account = await until(() => evaluate(readAccount, WORKSPACE_NAME), timeoutMs);
+    if (account?.signedOut) throw signedOut();
+    const name = account?.name;
     // The name that was found is not printed: it can be private.
     if (name !== expected) throw new Error(`the open workspace ${name ? 'is not' : 'shows no name, so it cannot be'} PROSE_WORKSPACE_${workspace}`);
     const answered = await answerLt(client);
 
-    if (!await until(() => evaluate(() => typeof window.refreshPlugin === 'function'), timeoutMs)) {
-      throw new Error('hot reload is not enabled on an empty plugin of this workspace');
-    }
+    await enableHotReload(client, evaluate, { timeoutMs, settleMs });
     const helper = readFileSync(new URL('./helper.js', import.meta.url), 'utf8');
-    const pushed = await evaluate((code) => {
+    const pushed = await evaluate((code, name) => {
       delete window.proseHelper;
-      return window.refreshPlugin(code, JSON.stringify({ ver: 1, name: 'Prose helper', icon: 'ti-flask', custom: {} }));
-    }, helper);
+      return window.refreshPlugin(code, JSON.stringify({ ver: 1, name, icon: 'ti-flask', custom: {} }));
+    }, helper, HELPER);
     if (pushed?.success === false) throw new Error('hot reload refused the helper');
     const ws = await until(() => evaluate(() => window.proseHelper?.ws), timeoutMs);
     if (!ws) throw new Error('the helper did not start');
 
     const notes = `thymer-prose-live:${ws}:notes`;
+    const credentials = `thymer-lt:${ws}:creds`;
     const stoppedLt = `thymer-prose-live:${ws}:lt`;
     const session = {
       evaluate,
-      createNote: () => evaluate(createScratch, notes),
-      trash: (guid) => evaluate(trashScratch, notes, guid),
+      // While Thymer reloads its list of notes, getRecord does not find a new note for some milliseconds.
+      async createNote() {
+        const guid = await evaluate(createScratch, notes);
+        if (!await until(() => evaluate((id) => window.proseHelper.data.getRecord(id) !== null, guid), timeoutMs)) throw new Error('Thymer does not show the new note');
+        return guid;
+      },
+      trash: async (guid) => await until(() => evaluate(trashScratch, notes, guid), timeoutMs) === true,
       setLt: (on) => evaluate(switchLt, stoppedLt, on),
       async sweep() {
         if (await evaluate((key) => localStorage.getItem(key) !== null, stoppedLt)) await session.setLt(true);
-        for (const guid of await evaluate(owned, notes)) await session.trash(guid);
+        for (const guid of await evaluate(owned, notes)) await evaluate(trashScratch, notes, guid);
+        await evaluate(removePlaceholder, credentials);
       },
       async close() {
         try {
           await session.sweep();
           await removePlugin(session);
           await answered();
+          if (await evaluate(giveBackHotReload, SAVED_HOT_RELOAD)) {
+            await sleep(settleMs);
+            await client.Page.reload();
+          }
         } finally {
           await client.close();
         }
       },
     };
-    if (workspace === 'LT') await evaluate(savePlaceholder, `thymer-lt:${ws}:creds`);
     await session.sweep();
+    if (workspace === 'LT') await evaluate(savePlaceholder, credentials);
     return session;
   } catch (error) {
     await client.close();
@@ -186,24 +273,53 @@ function launch(command, args) {
   child.unref();
 }
 
-/** Runs each file on the web and on the desktop. A file exports `default(session)` and, if it needs LT, `workspace = 'LT'`. */
-async function main(files, env) {
-  const clients = [
-    ['web', 9222, () => launch('chromium', ['--remote-debugging-port=9222', `--user-data-dir=${PROFILE}`, '--no-first-run', '--restore-last-session'])],
-    ['desktop', 9223, () => launch(env.PROSE_DESKTOP_APP, ['--remote-debugging-port=9223'])],
-  ];
-  const all = files.length ? files : readdirSync(import.meta.dirname).filter((f) => f.endsWith('.live.js')).map((f) => join(import.meta.dirname, f));
-  for (const [platform, port, start] of clients) {
-    for (const file of all) {
-      const { default: run, workspace } = await import(pathToFileURL(resolve(file)).href);
-      const session = await open({ env, workspace, connect: () => connectOrStart({ port, start }) });
-      try {
-        await run(session);
-      } finally {
-        await session.close();
+/**
+ * Runs each file on each client. A file exports `default(session)` and, if it needs LT, `workspace = 'LT'`.
+ * A client that is not signed in is skipped with a line, because only a person can sign in.
+ */
+export async function runClients({ clients, files, env, log = console.log, ...options }) {
+  let passed = 0;
+  for (const [platform, connect] of clients) {
+    try {
+      for (const file of files) {
+        const { default: run, workspace } = await import(file);
+        const session = await open({ env, workspace, connect, ...options });
+        try {
+          await run(session);
+        } finally {
+          await session.close();
+        }
+        log(`pass ${platform} ${file}`);
+        passed++;
       }
-      console.log(`pass ${platform} ${file}`);
+    } catch (error) {
+      if (error.code !== 'SIGNED_OUT') throw error;
+      log(`NOT TESTED ${platform}: not signed in`);
     }
+  }
+  if (!passed) throw new Error('no client was tested');
+}
+
+async function main(args, env) {
+  const files = args.length ? args : readdirSync(import.meta.dirname).filter((f) => f.endsWith('.live.js')).map((f) => join(import.meta.dirname, f));
+  const started = [];
+  const client = (port, start) => () => connectOrStart({ port, start: () => { start(); started.push(port); } });
+  try {
+    await runClients({
+      env,
+      files: files.map((f) => pathToFileURL(resolve(f)).href),
+      clients: [
+        ['web', client(9222, () => {
+          if (!existsSync(PROFILE)) throw signedOut();
+          launch('chromium', ['--remote-debugging-port=9222', `--user-data-dir=${PROFILE}`, '--no-first-run', '--restore-last-session']);
+        })],
+        ['desktop', client(9223, () => launch(env.PROSE_DESKTOP_APP, ['--remote-debugging-port=9223']))],
+      ],
+    });
+  } finally {
+    // An open debugger port lets any local program control Thymer, so the runner closes what it started.
+    if (started.length) await sleep(SETTLE_MS);
+    for (const port of started) await closeProgram({ port }).catch((error) => console.error(`the program on port ${port} did not close (${error.code ?? error.name})`));
   }
 }
 

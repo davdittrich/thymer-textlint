@@ -22,16 +22,19 @@ Open an issue with an example sentence, the better sentence and the source of th
 
 ## Tests inside Thymer
 
-Use two test workspaces only, one with LanguageTool and one without. The tests create notes and move them to the trash.
+The tests create notes with the title "Prose scratch" and a number, and move them to the trash. They never change a note that they did not create.
 
-1. Set `PROSE_WORKSPACE_LT`, `PROSE_WORKSPACE_ALONE` (the workspace names) and `PROSE_DESKTOP_APP` (the path of the desktop app).
-2. Sign in once in the test browser (profile `~/.local/share/thymer-textlint/chromium`) and in the desktop app.
-3. In each test workspace, in the test browser and in the desktop app, enable hot reload once on an empty plugin.
-4. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`.
+1. Write a file `.env` with `PROSE_WORKSPACE_LT` and `PROSE_WORKSPACE_ALONE` (the names of the test workspaces with and without LanguageTool) and `PROSE_DESKTOP_APP` (the path of the desktop app). Git ignores this file. With one workspace, use its name twice.
+2. Sign in once in the desktop app. To test the web too, start `chromium --user-data-dir="$HOME/.local/share/thymer-textlint/chromium"`, sign in to Thymer and close the browser.
+3. Run `npm ci`, then `npm run test:live`. To run one file: `npm run test:live -- test/live/scratch.live.js`.
 
-The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. Close both programs after the tests.
+The runner skips a client that is not signed in and prints `NOT TESTED`. It fails if it tested no client.
 
-The runner answers the requests of LanguageTool itself while it is connected. After a run, LanguageTool in an open test workspace sends requests to its server again.
+In each workspace, the runner creates one empty plugin, "Prose helper", and enables hot reload on it. Both stay for the next run. If another plugin has hot reload, it gets it back after the run.
+
+The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. The runner closes the programs that it started. If you stop a run, close them yourself.
+
+The runner answers the requests of LanguageTool itself while it is connected. After a run, LanguageTool in an open workspace sends requests to its server again.
 
 ## License
 

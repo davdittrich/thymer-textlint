@@ -1267,7 +1267,7 @@ All files are new, except `docs/probe-results.md`. `docs/trial/` stays as a reco
 
 | File | Stage | Cases |
 | --- | --- | --- |
-| `test/live/run.js` | 0 | Connects through the Chrome debugger, port 9222 for the browser and 9223 for the desktop app. Starts the app with that port if needed. Prepares the plugins, as described below. Creates its scratch notes in the first collection of the test workspace with `createRecord`. This gives the ID of the note, or null, which stops the run. Deletes them with `trash`. A collection is a set of notes in Thymer |
+| `test/live/run.js` | 0 | Connects through the Chrome debugger, port 9222 for the browser and 9223 for the desktop app. Starts the app with that port if needed. Prepares the plugins, as described below. Creates its scratch notes in the collection "Notes", or else in the first collection that is not a journal, with `createRecord`. This gives the ID of the note, or null, which stops the run. Deletes them with `trash`. A collection is a set of notes in Thymer |
 | `test/live/helper.js` | 0 | The helper plugin for hot reload, see [Bundle](#bundle) |
 | `test/live/plugin.js` | 0 | Finds the plugin "Prose (test)" or creates it, loads a bundle into it, and moves it to the trash at the end of the tests. `dev.js` uses it too and keeps the plugin |
 | `test/live/start.live.js` | 0 | T1, T6, and a bundle just under 5 MiB |
@@ -1277,11 +1277,11 @@ All files are new, except `docs/probe-results.md`. `docs/trial/` stays as a reco
 
 `npm run test:live -- <file>` runs one file. The runner works in these steps:
 
-1. It reads three environment variables: `PROSE_WORKSPACE_LT` and `PROSE_WORKSPACE_ALONE` (the names of two test workspaces, one with LT and one without) and `PROSE_DESKTOP_APP` (the path of the desktop app).
-2. A person has enabled hot reload once per workspace, on an empty plugin. The runner puts the helper of [Bundle](#bundle) there, which gives the test access to `data` of the SDK.
+1. It reads three environment variables: `PROSE_WORKSPACE_LT` and `PROSE_WORKSPACE_ALONE` (the names of two test workspaces, one with LT and one without) and `PROSE_DESKTOP_APP` (the path of the desktop app). `npm run test:live` also reads them from the ignored file `.env`. Both names can be the same workspace. It skips a client that is not signed in and says so.
+2. It creates the empty plugin "Prose helper" once per workspace and enables hot reload on it, without a person. If another plugin has hot reload in this client, that plugin gets it back at the end. The runner puts the helper of [Bundle](#bundle) there, which gives the test access to `data` of the SDK.
 3. `test/live/plugin.js` looks for the plugin "Prose (test)". Only if it is missing, it creates the plugin with `createGlobalPlugin()`. It fills it with `savePlugin` (configuration and code) and `saveCSS`.
 4. It stops and starts LT with `trashPlugin()` and `untrashPlugin()`. These calls return nothing, so the runner waits until the highlight `lt-issue` is gone or back.
-5. It answers all requests of LT to its server locally through the Chrome debugger (`Fetch`), after a fixed 200 ms. The tests therefore send no text to a server and need no real key. If none is stored, the runner saves the word "placeholder" as the user name and the key of LT in the test workspace. In a test in Node, LT 0.2.0 sent its request with this key.
+5. It answers all requests of LT to its server locally through the Chrome debugger (`Fetch`), after a fixed 200 ms. The tests therefore send no text to a server and need no real key. If none is stored, the runner saves the word "placeholder" as the user name and the key of LT in the test workspace, and removes it at the end. In a test in Node, LT 0.2.0 sent its request with this key.
 
 These calls are in the SDK types. Stage 0 confirms that they work this way.
 
@@ -1335,7 +1335,6 @@ The owner is needed at two times: once at the start, and once before the publica
 | --- | --- |
 | Start: sign in to Thymer in the test browser profile and the desktop app, if they are not signed in yet. The runner keeps the profile. A second browser profile is needed only if a second tab cannot act as another device | A program must not enter the password |
 | Start: approve the question to the LanguageTool project before it is posted | It is public |
-| Start: enable hot reload once per test workspace, on an empty plugin | Thymer offers this only as a button. Stage 0 looks for a way without a person |
 | End: answer the decision list once | It holds the owner's choices of behaviour |
 | Start: name a collection whose notes the runner may read on this computer for T3. The runner copies them to a folder outside the repository and deletes the copies after the report. Without this, T3 uses public texts in both languages, and the decision list says so | Only the owner can allow this |
 | End: approve the GitHub repository, the first push and the release, in the same answer | They publish something |

@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { setImmediate as flush } from 'node:timers/promises';
-import { connectOrStart, open, thymerTarget } from './live/run.js';
+import { closeProgram, connectOrStart, open, runClients, thymerTarget } from './live/run.js';
 import { loadPlugin, removePlugin } from './live/plugin.js';
 import scratch from './live/scratch.live.js';
 
 const ENV = { PROSE_WORKSPACE_LT: 'Test LT', PROSE_WORKSPACE_ALONE: 'Test Alone', PROSE_DESKTOP_APP: '/opt/thymer' };
 
 /** A Thymer page: the globals that the runner's expressions reach, in their own realm. */
-function fakePage({ workspace = 'Test Alone', hotReload = true } = {}) {
+function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restoresHotReload = true, signedOut = false } = {}) {
   const records = new Map();
   const note = (guid) => {
     const record = { trashed: false, trash() { record.trashed = true; } };
@@ -18,6 +18,7 @@ function fakePage({ workspace = 'Test Alone', hotReload = true } = {}) {
   };
   note('foreign');
   let next = 0;
+  let hidden = 0;
   const plugins = [];
   const highlights = new Set(['lt-issue']);
   const plugin = (name) => {
@@ -34,29 +35,43 @@ function fakePage({ workspace = 'Test Alone', hotReload = true } = {}) {
     return p;
   };
   plugin('LanguageTool');
+  plugin('Other plugin');
+  if (hotReload === 'Prose helper') plugin(hotReload);
+  const collection = (name, prefix, isJournal = false) => ({
+    getName: () => name,
+    isJournalPlugin: () => isJournal,
+    createRecord: () => { const guid = `${prefix}-${++next}`; note(guid); return guid; },
+  });
   const data = {
-    getAllCollections: async () => [{ createRecord: () => { const guid = `note-${++next}`; note(guid); return guid; } }],
-    getRecord: (guid) => records.get(guid) ?? null,
+    getAllCollections: async () => [collection('Journal', 'journal', true), collection('Tickets', 'ticket'), collection('Notes', 'note')],
+    // Thymer does not return a note from the trash.
+    getRecord: (guid) => (hidden-- <= 0 && records.get(guid)?.trashed === false ? records.get(guid) : null),
     getAllGlobalPlugins: async () => [...plugins],
     getPluginByGuid: (guid) => plugins.find((p) => p.guid === guid) ?? null,
     createGlobalPlugin: async () => plugin('New Plugin'),
   };
   const storage = new Map();
   const globals = vm.createContext({
-    document: { querySelector: () => (workspace === null ? null : { textContent: ` ${workspace} ` }) },
+    document: { querySelector: (selector) => (selector.includes('password') ? (signedOut ? {} : null)
+      : workspace === null || signedOut ? null : { textContent: ` ${workspace} ` }) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     CSS: { highlights: { has: (name) => highlights.has(name) } },
     setTimeout, data,
   });
   globals.window = globals;
   const pushed = [];
-  if (hotReload) {
-    globals.refreshPlugin = async (code) => {
-      pushed.push(code);
-      vm.runInContext(`{ class AppPlugin { constructor() { this.data = data; } getWorkspaceGuid() { return 'ws1'; } }\n${code}\nnew Plugin().onLoad(); }`, globals);
-      return { success: true };
-    };
-  }
+  if (hotReload) storage.set('hotreload-enabled', JSON.stringify({ wsguid: 'ws1', guid: plugins.find((p) => p.name === hotReload).guid }));
+  let active = null;
+  let reloads = 0;
+  const load = () => { if (restoresHotReload) active = plugins.find((p) => p.guid === JSON.parse(storage.get('hotreload-enabled') ?? '{}').guid) ?? null; };
+  load();
+  globals.debugPing = () => ({ hotReloadEnabled: active !== null, name: active?.name ?? null });
+  globals.refreshPlugin = async (code) => {
+    if (!active) return { success: false };
+    pushed.push([active.name, code]);
+    vm.runInContext(`{ class AppPlugin { constructor() { this.data = data; } getWorkspaceGuid() { return 'ws1'; } }\n${code}\nnew Plugin().onLoad(); }`, globals);
+    return { success: true };
+  };
   const calls = [];
   let paused;
   const client = {
@@ -68,7 +83,12 @@ function fakePage({ workspace = 'Test Alone', hotReload = true } = {}) {
           return { result: {}, exceptionDetails: { exception: { description: `${error.name}: ${error.message}` } } };
         }
       },
+      queryObjects: async () => ({ objects: { objectId: 'plugins' } }),
+      callFunctionOn: async ({ functionDeclaration, arguments: args }) => ({
+        result: { value: await vm.runInContext(`(${functionDeclaration})`, globals).apply([{}, { data }, { data, getWorkspaceGuid: () => 'ws1' }], args.map((a) => a.value)) },
+      }),
     },
+    Page: { reload: async () => { reloads++; load(); } },
     Network: { enable: async () => {}, setBypassServiceWorker: async (a) => { calls.push(['bypass', a]); } },
     Fetch: {
       enable: async (a) => { calls.push(['enable', a]); },
@@ -78,10 +98,10 @@ function fakePage({ workspace = 'Test Alone', hotReload = true } = {}) {
     },
     close: async () => {},
   };
-  return { client, records, plugins, storage, pushed, calls, pause: (event) => paused(event), connect: async () => client };
+  return { client, records, plugins, storage, pushed, calls, reloads: () => reloads, hideRecords: (reads) => { hidden = reads; }, pause: (event) => paused(event), connect: async () => client };
 }
 
-const openOn = (page, more) => open({ env: ENV, connect: page.connect, timeoutMs: 50, ...more });
+const openOn = (page, more) => open({ env: ENV, connect: page.connect, timeoutMs: 50, settleMs: 0, ...more });
 
 test('refuses to run when a workspace variable is missing, before it connects', async () => {
   for (const name of Object.keys(ENV)) {
@@ -93,7 +113,7 @@ test('refuses to run when a workspace variable is missing, before it connects', 
 
 test('refuses to run when the open workspace has another name, and changes nothing', async () => {
   for (const workspace of ['My private notes', null]) {
-    const page = fakePage({ workspace });
+    const page = fakePage({ workspace, hotReload: null });
     await assert.rejects(openOn(page), /workspace/);
     assert.equal(page.pushed.length, 0);
     assert.equal(page.storage.size, 0);
@@ -101,8 +121,67 @@ test('refuses to run when the open workspace has another name, and changes nothi
   }
 });
 
-test('refuses to run without hot reload', async () => {
-  await assert.rejects(openOn(fakePage({ hotReload: false })), /hot reload/);
+test('refuses to run when Thymer does not enable hot reload', async () => {
+  const page = fakePage({ hotReload: null, restoresHotReload: false });
+  await assert.rejects(openOn(page), /hot reload/);
+  assert.equal(page.pushed.length, 0);
+});
+
+test('creates "Prose helper" once and enables hot reload on it without a click', async () => {
+  const page = fakePage({ hotReload: null });
+  await (await openOn(page)).close();
+  await openOn(page);
+  assert.equal(page.plugins.filter((p) => p.name === 'Prose helper').length, 1);
+  assert.deepEqual(page.pushed.map(([name]) => name), ['Prose helper', 'Prose helper']);
+  assert.equal(page.reloads(), 1);
+});
+
+test('gives hot reload back to the plugin that had it, also after a stopped run', async () => {
+  const page = fakePage({ hotReload: 'Other plugin' });
+  page.storage.set('hotreload-code', 'their code');
+  const before = [...page.storage];
+  await openOn(page);
+  const session = await openOn(page);
+  assert.deepEqual(new Set(page.pushed.map(([name]) => name)), new Set(['Prose helper']));
+  await session.close();
+  assert.deepEqual([...page.storage].filter(([key]) => key.startsWith('hotreload-') && page.storage.get(key)), before);
+  assert.equal(page.reloads(), 2);
+});
+
+test('creates its note in "Notes", and never in the journal', async () => {
+  const session = await openOn(fakePage());
+  assert.match(await session.createNote(), /^note-/);
+});
+
+test('trashes a note again when Thymer lost the trash call', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  const guid = await session.createNote();
+  await session.close();
+  page.records.get(guid).trashed = false;
+  await openOn(page);
+  assert.equal(page.records.get(guid).trashed, true);
+});
+
+test('waits for a note that Thymer does not show for a moment', async () => {
+  const page = fakePage();
+  const session = await openOn(page, { timeoutMs: 2000 });
+  page.hideRecords(1);
+  const guid = await session.createNote();
+  assert.equal(await session.evaluate((id) => window.proseHelper.data.getRecord(id) !== null, guid), true);
+  page.hideRecords(1);
+  assert.equal(await session.trash(guid), true);
+});
+
+test('skips a client that is not signed in, and fails when no client is left', async () => {
+  const file = new URL('./live/scratch.live.js', import.meta.url).href;
+  const out = fakePage({ signedOut: true });
+  const lines = [];
+  const options = { env: ENV, files: [file], log: (line) => lines.push(line), timeoutMs: 50, settleMs: 0 };
+  await runClients({ ...options, clients: [['web', out.connect], ['desktop', fakePage().connect]] });
+  assert.deepEqual(lines, ['NOT TESTED web: not signed in', `pass desktop ${file}`]);
+  assert.equal(out.calls.length, 0);
+  await assert.rejects(runClients({ ...options, clients: [['web', out.connect]] }), /no client/);
 });
 
 test('trashes its own note, and never a note that it did not create', async () => {
@@ -179,6 +258,9 @@ test('saves the placeholder key only in the LT workspace and only if no key is s
   await openOn(page, { workspace: 'LT' });
   const { username, apiKey } = JSON.parse(page.storage.get(key));
   assert.deepEqual([username, apiKey], ['placeholder', 'placeholder']);
+  // LT would send the text of real notes with it after the run.
+  await (await openOn(page, { workspace: 'LT' })).close();
+  assert.equal(page.storage.has(key), false);
 
   for (const stored of ['{"username":"u","apiKey":"stored"}', '{"username":"u","apiKey":""}']) {
     page.storage.set(key, stored);
@@ -217,6 +299,12 @@ test('starts the app only if nothing listens on the port', async () => {
   assert.equal(started, 1);
   assert.equal(await connectOrStart({ cdp, port: 9223, start: () => { started++; }, timeoutMs: 2000 }), 'client');
   assert.equal(started, 1);
+});
+
+test('closes a program that ends the connection before it answers', async () => {
+  let closed = 0;
+  await closeProgram({ port: 9223, cdp: async () => ({ Browser: { close: async () => { closed++; throw new Error('WebSocket connection closed'); } } }) });
+  assert.equal(closed, 1);
 });
 
 test('takes only a page of a Thymer account', () => {

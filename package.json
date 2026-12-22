@@ -9,7 +9,7 @@
     "node": ">=24.3"
   },
   "scripts": {
-    "test:live": "node test/live/run.js"
+    "test:live": "node --env-file-if-exists=.env test/live/run.js"
   },
   "devDependencies": {
     "chrome-remote-interface": "0.34.0",
