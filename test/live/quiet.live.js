@@ -4,10 +4,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
 import { addLines, cleanUp, expose, findRecord, readLines, reload, settings, show, until } from './panel.live.js';
 import { loadPlugin, reloadPage } from './plugin.js';
+import { SETTLE_MS } from './run.js';
 import { install, middle } from './two-plugins.live.js';
 
-// Thymer drops a write when the page closes right after it.
-const SETTLE_MS = 10000;
 const LINES = [['We do this in order to win.'], ['They do it in order to lose.'], ['We utilize it.']];
 
 export default async function (session) {

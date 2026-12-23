@@ -17,7 +17,7 @@ const WORKSPACE_NAME = '.id--workspace-button .overflow-ellipsis';
 const HELPER = 'Prose helper';
 const KEY_CODES = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46 };
 // Thymer drops a write when the page closes right after it (thymer-jira, docs/probe-results.md, kvl7.69).
-const SETTLE_MS = 10000;
+export const SETTLE_MS = 10000;
 const notTested = (reason) => Object.assign(new Error(reason), { code: 'NOT_TESTED' });
 
 /** The files that the runner keeps between two runs. @param {Record<string, string | undefined>} env */

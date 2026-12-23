@@ -2,12 +2,11 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
 import { loadPlugin, reloadPage, removePlugin } from './plugin.js';
+import { SETTLE_MS } from './run.js';
 
 const PHRASE = 'We do this in order to win.';
 const PLAIN = 'We do this to win.';
 const GERMAN = 'Das ist sehr gut, und wir tun es in order to win.';
-// Thymer drops a write when the page closes right after it.
-const SETTLE_MS = 10000;
 /** Code after the bundle: the SDK cannot run a command, so a test reaches the instance. It also turns on all rules of these files, as "en", and adds the rules `more`. Without `beside`, LT counts as not active, so the tests find the same in each workspace. @param {string[]} files @param {object[]} [more] @param {boolean} [beside] */
 export const expose = (files, more = [], beside = false) => `
 plugins = { Plugin: class Plugin extends plugins.Plugin {

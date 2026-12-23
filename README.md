@@ -57,7 +57,7 @@ Node 24.3 or newer is necessary. Run `npm ci` first.
 - `npm run build` writes `dist/plugin.js` and prints its size. It fails above the limit of Thymer.
 - `npm run check` checks the types, and that `dist/plugin.js` is up to date.
 - `npm test` runs the tests without Thymer.
-- `npm run dev` builds after each change and loads the plugin into the desktop app as "Prose (test)". It needs the file `.env` from the next section. The plugin checks each note that you open, and it stays in Thymer when you stop the command.
+- `npm run dev` builds after each change in `src/`, `rules/built/` or a `plugin.*` file, and loads the plugin into the desktop app as "Prose (test)". It needs the file `.env` from the next section. The plugin checks each note that you open, and it stays in Thymer when you stop the command. After a change of a rule source, run `npm run rules`. After a change of `rules/decisions.json`, `package.json`, `thymer-plugin.json` or `NOTICE.md`, start it again.
 
 ## Tests inside Thymer
 
