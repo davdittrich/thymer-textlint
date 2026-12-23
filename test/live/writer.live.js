@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
-import { cleanUp, expose, findRecord, settings, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, settings, show, until } from './panel.live.js';
 import { loadPlugin } from './plugin.js';
 import { install, middle } from './two-plugins.live.js';
 
@@ -44,17 +44,7 @@ export default async function (session) {
   /** The note that the test uses now, and all notes of this run. */
   let note = await session.createNote();
   const notes = [note];
-  const create = (id, texts) => session.evaluate(async (guid, lines) => {
-    const record = await window.proseRecord(guid);
-    const guids = [];
-    let last = null;
-    for (const segments of lines) {
-      last = await record.createLineItem(null, last, 'text', segments, null);
-      if (!last) throw new Error('Thymer did not create the line');
-      guids.push(last.guid);
-    }
-    return guids;
-  }, id, texts);
+  const create = (id, texts) => addLines(session, id, texts.map((segments) => [segments]));
   const ids = await create(note, LINES);
   const expected = structuredClone(LINES);
   const same = async (what, client = session) => {

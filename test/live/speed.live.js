@@ -155,6 +155,8 @@ export default async function (session) {
       await loadPlugin(session, { code: withSizes(code) + expose(files), css, conf: JSON.parse(conf) });
       await until(() => session.evaluate(() => Boolean(window.proseTest)), 'the plugin starts');
       await session.evaluate(() => window.proseTest.open());
+      // Thymer names a new panel some milliseconds later. Before that, `open` below would put the note into it.
+      await until(() => session.evaluate(() => window.proseTest.panelOpen()), 'the panel opens');
       const b = await repeat(RUNS, () => open({ lt: true }));
       const c = await withoutLt(() => repeat(RUNS, () => open()));
       const [normal, slow] = await withoutLt(async () => {

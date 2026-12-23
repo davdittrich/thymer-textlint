@@ -7,6 +7,7 @@ import { setImmediate as flush, setTimeout as sleep } from 'node:timers/promises
 import { closeProgram, connectOrStart, hiddenDesktop, hiddenWeb, open, runClients, startDesktop, startWeb, thymerTarget } from './live/run.js';
 import { loadPlugin, removePlugin } from './live/plugin.js';
 import scratch from './live/scratch.live.js';
+import { addLines, findRecord } from './live/panel.live.js';
 
 const ENV = { PROSE_WORKSPACE_LT: 'Test LT', PROSE_WORKSPACE_ALONE: 'Test Alone', PROSE_DESKTOP_APP: '/opt/thymer' };
 
@@ -196,6 +197,43 @@ test('waits for a note that Thymer does not show for a moment', async () => {
   assert.equal(await session.evaluate((id) => window.proseHelper.data.getRecord(id) !== null, guid), true);
   page.hideRecords(1);
   assert.equal(await session.trash(guid), true);
+});
+
+/** A session with one note. Like Thymer 1.0.20, `createLineItem` can write a line and still give null, and a read can miss it for a moment. */
+function fakeNote(t, { nulls = [], late = 0, refuses = false }) {
+  const lines = [];
+  let calls = 0;
+  let missed = 0;
+  const record = {
+    async createLineItem(parent, after, type, segments) {
+      const answered = !nulls.includes(calls++);
+      if (refuses) return null;
+      const line = { guid: `line-${calls}`, type, segments, async setHeadingSize(size) { line.size = size; return true; } };
+      lines.splice(after ? lines.indexOf(after) + 1 : 0, 0, line);
+      if (!answered) missed = late;
+      return answered ? line : null;
+    },
+    getLineItems: async () => (missed-- > 0 ? lines.slice(0, -1) : [...lines]),
+  };
+  globalThis.window = { proseHelper: { data: { getRecord: () => record } } };
+  t.after(() => { delete globalThis.window; });
+  t.mock.method(globalThis, 'setTimeout', (done) => setImmediate(done));
+  return { lines, session: { evaluate: async (fn, ...args) => fn(...args) } };
+}
+
+test('writes each line of a note once, also when Thymer gives null for a line that it wrote', async (t) => {
+  const { lines, session } = fakeNote(t, { nulls: [0, 2], late: 2 });
+  await findRecord(session);
+  const bold = [{ type: 'bold', text: 'c' }];
+  assert.deepEqual(await addLines(session, 'note', [['Part', 1], ['same'], ['same'], [bold]]), ['line-1', 'line-2', 'line-3', 'line-4']);
+  const text = (value) => [{ type: 'text', text: value }];
+  assert.deepEqual(lines.map((l) => [l.type, l.size, l.segments]), [['heading', 1, text('Part')], ['text', undefined, text('same')], ['text', undefined, text('same')], ['text', undefined, bold]]);
+});
+
+test('fails when Thymer writes no line', async (t) => {
+  const { session } = fakeNote(t, { refuses: true });
+  await findRecord(session);
+  await assert.rejects(addLines(session, 'note', [['a']]), /Thymer did not create the line/);
 });
 
 test('skips a client that is not signed in, and fails when no client is left', async () => {

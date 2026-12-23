@@ -1762,7 +1762,28 @@ The total stays the same, because only one finding remains where two rules mark 
 
 ### Speed
 
-**Not measured inside Thymer.** `test/live/speed.live.js` stopped in all four tries with "Thymer did not create the line" (ttl-zjn.58): three times together with `settings.live.js`, and once in the full run. It stops where it writes its own test note, before it loads the plugin. So these runs say nothing about the new rules.
+`test/live/speed.live.js` in the desktop app at commit edc291a, with the note of ttl-zjn.11. The file ran alone. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 500 findings | All groups on, 2,396 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 729 ms | 736 ms |
+| B, both: LT | 734 ms | 785 ms |
+| B, both: Prose, first and last finding | 329 and 363 ms | 361 and 562 ms |
+| C, Prose alone, first and last finding | 324 and 358 ms | 351 and 512 ms |
+| Longest task on the page while the note opens | None over 50 ms | B: 62 ms. A and C: none over 50 ms |
+| C: longest block during "Check this note", median and worst run | 5 and 9 ms | 12 and 53 ms |
+| C: the same at a quarter of the processor speed | 13 and 18 ms | 30 and 91 ms |
+
+| Goal | Start settings | All groups on |
+| --- | --- | --- |
+| The last finding of Prose comes no later than the last one of LT alone | Holds | Holds |
+| Beside Prose, LT needs at most 10% longer | Holds, 0.7% | Holds, 6.7% |
+| No task of Prose blocks the page for more than 50 ms (median) | Holds | Holds |
+| Also at a quarter of the speed (median) | Holds | Holds |
+
+These are the figures of the first of six runs: three alone, and three after `settings.live.js`. All goals held in all six. The computer had other work, with a load of about 10 to 13.
+
+The four earlier tries stopped with "Thymer did not create the line" (ttl-zjn.58), before the test loaded the plugin. The test was wrong, not the rules: `createLineItem` can give null for a line that Thymer wrote.
 
 In Node, all English rules over the 7 texts, as the median of 9 runs, before and after:
 
@@ -1774,10 +1795,9 @@ Another program used the processor during these runs. An earlier run gave 2,595 
 
 **Size.** The plugin has 2,566,992 of 5,242,880 bytes. It had 2,431,012 before.
 
-**Live.** `npm run test:live` in the desktop app, on the hidden screen. 10 of 11 files passed, but not in one run. The first full run stopped in `export.live.js` with "WebSocket is not open: readyState 3 (CLOSED)", the message of ttl-zjn.60. `npm test` ran at the same time. The second full run passed six files and then stopped in `speed.live.js`. The last four files ran in a run of their own and passed.
+**Live.** `npm run test:live` in the desktop app, on the hidden screen. 10 of 11 files passed, but not in one run. The first full run stopped in `export.live.js` with "WebSocket is not open: readyState 3 (CLOSED)", the message of ttl-zjn.60. `npm test` ran at the same time. The second full run passed six files and then stopped in `speed.live.js`. The last four files ran in a run of their own and passed. After the fix of the test (ttl-zjn.58 and ttl-zjn.59), a full run passed all 11 files.
 
 **Not proven:**
 
-- The speed inside Thymer with the new rules.
 - The noise in real notes. Public articles are a sample, and no text written by a machine was in it.
 - The web client. Its test needs the owner's browser and did not run.

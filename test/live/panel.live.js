@@ -38,18 +38,26 @@ export const findRecord = (session) => session.evaluate(() => {
     throw new Error('Thymer does not show the scratch note');
   };
 });
-const addLine = (session, note, text) => session.evaluate(async (id, value) => {
-  const line = await (await window.proseRecord(id)).createLineItem(null, null, 'text', [{ type: 'text', text: value }], null);
-  if (!line) throw new Error('Thymer did not create the line');
-}, note, text);
-/** Adds lines in this order. Each one is a text, or a heading with its size. */
+/**
+ * Adds lines to a new note in this order, and gives their IDs. Each one is a text or its segments, and a heading also
+ * has its size. `createLineItem` can give null for a line that it wrote: the worker of Thymer puts the write in a queue
+ * and reads the line back at once, also while other work holds the queue. So this looks for the line, and never writes it again.
+ * @param {any} session @param {string} note @param {[string | object[], number?][]} lines
+ */
 export const addLines = (session, note, lines) => session.evaluate(async (id, values) => {
   const record = await window.proseRecord(id);
+  const guids = [];
   let last = null;
   for (const [text, size] of values) {
-    last = await record.createLineItem(null, last, size ? 'heading' : 'text', [{ type: 'text', text }], null);
+    last = await record.createLineItem(null, last, size ? 'heading' : 'text', typeof text === 'string' ? [{ type: 'text', text }] : text, null);
+    for (let i = 0; !last && i < 100; i++) {
+      last = (await record.getLineItems(false)).find((l) => !guids.includes(l.guid)) ?? null;
+      if (!last) await new Promise((resolve) => { setTimeout(resolve, 100); });
+    }
     if (!last || (size && !await last.setHeadingSize(size))) throw new Error('Thymer did not create the line');
+    guids.push(last.guid);
   }
+  return guids;
 }, note, lines);
 const setLine = (session, note, text) => session.evaluate(async (id, value) => {
   const [line] = await (await window.proseRecord(id)).getLineItems(false);
@@ -155,9 +163,9 @@ export default async function (session) {
   const stored = await settings(session);
   const [note, other, german, problems] = [await session.createNote(), await session.createNote(), await session.createNote(), await session.createNote()];
   const [title, otherTitle, germanTitle, problemsTitle] = [await titleOf(session, note), await titleOf(session, other), await titleOf(session, german), await titleOf(session, problems)];
-  await addLine(session, note, PHRASE);
-  await addLine(session, other, 'A plain line.');
-  await addLine(session, german, GERMAN);
+  await addLines(session, note, [[PHRASE]]);
+  await addLines(session, other, [['A plain line.']]);
+  await addLines(session, german, [[GERMAN]]);
   await addLines(session, problems, PROBLEMS);
   try {
     await show(session, note);
