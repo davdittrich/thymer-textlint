@@ -121,6 +121,12 @@ test('sends 20 lines, then 200 at a time, and shows the findings after each answ
   assert.deepEqual(log.findings.map(([, f]) => f.length), [20, 220, 420, 450]);
 });
 
+test('a batch also ends at 100,000 characters', async () => {
+  const note = { title: '', lines: Array.from({ length: 70 }, (_, i) => line(`l${i}`, 'a'.repeat(5000))) };
+  const { log } = await opened({ note });
+  assert.deepEqual(log.requests.map((r) => r.lines.length), [20, 20, 20, 10]);
+});
+
 test('starts the note again if it changed during a check, without the lines that have an answer', async () => {
   const note = { title: '', lines: Array.from({ length: 30 }, (_, i) => line(`l${i}`, `Line ${i}.`)) };
   let checker;
@@ -434,7 +440,7 @@ test('sends the whole note after the last batch, without the title, and with nul
     { ...sent, id: 'h', type: 'heading', level: 2, text: 'Plan' }, { ...sent, id: 'e', type: 'empty', text: '' }, { ...sent, id: 'b', type: 'text', text: ' ' },
     { ...sent, id: 'm', type: 'text', depth: 1, text: 'a big<seg/>one', bold: [[2, 5], [11, 14]] },
     { ...sent, id: 'r', type: 'text', text: '<seg/>' }, { ...sent, id: 'code', type: 'block', text: null }, { ...sent, id: 'c1', type: 'text', depth: 1, text: null },
-    { ...sent, id: 'x', type: 'transclusion', text: null }, { ...sent, id: 'long', type: 'text', text: null }, { ...sent, id: 'hang', type: 'text', text: null },
+    { ...sent, id: 'x', type: 'transclusion', text: null }, { ...sent, id: 'long', type: 'text', text: null, skipped: true }, { ...sent, id: 'hang', type: 'text', text: null, skipped: true },
   ] }]);
 });
 

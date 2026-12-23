@@ -7,7 +7,7 @@ import { createWorkerClient } from './src/worker-client.js';
 import { createStore } from './src/store.js';
 import { FIRST, LIMITS } from './src/limits.js';
 import { renderCard, renderPanel, renderSettings } from './src/view.js';
-import { createWriter } from './src/writer.js';
+import { createWriter, IDLE_MS } from './src/writer.js';
 
 const PANEL = 'prose-panel';
 const HIGHLIGHT = 'prose-issue';
@@ -23,6 +23,8 @@ const KEPT = 20;
 /** The revert button stays off this long after a revert, so a double-click reverts one action. */
 const DOUBLE_CLICK_MS = 500;
 const SDK_TIMEOUT_MS = 15000;
+/** The user changes a text. The mouse and dictation press no key. */
+const TYPING = ['keydown', 'beforeinput', 'input', 'cut', 'paste', 'drop'];
 /** So often Prose looks whether LT runs. */
 const LOOK_MS = 2000;
 /** The public file that names the newest version. */
@@ -186,7 +188,7 @@ export class Plugin extends AppPlugin {
   /** The entries that the browser did not save. @type {Set<keyof Entries>} */ unsaved = new Set();
   /** Why Prose turned an own pattern off, by its ID. @type {Map<string, 'hung' | 'unreadable'>} */ stoppedOwn = new Map();
   /** When the last key was pressed, for the writer. */ lastKey = -Infinity;
-  /** When each line was edited last, for the writer. @type {Map<string, number>} */ edits = new Map();
+  /** When each line was edited last, for the writer. The oldest comes first. @type {Map<string, number>} */ edits = new Map();
   /** The changes that revert the last actions, from the oldest to the newest. Each list belongs to one note. @type {Change[][]} */ undoLists = [];
   /** The fixes and reverts that wait or write now. */ acting = 0;
   /** Runs for a moment after a revert. @type {any} */ cooling = null;
@@ -282,7 +284,13 @@ export class Plugin extends AppPlugin {
       ...(/** @type {const} */ (['lineitem.created', 'lineitem.undeleted'])).map((name) => this.events.on(name, edited)),
       this.events.on('lineitem.updated', (ev) => {
         if (ev.lineItemGuid) {
-          this.edits.set(ev.lineItemGuid, Date.now());
+          const now = Date.now();
+          this.edits.delete(ev.lineItemGuid);
+          this.edits.set(ev.lineItemGuid, now);
+          for (const [id, at] of this.edits) {
+            if (now - at < IDLE_MS) break;
+            this.edits.delete(id);
+          }
           const segments = ev.getSegments();
           if (segments) this.writer?.edited(ev.lineItemGuid, segments);
         }
@@ -299,7 +307,7 @@ export class Plugin extends AppPlugin {
       this.events.on('record.moved', () => this.touchShown()),
     ];
     // In the capture phase, so the editor cannot stop the event. Nothing in the event is read.
-    window.addEventListener('keydown', this.onKey, true);
+    for (const type of TYPING) window.addEventListener(type, this.onKey, true);
     this.focus(this.ui.getActivePanel());
     this.sync();
     this.lookForUpdate();
@@ -307,7 +315,7 @@ export class Plugin extends AppPlugin {
 
   onUnload() {
     this.unloaded = true;
-    window.removeEventListener('keydown', this.onKey, true);
+    for (const type of TYPING) window.removeEventListener(type, this.onKey, true);
     this.writer?.stop();
     clearTimeout(this.cooling);
     clearTimeout(this.look);
@@ -428,8 +436,9 @@ export class Plugin extends AppPlugin {
       for (const old of [this.reset, this.unsaved, this.stoppedOwn]) old.clear();
       this.checkNow();
     } else {
-      const { name, text: reason } = result.error;
-      this.imported = `Prose imported nothing${name ? `. In ${SETTINGS[name]}` : ''}: ${reason}`;
+      const { name, left, text: reason } = result.error;
+      if (left) this.checkNow();
+      this.imported = left ? `Prose imported only a part. This browser did not put back ${left.map((n) => SETTINGS[n]).join(', ')}.` : `Prose imported nothing${name ? `. In ${SETTINGS[name]}` : ''}: ${reason}`;
     }
     this.render();
   }
@@ -579,8 +588,9 @@ export class Plugin extends AppPlugin {
    * @param {Change} change
    */
   async line({ noteId, lineId }) {
-    const item = await sdk(this.data.getLineItem(lineId))
-      ?? (await sdk(this.data.getRecord(noteId)?.getLineItems(false) ?? Promise.resolve([]))).find((l) => l.guid === lineId);
+    const item = await within(this.data.getLineItem(lineId))
+      ?? await within((this.data.getRecord(noteId)?.getLineItems(false) ?? Promise.resolve([])).then((lines) => lines.find((l) => l.guid === lineId)));
+    if (item === 'timeout') return item;
     // A line can move into another note, and an embedded line belongs to one.
     if (item?.record.guid !== noteId) return null;
     return {
@@ -608,10 +618,10 @@ export class Plugin extends AppPlugin {
   async revert() {
     const list = this.newest();
     if (!list) return;
-    await this.act('reverted', list, 0, ({ closed, lost }) => {
-      // The lines of a note that closed stay on the list, and an edit that the revert replaced comes on it.
-      const kept = [...closed, ...lost];
-      this.undoLists.splice(this.undoLists.indexOf(list), 1, ...(kept.length ? [kept] : []));
+    await this.act('reverted', list, 0, ({ kept, lost }) => {
+      // An edit that the revert replaced comes on the list too.
+      const next = [...kept, ...lost];
+      this.undoLists.splice(this.undoLists.indexOf(list), 1, ...(next.length ? [next] : []));
       this.cooling = setTimeout(() => { this.cooling = null; this.render(); }, DOUBLE_CLICK_MS);
     });
   }
@@ -630,7 +640,7 @@ export class Plugin extends AppPlugin {
       ...(lost ? [`${lost} edit${lost === 1 ? '' : 's'} came at the same moment and ${lost === 1 ? 'was' : 'were'} replaced. "Revert last change" brings ${lost === 1 ? 'it' : 'them'} back.`] : []),
       `${result.applied} fix${result.applied === 1 ? '' : 'es'} ${what}, ${skipped} skipped.`,
       ...(result.unknown ? [`${result.unknown} may not have ${what === 'applied' ? 'applied' : 'been reverted'}.`] : []),
-      ...(skipped ? ['A fix is skipped if the text changed or if no safe fix exists.'] : []),
+      ...(skipped ? ['A fix is skipped if the text changed, if no safe fix exists, or if Thymer does not answer.'] : []),
       ...(what === 'applied' && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []),
     ].join(' ');
     if (lost || !this.panelOpen()) this.toast(this.notice);

@@ -8,7 +8,7 @@ import { firstWord, sentences } from '../words.js';
 /** @typedef {{ offset: number, length: number, whole?: boolean, message?: string }} Found whole: the mark stands for a whole sentence, section or note. message: in place of that of the rule */
 /**
  * text: null if the line is not checked. level: the heading size, or 0. depth: the number of parents in the note. bold: start and end of each bold part.
- * @typedef {{ id: string, type: string, level: number, depth: number, text: string | null, bold: [number, number][] }} NoteLine
+ * @typedef {{ id: string, type: string, level: number, depth: number, text: string | null, bold: [number, number][], skipped?: true }} NoteLine
  */
 
 /** The first word that is no link, as the mark of the whole. @param {{ start: number, text: string } | undefined} word @returns {Found[]} */

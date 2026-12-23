@@ -31,9 +31,9 @@ function setup(lines, { write } = {}) {
   it.stop = writer.stop;
   return it;
 }
-const counts = ({ result: { applied, skipped, unknown, undo, closed, lost } }) => ({ applied, skipped, unknown, undo: undo.length, closed: closed.length, lost: lost.length });
-const APPLIED = { applied: 1, skipped: 0, unknown: 0, undo: 1, closed: 0, lost: 0 };
-const SKIPPED = { applied: 0, skipped: 1, unknown: 0, undo: 0, closed: 0, lost: 0 };
+const counts = ({ result: { applied, skipped, unknown, undo, kept, lost } }) => ({ applied, skipped, unknown, undo: undo.length, kept: kept.length, lost: lost.length });
+const APPLIED = { applied: 1, skipped: 0, unknown: 0, undo: 1, kept: 0, lost: 0 };
+const SKIPPED = { applied: 0, skipped: 1, unknown: 0, undo: 0, kept: 0, lost: 0 };
 
 test('writes an idle line once, and reads it again 500 ms later', async () => {
   const it = setup({ l1: 'in order to win' });
@@ -43,7 +43,7 @@ test('writes an idle line once, and reads it again 500 ms later', async () => {
   await it.wait(499);
   assert.equal(call.result, undefined);
   await it.wait(1);
-  assert.deepEqual(call.result, { applied: 1, skipped: 0, unknown: 0, undo: [change('l1', 'to win', 'in order to win')], closed: [], lost: [] });
+  assert.deepEqual(call.result, { applied: 1, skipped: 0, unknown: 0, undo: [change('l1', 'to win', 'in order to win')], kept: [], lost: [] });
   assert.deepEqual(it.log, ['read l1', 'write l1: to win', 'read l1']);
 });
 
@@ -92,12 +92,12 @@ test('never writes on a line whose text or format changed during the wait', asyn
   }
 });
 
-test('a refused write and an error count as skipped, and are not on the revert list', async () => {
+test('a refused write and an error count as skipped, and can be tried again', async () => {
   for (const write of [async () => false, async () => { throw new Error('no'); }]) {
     const it = setup({ l1: 'a', l2: 'a' }, { write });
     const call = it.apply(change('l1', 'a', 'b'));
     await it.wait();
-    assert.deepEqual(counts(call), SKIPPED);
+    assert.deepEqual(counts(call), { ...SKIPPED, kept: 1 });
   }
 });
 
@@ -107,7 +107,7 @@ test('a line that Thymer does not give is skipped, and the next change still run
   const call = it.apply(change('l1', 'a', 'b'), change('gone', 'a', 'b'), change('l2', 'a', 'b'));
   await it.wait();
   await it.wait(500);
-  assert.deepEqual([it.writes(), counts(call)], [['write l2: b'], { ...APPLIED, skipped: 2 }]);
+  assert.deepEqual([it.writes(), counts(call)], [['write l2: b'], { ...APPLIED, skipped: 2, kept: 1 }]);
 });
 
 test('a write without an answer is unknown and on the revert list, also if the text is there', async () => {
@@ -115,7 +115,7 @@ test('a write without an answer is unknown and on the revert list, also if the t
   const call = it.apply(change('l1', 'a', 'b'));
   await it.wait();
   await it.wait(500);
-  assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, closed: 0, lost: 0 });
+  assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, kept: 0, lost: 0 });
 });
 
 test('a line that has another text at the second reading, or is gone, is unknown and on the revert list', async () => {
@@ -125,7 +125,7 @@ test('a line that has another text at the second reading, or is gone, is unknown
     await it.wait();
     if (later) it.lines.l1 = later; else delete it.lines.l1;
     await it.wait(500);
-    assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, closed: 0, lost: 0 });
+    assert.deepEqual(counts(call), { applied: 0, skipped: 0, unknown: 1, undo: 1, kept: 0, lost: 0 });
   }
 });
 
@@ -136,7 +136,7 @@ test('names an edit that the write replaced, and the revert brings that edit bac
   await it.wait();
   await it.wait(500);
   const back = change('l1', 'b', 'a typed more');
-  assert.deepEqual(call.result, { applied: 1, skipped: 0, unknown: 0, undo: [back], closed: [], lost: [back] });
+  assert.deepEqual(call.result, { applied: 1, skipped: 0, unknown: 0, undo: [back], kept: [], lost: [back] });
 });
 
 test('waits up to 15 seconds until Thymer reports the write, because a replaced edit arrives before it', async () => {
@@ -205,7 +205,7 @@ test('a note that is not open, or closes during the wait or the reading, gets no
     if (close === 'wait') it.open.clear();
     if (close === 'read') it.onRead = () => it.open.clear();
     await it.wait(1500);
-    assert.deepEqual([it.writes(), call.result], [[], { applied: 0, skipped: 1, unknown: 0, undo: [], closed: [change1], lost: [] }], close);
+    assert.deepEqual([it.writes(), call.result], [[], { applied: 0, skipped: 1, unknown: 0, undo: [], kept: [change1], lost: [] }], close);
   }
 });
 
@@ -253,7 +253,7 @@ test('a list of 100 lines: each line is written once, a key press stops the rest
   assert.deepEqual(it.writes(), ids.filter((id) => id !== 'l60').map((id) => `write ${id}: b`));
   await it.wait(500);
   await flush();
-  assert.deepEqual(counts(call), { applied: 294, skipped: 3, unknown: 3, undo: 99, closed: 0, lost: 0 });
+  assert.deepEqual(counts(call), { applied: 294, skipped: 3, unknown: 3, undo: 99, kept: 0, lost: 0 });
   // The text in the note equals the counts.
   assert.deepEqual([Object.values(it.lines).filter((t) => t === 'b').length, it.lines.l60, it.lines.l10], [98, 'a typed', 'b typed']);
   const revert = it.apply(...call.result.undo);
@@ -293,5 +293,56 @@ test('goes on waiting while reports of a list still arrive, and gives up 15 seco
   await pass(29);
   assert.equal(call.result, undefined);
   await pass(1);
-  assert.deepEqual(counts(call), { applied: 3, skipped: 0, unknown: 1, undo: 4, closed: 0, lost: 0 });
+  assert.deepEqual(counts(call), { applied: 3, skipped: 0, unknown: 1, undo: 4, kept: 0, lost: 0 });
+});
+
+test('a list ends at the first read or write without an answer, and the rest can be tried again', async () => {
+  for (const silent of ['read', 'write']) {
+    const clock = fakeClock();
+    const late = new Promise((resolve) => { clock.setTimeout(() => resolve('timeout'), 15000); });
+    let calls = 0;
+    const writer = createWriter({ line: async () => { calls++; return silent === 'read' ? late : { segments: seg('a'), write: () => late }; }, isOpen: () => true, idleFor: () => 10000, clock });
+    let result;
+    const list = ['l1', 'l2', 'l3'].map((id) => change(id, 'a', 'b'));
+    writer.apply(list).then((r) => { result = r; });
+    for (let i = 0; i < 5; i++) await settle();
+    clock.tick(15000);
+    for (let i = 0; i < 9; i++) await settle();
+    const { kept, skipped, unknown } = result;
+    kept.sort((a, b) => a.lineId.localeCompare(b.lineId));
+    assert.deepEqual([kept, skipped, unknown, calls], [list, ...(silent === 'read' ? [3, 0, 1] : [2, 1, 2])], silent);
+  }
+});
+
+test('an edit that a write replaced stays recoverable if Thymer does not answer the second reading', async () => {
+  for (const answer of ['timeout', 'error']) {
+    const clock = fakeClock();
+    let reads = 0;
+    const writer = createWriter({
+      line: async ({ lineId }) => {
+        if (++reads > 2) { if (answer === 'error') throw new Error('no'); return answer; }
+        return { segments: seg('b'), write: async (next) => { writer.edited(lineId, seg(`typed ${lineId}`)); writer.edited(lineId, next); return true; } };
+      },
+      isOpen: () => true, idleFor: () => 10000, clock,
+    });
+    let result;
+    writer.apply(['l1', 'l2'].map((id) => change(id, 'b', 'a'))).then((r) => { result = r; });
+    for (let i = 0; i < 9; i++) await settle();
+    clock.tick(500);
+    for (let i = 0; i < 9; i++) await settle();
+    const edits = ['l1', 'l2'].map((id) => change(id, 'a', `typed ${id}`));
+    assert.deepEqual([result.lost, result.kept, reads], [edits, ['l1', 'l2'].map((id) => change(id, 'b', 'a')), answer === 'timeout' ? 3 : 4], answer);
+  }
+});
+
+test('a reading without an answer is not repeated because of an edit meanwhile', async () => {
+  const clock = fakeClock();
+  let [reads, last, result] = [0, -10000];
+  const writer = createWriter({ line: () => { reads++; return new Promise((resolve) => { clock.setTimeout(() => resolve('timeout'), 15000); }); }, isOpen: () => true, idleFor: () => clock.now() - last, clock });
+  writer.apply([change('l1', 'a', 'b')]).then((r) => { result = r; });
+  await settle();
+  last = 14000;
+  clock.tick(15000);
+  await settle();
+  assert.deepEqual([reads, result.kept.length], [1, 1]);
 });

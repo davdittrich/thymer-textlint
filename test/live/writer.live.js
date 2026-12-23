@@ -84,7 +84,7 @@ export default async function (session) {
     return notice;
   };
   const APPLIED = '1 fix applied, 0 skipped. Ctrl+Z does not undo it reliably. Use "Revert last change".';
-  const SKIPPED = '0 fixes applied, 1 skipped. A fix is skipped if the text changed or if no safe fix exists.';
+  const SKIPPED = '0 fixes applied, 1 skipped. A fix is skipped if the text changed, if no safe fix exists, or if Thymer does not answer.';
   const found = (line) => session.evaluate((id, guid) => window.proseTest.findings.get(id)?.some((f) => f.lineId === guid), note, ids[line]);
   const word = (line) => session.evaluate((...args) => window.proseCards.word(...args), 'prose-issue', ids[line]);
   /** Points at the underlined words of a line and presses the button in our card. */

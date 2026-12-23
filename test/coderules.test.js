@@ -982,6 +982,7 @@ test('unmatched pair: a mark of inches opens no pair', () => {
 
 test('slopless terms: a term with signs in an address or a quotation counts as present', () => {
   const run = (text, term) => slopless.requiredTerms(note(text), { ...FIRST, requiredTerms: [term] }, 'en').length;
+  for (const [text, term] of [['A well‑known fact.', 'well-known'], ['A well-known fact.', 'well‑known']]) assert.equal(run(text, term), 0, 'a non-breaking hyphen');
   for (const [text, term] of [['We use Node.js here.', 'Node.js'], ['See example.com today.', 'example.com'], ['It is in src/old/api now.', 'src/old/api'], ['Der „Wert“ zählt.', 'Wert'], ['We drink green-tea.', 'green tea']]) assert.equal(run(text, term), 0, term);
   assert.equal(run('We use Node.js here.', 'Node js'), 1);
 });
@@ -1002,6 +1003,7 @@ test('a note that is longer than the rules read: no finding about its end or abo
   assert.equal(places(slop.evenList, [...list('ulist', 'So gut', 'So gut', 'So gut'), ...note(...filler(22), rest)], 'de').length, 1, 'a list before the cut');
   const lacks = (...texts) => slopless.requiredTerms(note(...texts), { ...FIRST, requiredTerms: ['milk'] }, 'en').length;
   assert.equal(lacks(...filler(22), rest, 'milk'), 0);
-  assert.equal(slopless.requiredTerms([...note('We go.'), { ...note('')[0], id: 'n', text: null }], { ...FIRST, requiredTerms: ['milk'] }, 'en').length, 0, 'a line that was too long to read');
+  assert.equal(slopless.requiredTerms([...note('We go.'), { ...note('')[0], id: 'n', text: null, skipped: true }], { ...FIRST, requiredTerms: ['milk'] }, 'en').length, 0, 'a line that was too long to read');
   assert.equal(lacks('We go.', null), 1, 'an image has no prose');
+  assert.equal(slopless.requiredTerms([...note('We go.'), { ...note('')[0], id: 'c', text: null }], { ...FIRST, requiredTerms: ['milk'] }, 'en').length, 1, 'a line of a code block is no skipped prose');
 });

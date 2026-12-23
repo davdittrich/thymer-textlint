@@ -3,7 +3,7 @@
 import { segmentsEqual } from 'thymer-languagetool/src/text.js';
 
 /** Typed text reaches the SDK up to a second after the last key, and Thymer reports no edit while the typing goes on. */
-const IDLE_MS = 1500;
+export const IDLE_MS = 1500;
 /** The editor can replace the text after a write that Thymer called a success. */
 const AGAIN_MS = 500;
 /** How often the writer waits so for the next report of its writes. 15 seconds, as for an answer of Thymer. */
@@ -12,15 +12,15 @@ const TRIES = 30;
 /** @typedef {import('thymer-languagetool/src/text.js').Segment[]} Segments */
 /** base: the segments that the line must have. fixes: the number of findings. @typedef {{ noteId: string, lineId: string, base: Segments, next: Segments, fixes: number }} Change */
 /**
- * The counts are findings. undo: the changes that restore the old text. closed: the changes of a note that is not open, which also count as skipped.
+ * The counts are findings. undo: the changes that restore the old text. kept: the changes that can still work later, because the note is not open, or Thymer refused the write or did not answer.
  * lost: the changes that bring back an edit that a write replaced. They are in `undo` too.
- * @typedef {{ applied: number, skipped: number, unknown: number, undo: Change[], closed: Change[], lost: Change[] }} Result
+ * @typedef {{ applied: number, skipped: number, unknown: number, undo: Change[], kept: Change[], lost: Change[] }} Result
  */
 
 /**
  * idleFor: the time since the last key press, or the last edit of the line, in ms.
  * @param {{
- *   line: (change: Change) => Promise<{ segments: Segments, write: (segments: Segments) => Promise<boolean | 'timeout'> } | null>,
+ *   line: (change: Change) => Promise<{ segments: Segments, write: (segments: Segments) => Promise<boolean | 'timeout'> } | 'timeout' | null>,
  *   isOpen: (noteId: string) => boolean,
  *   idleFor: (lineId: string) => number,
  *   clock: import('./worker-client.js').Clock,
@@ -39,40 +39,46 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
     try {
       return await line(change);
     } catch {
-      return null;
+      return 'error';
     }
   };
 
-  /** @param {Change} change @returns {Promise<'closed' | 'skipped' | 'written' | 'unknown'>} */
+  /** ended: no further change can work now. @param {Change} change @returns {Promise<'ended' | 'kept' | 'skipped' | 'written' | 'unknown'>} */
   async function write(change) {
     const open = () => !stopped && isOpen(change.noteId);
     const left = () => IDLE_MS - idleFor(change.lineId);
     for (;;) {
-      if (!open()) return 'closed';
+      if (!open()) return 'ended';
       if (left() > 0) {
         await sleep(left());
         continue;
       }
       const at = await read(change);
+      if (at === 'timeout') return 'ended';
       // Something happened during the reading, so the line can be old.
       if (left() > 0 || !open()) continue;
+      if (at === 'error') return 'kept';
       if (!at || !segmentsEqual(at.segments, change.base)) return 'skipped';
       watched.set(change.lineId, { ...change, edit: null, reported: false });
       const answer = await at.write(change.next).catch(() => false);
-      return answer === 'timeout' ? 'unknown' : answer ? 'written' : 'skipped';
+      return answer === 'timeout' ? 'unknown' : answer ? 'written' : 'kept';
     }
   }
 
   /** @param {Change[]} changes */
   async function run(changes) {
     /** @type {Result} */
-    const result = { applied: 0, skipped: 0, unknown: 0, undo: [], closed: [], lost: [] };
+    const result = { applied: 0, skipped: 0, unknown: 0, undo: [], kept: [], lost: [] };
     /** The changes of `undo` whose write had an answer. @type {Set<Change>} */
     const written = new Set();
+    /** The rest of the list is not tried: its note is closed, or each call would wait 15 seconds too. */
+    let ended = false;
     for (const change of changes) {
-      const how = await write(change);
-      if (how === 'closed') result.closed.push(change);
-      if (how === 'closed' || how === 'skipped') {
+      /** @type {Awaited<ReturnType<typeof write>>} */
+      const how = ended ? 'ended' : await write(change);
+      ended ||= how === 'ended' || how === 'unknown';
+      if (how === 'ended' || how === 'kept') result.kept.push(change);
+      if (how !== 'written' && how !== 'unknown') {
         result.skipped += change.fixes;
         watched.delete(change.lineId);
         continue;
@@ -90,13 +96,19 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
       if (now < waits) i = 0;
       waits = now;
     }
+    let silent = false;
     for (const back of result.undo) {
-      const at = await read(back);
-      const there = Boolean(at && segmentsEqual(at.segments, back.base));
+      /** @type {Awaited<ReturnType<typeof read>>} */
+      const at = silent ? 'timeout' : await read(back);
+      silent ||= at === 'timeout';
+      const unread = at === 'timeout' || at === 'error';
+      const there = Boolean(at && !unread && segmentsEqual(at.segments, back.base));
       const { edit = null, reported = false } = watched.get(back.lineId) ?? {};
       result[there && reported && written.has(back) ? 'applied' : 'unknown'] += back.fixes;
       watched.delete(back.lineId);
-      if (!there || !edit) continue;
+      // Without a reading, or after a write without an answer, the line can still have the text from before.
+      if (unread || (at && !there && !written.has(back))) result.kept.push({ ...back, base: back.next, next: back.base });
+      if (!edit || !(there || unread)) continue;
       back.next = edit;
       result.lost.push(back);
     }

@@ -128,7 +128,7 @@ export function createStore(storage, workspaceId, onReset) {
     exportAll: () => JSON.stringify(Object.fromEntries(NAMES.map((name) => [name, get(name)]))),
     /**
      * Replaces all entries, or none. The file can come from anybody.
-     * @param {string} text from `exportAll` @returns {{ ok: true } | { error: { name?: keyof Entries, text: string } }} name: the entry with the error
+     * @param {string} text from `exportAll` @returns {{ ok: true } | { error: { name?: keyof Entries, left?: (keyof Entries)[], text: string } }} name: the entry with the error. left: the entries that keep the value of the file
      */
     importAll(text) {
       /** @type {any} */
@@ -154,18 +154,24 @@ export function createStore(storage, workspaceId, onReset) {
         const reason = refusal(own);
         if (reason) return { error: { name: 'own', text: `number ${i + 1}, "${short(own.text)}": ${reason}` } };
       }
-      /** The entries that are replaced, the last one first. Each step back then needs no more room than there was. @type {[keyof Entries, any, boolean][]} */
+      /** The entries that are replaced, the last one first. Each step back then needs no more room than there was. @type {[keyof Entries, string | null][]} */
       const done = [];
       try {
         for (const [name, value] of values) {
-          const old = get(name);
-          const isNew = storage.getItem(key(name)) === null;
+          const old = storage.getItem(key(name));
           storage.setItem(key(name), JSON.stringify(limited(name, value)));
-          done.unshift([name, old, isNew]);
+          done.unshift([name, old]);
         }
       } catch {
-        for (const [name, old, isNew] of done) isNew ? storage.removeItem(key(name)) : save(name, old);
-        return { error: { text: 'this browser did not save the new settings.' } };
+        const left = done.flatMap(([name, old]) => {
+          try {
+            old === null ? storage.removeItem(key(name)) : storage.setItem(key(name), old);
+            return [];
+          } catch {
+            return [name];
+          }
+        });
+        return { error: { text: 'this browser did not save the new settings.', ...(left.length && { left }) } };
       }
       for (const name of NAMES) delete unsaved[name];
       return { ok: true };

@@ -10,6 +10,8 @@ const EDITED_MS = 1000;
 /** The first lines are few, so an opened note soon shows findings at its top. */
 const FIRST_LINES = 20;
 const LINES = 200;
+/** The most characters of a batch. With all groups on, 200 lines of 5,000 characters come near the time limit of the worker. */
+const BATCH_LENGTH = 1e5;
 /** The stress test of the compiler covers lines up to this length. */
 export const MAX_LENGTH = 5000;
 /** A line that hangs costs a time limit, so a note full of them costs about 20 seconds per check. */
@@ -172,7 +174,7 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
       const { id, type, level, depth, segments } = line;
       if (type !== 'empty' && !prose.has(line)) return { id, type, level, depth, text: null, bold: [] };
       const { plainText, spans } = buildChunks([{ id, segments: type === 'empty' ? [] : segments }], Infinity).chunks[0];
-      if (skipText(plainText)) return { id, type, level, depth, text: null, bold: [] };
+      if (skipText(plainText)) return { id, type, level, depth, text: null, bold: [], skipped: true };
       return { id, type, level, depth, text: plainText, bold: spans.filter((_, i) => segments[i].type === 'bold').map(({ start, end }) => [start, end]) };
     });
   }
@@ -294,7 +296,9 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
           else show();
         }
         // An earlier batch can have found that a text hangs.
-        const batch = todo.splice(0, size).filter((l) => !skip(l));
+        let [count, length] = [0, 0];
+        while (count < Math.min(size, todo.length) && (length += todo[count].chunk.plainText.length) <= BATCH_LENGTH) count++;
+        const batch = todo.splice(0, count).filter((l) => !skip(l));
         if (!batch.length) {
           if (todo.length) continue;
           await checkWhole();

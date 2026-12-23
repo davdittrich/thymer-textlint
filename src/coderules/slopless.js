@@ -1065,7 +1065,7 @@ export const semanticThinness = sentencesThat((s) => {
 /** Each term that has a word, and whether the note has it. @param {NoteLine[]} lines @param {string[]} list */
 function termsIn(lines, list) {
   if (!isRead(lines)) return [];
-  const words = (/** @type {string} */ text) => view(text.replaceAll('-', ' '));
+  const words = (/** @type {string} */ text) => view(text.replace(/[-‑]/g, ' '));
   const all = lines.map(({ text }) => words(text ?? ''));
   return list.map((term) => ({ term: `"${term}"`, ...words(term) })).filter(({ words }) => words.length).map(({ term, w, low }) => ({ term, has: all.some((line) => line.w.includes(w) && line.low.includes(low)) }));
 }

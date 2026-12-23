@@ -865,7 +865,7 @@ test('unload removes the underlines, the open card and each listener of the page
 
 const TIP = 'Ctrl+Z does not undo it reliably. Use "Revert last change".';
 const DONE = `1 fix applied, 0 skipped. ${TIP}`;
-const WHY = 'A fix is skipped if the text changed or if no safe fix exists.';
+const WHY = 'A fix is skipped if the text changed, if no safe fix exists, or if Thymer does not answer.';
 const WAITING = 'Waiting for a pause in typing.';
 /** A Thymer whose notes can change, with an open panel. */
 async function startWriting(lines = NOTE.n1.lines, { notes = {}, ...options } = {}) {
@@ -933,7 +933,7 @@ test('a click on the replacement in the card writes it, and a message says so wi
 
 test('a key press, or an edit of the line on any device, delays the write by 1,500 ms', async () => {
   for (const [name, happens] of [
-    ['key', (thymer) => thymer.window.fire('keydown')],
+    ...['keydown', 'beforeinput', 'input', 'cut', 'paste', 'drop'].map((type) => [type, (thymer) => thymer.window.fire(type)]),
     ['edit', (thymer) => thymer.fire('lineitem.updated', { ...edit('n1', false), lineItemGuid: 'l1' })],
   ]) {
     const thymer = await startWriting();
@@ -990,6 +990,20 @@ test('a write without an answer ends after 15 seconds, and a reading without one
     await thymer.check(1);
     assert.deepEqual([thymer.notice(), thymer.button('Revert').disabled], [notice, off]);
   }
+});
+
+test('a revert without an answer keeps its list, and a second click takes the change back', async () => {
+  const thymer = await startWriting();
+  await thymer.act('Replace');
+  const { getRecord, getLineItem } = thymer.sdk.data;
+  Object.defineProperty(thymer.plugin, 'data', { value: { getRecord, getLineItem: () => new Promise(() => {}) } });
+  await thymer.act('Revert');
+  await thymer.check(15000);
+  await thymer.check(500);
+  assert.equal(thymer.button('Revert').disabled, false);
+  thymer.plugin.data.getLineItem = getLineItem;
+  await thymer.act('Revert');
+  assert.equal(thymer.line('l1'), 'We do this in order to win.');
 });
 
 test('keeps the last 20 lists, and reverts them from the newest to the oldest', async () => {
@@ -1643,6 +1657,31 @@ test('the export downloads one file, and its import gives another browser the sa
   await press(other, 'Settings');
   assert.ok(!other.shows().includes('Prose imported'), 'the answer goes with the tab');
   assert.deepEqual([thymer.seen, other.seen], [[], []]);
+});
+
+test('forgets when a line was edited after the wait of the writer', async () => {
+  const thymer = await startWriting();
+  const fire = (lineItemGuid) => thymer.fire('lineitem.updated', { ...edit('n9', false), lineItemGuid });
+  for (const id of ['a', 'b']) fire(id);
+  await thymer.check(1000);
+  fire('a');
+  await thymer.check(500);
+  fire('c');
+  assert.deepEqual([...thymer.plugin.edits.keys()], ['a', 'c']);
+});
+
+test('the settings name what a failed import could not put back', async () => {
+  const storage = fakeStorage([['thymer-prose:ws1:allowed', '["old"]']]);
+  const thymer = start(NOTE, { storage });
+  await thymer.plugin.open();
+  await thymer.check();
+  await press(thymer, 'Settings');
+  const file = JSON.stringify({ ...JSON.parse(thymer.plugin.store.exportAll()), allowed: ['new'] });
+  const { setItem } = storage;
+  let full = false;
+  storage.setItem = (key, value) => { full ||= key.endsWith('dismissed'); if (full) throw new Error('QuotaExceededError'); setItem(key, value); };
+  await importText(thymer, file);
+  assert.ok(thymer.shows().includes('Prose imported only a part. This browser did not put back the words that you allowed.'), thymer.shows());
 });
 
 test('an import with one damaged item changes nothing, and the settings name the item', async () => {

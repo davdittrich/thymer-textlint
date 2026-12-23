@@ -265,3 +265,26 @@ test('an import keeps the last 5,000 dismissals', () => {
   store.importAll(JSON.stringify({ ...ALL, dismissed: Array.from({ length: 5001 }, (_, i) => `k${i}`) }));
   assert.deepEqual([store.get('dismissed').length, store.get('dismissed')[0]], [5000, 'k1']);
 });
+
+test('a failed import also puts back the stored value of an entry whose last change the browser did not save', () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, 'ws1', never);
+  store.set('allowed', () => ['old']);
+  const before = [...storage.items];
+  const { setItem } = storage;
+  storage.setItem = (key, value) => { if (value.includes('big')) throw new Error('QuotaExceededError'); setItem(key, value); };
+  assert.equal(store.set('allowed', () => ['big']), false);
+  assert.ok(store.importAll(JSON.stringify({ ...ALL, dismissed: ['big'] })).error);
+  assert.deepEqual([[...storage.items], store.get('allowed')], [before, ['big']]);
+});
+
+test('a value that a failed import cannot put back does not stop the others', () => {
+  const storage = fakeStorage();
+  const store = createStore(storage, 'ws1', never);
+  store.set('languages', () => ({ n1: 'en' }));
+  store.set('allowed', () => ['old']);
+  const { setItem } = storage;
+  let full = false;
+  storage.setItem = (key, value) => { full ||= key.endsWith('dismissed'); if (full && !key.endsWith('languages')) throw new Error('QuotaExceededError'); setItem(key, value); };
+  assert.deepEqual([store.importAll(JSON.stringify(ALL)).error.left, store.get('languages')], [['allowed'], { n1: 'en' }]);
+});
