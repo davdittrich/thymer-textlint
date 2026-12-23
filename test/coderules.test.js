@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
 import { hedges, nounStyle, passiveDe } from '../src/coderules/de.js';
 import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
+import * as slop from '../src/coderules/slop.js';
 import { FIRST } from '../src/limits.js';
 
 /** The marked texts, each with its place in the line. */
@@ -209,10 +210,8 @@ test('sentence length: more than 25 words, and neither signs nor parts of words 
 });
 
 /** The marked texts of a rule for the whole note, each with its line. The texts are as in note(). */
-const placesIn = (rule, ...texts) => {
-  const lines = note(...texts);
-  return rule(lines, FIRST).map((f) => [f.id, lines.find((l) => l.id === f.id).text.slice(f.offset, f.offset + f.length)]);
-};
+const placesIn = (rule, ...texts) => places(rule, note(...texts));
+const places = (rule, lines, language) => rule(lines, FIRST, language).map((f) => [f.id, lines.find((l) => l.id === f.id).text.slice(f.offset, f.offset + f.length)]);
 
 test('acronyms: the first place of each one that the note does not explain', () => {
   assert.deepEqual(placesIn(acronyms, 'We use XYZ and ABCD.', null, 'XYZ again, and QRS.'), [['l0', 'XYZ'], ['l0', 'ABCD'], ['l2', 'QRS']]);
@@ -329,4 +328,194 @@ test('noun style and hedges: from 3 hits and 40 words in the whole note on, and 
   }
   const nouns = (text) => placesIn(nounStyle, `${text} ${'Wartung '.repeat(3)}${'und '.repeat(40)}`)[0][1];
   assert.deepEqual(['Kenntnisnahme von', 'Freiheit', 'Datum', 'Dung', 'vermutung', 'Wartung, von', 'Eigentümer', 'Ereignisse'].map(nouns), ['Kenntnisnahme von', 'Wartung', 'Wartung', 'Wartung', 'Wartung', 'Wartung', 'Eigentümer', 'Ereignisse']);
+});
+
+test('slop, three items: one shape, no number, no known list and no part of a longer list', () => {
+  const de = marks(slop.threeItems, 'de');
+  assert.deepEqual(de('Es ist schnell, einfach und sicher.'), [[7, 'schnell, einfach und sicher']]);
+  assert.deepEqual(de('Wir liefern Tempo, Klarheit und Ruhe.'), [[12, 'Tempo, Klarheit und Ruhe']]);
+  for (const text of ['Es ist schnell und sicher.', 'Es ist neu, schnell, einfach und sicher.', 'Es ist neu, schnell und sicher, aber teuer.', 'Rot, gelb und blau.', 'Um 10, 20 und 30 Uhr.', 'Er ging mit, ohne und auch.', 'Das Tempo, klar und ruhig.', '„Schnell, einfach und sicher“ steht da.']) assert.deepEqual(de(text), [], text);
+  const en = marks(slop.threeItems, 'en');
+  assert.deepEqual(en('It is fast, simple, and safe.'), [[6, 'fast, simple, and safe']]);
+  assert.deepEqual(en('We sell green apples, red pears and plums.'), [], 'three words in one item');
+  assert.deepEqual(en('It is fast and safe.'), []);
+});
+
+test('slop, dashes: each long one, and a short one between two words', () => {
+  for (const [language, text, clean] of [['de', 'Das ist gut – wirklich gut — und neu -- ja - so.', 'Eine E-Mail von 10–12 Uhr, „so – genau“, <seg/> – hier und – "da".'], ['en', 'It is good – very good — and new -- yes - so.', 'An e-mail from 10–12, <seg/> – here and – "there".']]) {
+    const found = marks(slop.dashes, language);
+    assert.deepEqual([found(text).map(([, mark]) => mark), found(clean)], [['–', '—', '--', '-'], []]);
+  }
+});
+
+test('slop, question and answer: a question of up to 8 words with an answer in the same line', () => {
+  for (const [language, text, long, other] of [
+    ['de', 'Das Ergebnis? Ein Desaster für alle.', 'Was machen wir jetzt mit all den alten Listen? Nichts.', 'Warum? Wieso? '],
+    ['en', 'The result? A disaster for all.', 'What do we do with all of the lists? Nothing.', 'Why? What for? '],
+  ]) {
+    const found = marks(slop.questionAnswer, language);
+    assert.deepEqual([found(text), found(long), found(other), found(text.split('? ')[0] + '?')], [[[0, text.split(' ')[0]]], [], [], []]);
+  }
+  assert.deepEqual(marks(slop.questionAnswer, 'en')('What do we do with all of it? Nothing.'), [[0, 'What']], '8 words');
+});
+
+test('slop, short sentences: three or more in a row with up to 5 words', () => {
+  for (const [language, text, clean] of [
+    ['de', 'Das wird gut für uns alle. Weniger Meetings. Mehr Fokus. Bessere Ergebnisse.', ['Weniger Meetings. Mehr Fokus.', 'Weniger Meetings. Mehr Fokus. Bessere Ergebnisse?', 'Kurz. Nun kommt ein Satz mit sieben Wörtern. Kurz. Kurz.', 'Siehe <seg/>. Siehe <seg/>. Siehe <seg/>.']],
+    ['en', 'It will be good for all. Fewer meetings. More focus. Better results.', ['Fewer meetings. More focus.', 'Fewer meetings. More focus. Better results?', 'Short. Now one with six words comes. Short. Short.', 'See <seg/>. See <seg/>. See <seg/>.']],
+  ]) {
+    const found = marks(slop.shortSentences, language);
+    assert.deepEqual(found(text).map(([, mark]) => mark), [language === 'de' ? 'Weniger' : 'Fewer']);
+    for (const line of clean) assert.deepEqual(found(line), [], line);
+  }
+});
+
+test('slop, negations: two or more sentences in a row that start with one and have up to 10 words', () => {
+  for (const [language, text, clean] of [
+    ['de', 'Es ist so. Kein Hype. Keine Floskeln. Nur Ergebnisse.', ['Kein Hype. Nur Ergebnisse.', 'Kein Hype. Nur Ruhe. Keine Floskeln.', 'Kein Hype. Keine der Listen von gestern hilft uns heute noch bei der Arbeit.']],
+    ['en', 'It is so. No hype. Never a delay. Only results.', ['No hype. Only results.', 'No hype. Only calm. Not now.', 'No hype. Not one of the lists of last week helps us with this now.']],
+  ]) {
+    const found = marks(slop.negationRun, language);
+    assert.deepEqual(found(text).map(([, mark]) => mark), [language === 'de' ? 'Kein' : 'No']);
+    for (const line of clean) assert.deepEqual(found(line), [], line);
+  }
+});
+
+test('slop, stacked hedges: three in one sentence', () => {
+  const de = marks(slop.stackedHedges, 'de');
+  assert.deepEqual(de('Gut. Das könnte möglicherweise unter Umständen helfen.'), [[5, 'Das']]);
+  assert.deepEqual(de('Das könnte vielleicht helfen. Eher nicht.'), []);
+  assert.deepEqual(de('Das ist gewissermaßen vielleicht gut.'), [], 'the source has this word twice in its list');
+  const en = marks(slop.stackedHedges, 'en');
+  assert.deepEqual(en('It could possibly help, perhaps.'), [[0, 'It']]);
+  assert.deepEqual(en('It could possibly help. Perhaps.'), []);
+  assert.deepEqual([en('Vielleicht könnte es eher so sein.'), marks(slop.stackedHedges, null)('Vielleicht could it eher be.')], [[], [[0, 'Vielleicht']]], 'an undecided note uses both lists');
+});
+
+test('slop, hedge in brackets: up to 140 characters with a word such as "meistens"', () => {
+  for (const [language, hedge, clean] of [['de', 'zumindest in den meisten Fällen', 'siehe Seite 3'], ['en', 'at least in theory', 'see page 3']]) {
+    const found = marks(slop.hedgeInBrackets, language);
+    assert.deepEqual(found(`So (${hedge}) ist (${clean}) es.`), [[3, `(${hedge})`]]);
+    assert.deepEqual([139, 140].map((n) => found(`(${hedge.padEnd(n + 1, '.')})`).length), [1, 0]);
+  }
+});
+
+test('slop, nouns in place of verbs: four in a German sentence and a fifth of its words', () => {
+  const found = marks(slop.nounHeavySentence, 'de');
+  const nouns = 'Die Durchführung der Bearbeitung und die Prüfung der Datenverarbeitung';
+  assert.deepEqual(found(`Gut. ${nouns} dauert.`), [[5, 'Die']]);
+  assert.deepEqual(found('Die Durchführung der Bearbeitung und die Prüfung dauert.'), [], 'three');
+  assert.deepEqual([20, 21].map((n) => found(`${nouns} ${'und '.repeat(n - 9)}.`).length), [1, 0], 'n words');
+});
+
+test('slop, famous brands: three different ones in one sentence', () => {
+  for (const [language, text, clean] of [
+    ['de', 'Netflix, Uber und Airbnb haben es gezeigt.', ['Netflix und Uber, und wieder Netflix.', 'Netflix und Uber. Dann Airbnb.', 'netflix, uber und airbnb.', 'Metall von Teslas SAPs.']],
+    ['en', "Netflix, Uber and Apple's team did it.", ['Netflix and Uber, and Netflix again.', 'Netflix and Uber. Then Airbnb.', 'netflix, uber and airbnb.']],
+  ]) {
+    const found = marks(slop.brandParade, language);
+    assert.deepEqual(found(text), [[0, 'Netflix']]);
+    for (const line of clean) assert.deepEqual(found(line), [], line);
+  }
+});
+
+test('slop, artifacts: invisible characters with the word around them, and marks of a chatbot', () => {
+  for (const language of ['de', 'en']) {
+    const found = (text) => marks(slop.artifacts, language)(text).map(([, mark]) => mark);
+    assert.deepEqual(found('Ein ver\u200Bbor\u00ADgenes Wort\uFEFF, und \u2060 hier.'), ['ver\u200Bbor\u00ADgenes', 'Wort\uFEFF,', '\u2060']);
+    assert.deepEqual(found('A【12†source】 b :contentReference[oaicite:3]{index=3} c [oaicite:4] turn0search12 https://a.de/?utm_source=chatgpt.com.'), ['【12†source】', ':contentReference[oaicite:3]{index=3}', '[oaicite:4]', 'turn0search12', '?utm_source=chatgpt.com.']);
+    assert.deepEqual(found('Eine Familie 👨\u200D👩\u200D👧 und 👩🏽\u200D🚀 und ❤️\u200D🔥, siehe https://a.de/?utm_source=news und „dies“.'), []);
+  }
+});
+
+test('slop, short start before a colon: two in the paragraphs of a note', () => {
+  for (const [language, one, two] of [['de', 'Das Ergebnis: Wir haben heute viel mehr Zeit.', 'Der Grund ist ganz klar: Wir haben nun viel weniger Listen.'], ['en', 'The result: We have much more time now.', 'The reason is quite clear: We have many fewer lists now.']]) {
+    const found = (...texts) => places(slop.shortLeadIn, note(...texts), language);
+    assert.deepEqual(found(`So. ${one}`, null, two), [['l0', one.split(' W')[0]], ['l2', two.split(' W')[0]]]);
+    for (const other of [`# ${two}`, 'So.', 'Um 10:30 Uhr: Wir haben nun weniger Listen hier.', 'Der Grund ist nun ganz klar: Wir haben nun viel weniger Listen.', 'Das hier: Wir haben nun weniger Listen.']) assert.deepEqual(found(one, other), [], other);
+  }
+});
+
+test('slop, same start: three sentences in a row, also over several paragraphs', () => {
+  for (const [language, one, other] of [['de', 'Wir glauben daran', 'Wir hoffen es'], ['en', 'We believe it', 'We hope so']]) {
+    const found = (...texts) => places(slop.sameStart, note(...texts), language);
+    const [first] = one.split(' ');
+    assert.deepEqual(found(`${other}. ${one}. ${one}!`, '# Titel', `${one}. ${one}.`), [['l0', first]]);
+    assert.deepEqual(found(`${one}. ${one}.`, `# ${one}`), [], 'a heading does not count');
+    assert.deepEqual(found(`${one}. ${other}. ${one}. ${one}.`), []);
+    assert.deepEqual(found('So. So. So.'), [], 'one word');
+  }
+});
+
+test('slop, even rhythm: 8 sentences or 4 paragraphs of almost the same length', () => {
+  for (const [language, word] of [['de', 'gut'], ['en', 'good']]) {
+    const found = (...texts) => places(slop.evenRhythm, note(...texts), language);
+    const s = (n) => `So ${`${word} `.repeat(n - 2)}${word}.`;
+    const all = (...sizes) => sizes.map(s).join(' ');
+    assert.deepEqual(found('# Titel', all(5, 5, 5, 5), all(5, 5, 5, 5)), [['l1', 'So']]);
+    assert.deepEqual(found(all(5, 5, 5, 5, 5, 5, 5), 'So.', `# ${all(5)}`), [], '7 sentences, one with a word and a heading');
+    // Mean 5: a deviation of 1 in each is 0.2, and one of 2 is 0.4.
+    assert.deepEqual([[4, 6], [3, 7]].map((pair) => found(all(...pair, ...pair, ...pair, ...pair)).length), [1, 0]);
+    // Paragraphs of 18 and 22 words: 0.1. With 16 and 24: 0.2. The sentences are uneven.
+    const paragraph = (n) => all(3, n - 3);
+    assert.deepEqual([[18, 22], [16, 24]].map(([a, b]) => found(...[a, b, a, b].map(paragraph)).length), [1, 0]);
+    assert.deepEqual([found(...[20, 20, 20].map(paragraph)), found(...[14, 14, 14].map(paragraph))], [[], []]);
+  }
+});
+
+test('slop, connectors: two sentences in the paragraphs that start with one', () => {
+  for (const [language, one, two, small] of [['de', 'Darüber hinaus ist es gut.', 'Zudem, so heißt es, ist es neu.', 'Daherkommen ist gut.'], ['en', 'In addition it is good.', 'Moreover, it is new.', 'Thusly it is good.']]) {
+    const found = (...texts) => places(slop.connectorStarts, note(...texts), language);
+    assert.deepEqual(found(`So. ${one}`, two), [['l0', one.match(/^(Darüber hinaus|In addition)/)[0]], ['l1', two.split(',')[0]]]);
+    for (const other of ['So.', `# ${two}`, two.toLowerCase(), small]) assert.deepEqual(found(one, other), [], other);
+  }
+  assert.deepEqual([places(slop.connectorStarts, note('Zudem ist es. Moreover it is.'), 'en'), places(slop.connectorStarts, note('Zudem ist es. Moreover it is.'), null).length], [[], 2]);
+});
+
+/** The lines of a list, each as its text or [text, depth, bold]. */
+const list = (type, ...items) => items.map((item, i) => {
+  const [text, depth = 0, bold = []] = [item].flat(1);
+  return { id: `i${i}`, type, level: 0, depth, text, bold };
+});
+
+test('slop, even list: exactly 3, 5, 7 or 10 items of about the same length, or a list in a paragraph', () => {
+  for (const [language, word, first, second] of [['de', 'gut', 'Erstens', 'Zweitens'], ['en', 'good', 'First,', 'Second,']]) {
+    const found = (lines) => places(slop.evenList, lines, language);
+    const items = (...sizes) => sizes.map((n) => `So ${`${word} `.repeat(n - 1)}`);
+    const sizes = Array.from({ length: 11 }, (_, i) => i + 1).filter((n) => found(list('ulist', ...items(...Array(n).fill(4)))).length);
+    assert.deepEqual(sizes, [3, 5, 7, 10]);
+    assert.deepEqual(found(list('ulist', ...items(4, 5, 6))), [['i0', 'So']]);
+    assert.deepEqual([found(list('ulist', ...items(4, 5, 7))), found(list('task', ...items(4, 4, 4)))], [[], []]);
+    assert.equal(found(list('olist', ...items(3, 5, 5))).length, 1, 'the number of an item counts as a word');
+    // A nested item counts for the length and not for the number, and a line below an item does not end the list.
+    const [a, b, c] = items(4, 4, 4);
+    assert.equal(found([...list('ulist', a, b, [`So ${word}`, 1], c)]).length, 0);
+    assert.deepEqual(found([...list('ulist', a, b, [b, 1]), { ...list('text', [word, 1])[0], id: 't' }, { ...list('ulist', c)[0], id: 'u' }]), [['i0', 'So']]);
+    assert.deepEqual(found([...list('ulist', a, b), ...note(word), { ...list('ulist', c)[0], id: 'u' }]), []);
+    assert.deepEqual(found(note(`So. ${first} ${word}.`, null, `# ${second} ${word}.`)), [['l0', first]]);
+    assert.deepEqual(found(note(`${second} ${word}. ${first} ${word}.`)), []);
+    assert.deepEqual(found(list('ulist', `${first} ${word}`, `${second} ${word}`, `So ${word}`)).length, 1, 'one finding per place');
+  }
+  assert.deepEqual(places(slop.evenList, note('The first is new. The second is old. Der erste geht. Der zweite nicht.'), 'en').map(([, mark]) => mark), ['Der erste', 'The first']);
+});
+
+test('slop, decoration: list items with a bold start, emoji and arrows as signs, and three bold parts in a paragraph', () => {
+  for (const [language, one, two] of [['de', 'Tempo: schnell', 'Ruhe: leise'], ['en', 'Speed: fast', 'Calm: quiet']]) {
+    const found = (lines) => places(slop.decoration, lines, language);
+    const bold = (text) => [text, 0, [[0, text.indexOf(':')]]];
+    assert.deepEqual(found(list('ulist', bold(one), bold(two))), [['i0', one.split(':')[0]]]);
+    assert.deepEqual([found(list('ulist', bold(one), two)), found(list('ulist', [one, 0, [[7, 9]]], [two, 0, [[6, 8]]])), found(list('text', bold(one), bold(two))), found(list('task', bold(one), bold(two)))], [[], [], [], []]);
+    assert.deepEqual(found(note(`🚀 ${one}`, `${one} 🚀`, `# ${one} 🚀`, `${one} → ${two} ➡ x`, `➡ ${one}`)), [['l0', '🚀'], ['l2', '🚀'], ['l3', '→'], ['l3', '➡'], ['l4', '➡']]);
+    const parts = (n) => Array.from({ length: n }, (_, i) => [i * 2, i * 2 + 1]);
+    assert.deepEqual([2, 3].map((n) => found(list('text', [one, 0, parts(n)])).length), [0, 1]);
+    assert.deepEqual(found(list('heading', [one, 0, parts(3)])), []);
+  }
+});
+
+test('slop, dramatic fragment: a paragraph of up to 4 words, but not the first one of the note', () => {
+  for (const [language, short, five] of [['de', 'Alles anders.', 'Das war es für heute.'], ['en', 'All is different.', 'That was it for now.']]) {
+    const found = (...texts) => places(slop.dramaticFragment, note(...texts), language);
+    assert.deepEqual(found('', short, '', short), [['l3', short.split(' ')[0]]]);
+    for (const other of [five, `# ${short}`, short.slice(0, -1), '...', 'Siehe <seg/>.']) assert.deepEqual(found('So.', other), [], other);
+  }
 });

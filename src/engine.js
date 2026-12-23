@@ -3,6 +3,7 @@
 import * as any from './coderules/any.js';
 import * as de from './coderules/de.js';
 import * as en from './coderules/en.js';
+import * as slop from './coderules/slop.js';
 import { FIRST } from './limits.js';
 import { expression, phrase } from './own.js';
 import { isLink, latin, sentences } from './words.js';
@@ -21,7 +22,7 @@ import { isLink, latin, sentences } from './words.js';
 /** order: the place of the rule in its list. @typedef {{ order: number, match: Match }} Found */
 
 /** @type {Record<string, (...args: any[]) => (import('./coderules/any.js').Found & { id?: string })[]>} */
-const CODE = { ...any, ...en, ...de };
+const CODE = { ...any, ...en, ...de, ...slop };
 
 const START = '\n';
 /** What fits a position: a set of keys, or a test if it has an expression. No word of a note holds a line break, so START fits only the sentence start.

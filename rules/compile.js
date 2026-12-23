@@ -15,7 +15,7 @@ import { read as vale } from './readers/vale.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'text-cli';
+export const LAST = 'remove-slop-skill-en';
 const READERS = { diction, german, lists, proselint, vale };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -25,7 +25,7 @@ const READERS = { diction, german, lists, proselint, vale };
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
  *   corrected?: Record<string, string>, slow?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay */
-/** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries */
+/** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean, beside?: string[] }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries. beside: entries that also keep the rules of the reader */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: import('../src/engine.js').Fix[], message?: string }} WordRule */
 /** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, fix?: undefined }} LineRule */
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
@@ -89,17 +89,20 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
   const ids = new Set();
   /** The ID of the rule written by hand that reports an entry or a whole list. @type {Record<string, string>} */
   const covered = {};
+  /** An entry, and a rule written by hand that stands beside the others of this entry. @type {[string, string][]} */
+  const beside = [];
   /** By entry. @type {[string, Examples][]} */
   const given = [];
 
   for (const language of /** @type {const} */ (['any', 'en', 'de'])) {
-    for (const rule of manual[language]) {
+    for (const { beside: more = [], ...rule } of manual[language]) {
       if (!rule.message) throw new Error(`${rule.id} in rules/manual/ has no message`);
       if (!decisions.groups[rule.group]) throw new Error(`${rule.id} in rules/manual/ has a group without a title in decisions.json`);
       if (ids.has(rule.id)) throw new Error(`double ID ${rule.id} in rules/manual/`);
       ids.add(rule.id);
-      rules[language].push({ ...rule, on: decisions.defaultOn.includes(rule.group) });
+      rules[language].push({ ...rule, from: [...rule.from, ...more], on: decisions.defaultOn.includes(rule.group) });
       for (const entry of rule.from) covered[entry] = rule.id;
+      for (const entry of more) beside.push([entry, rule.id]);
     }
   }
 
@@ -160,7 +163,8 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     }
   }
   const found = Object.keys(coverage);
-  for (const [entry, id] of Object.entries(covered)) if (!found.some((name) => name === entry || name.startsWith(`${entry}:`))) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);
+  for (const [entry, id] of [...Object.entries(covered), ...beside]) if (!found.some((name) => name === entry || name.startsWith(`${entry}:`))) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);
+  for (const [entry, id] of beside) coverage[entry].rules = [id, ...(coverage[entry].rules ?? [])];
   const missing = [];
   for (const [entry, item] of Object.entries(coverage)) {
     const byHand = lookup(covered, entry);

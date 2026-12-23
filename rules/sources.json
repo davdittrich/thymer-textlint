@@ -1672,7 +1672,10 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/lexikon.json",
-        "sha256": "76f7c06062a11fc2bfc6a70f3da370a70d1851bc838f280e0dd9ace12272b1c8"
+        "sha256": "76f7c06062a11fc2bfc6a70f3da370a70d1851bc838f280e0dd9ace12272b1c8",
+        "paths": [
+          "lexikon.json"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/slop.py",
@@ -1703,7 +1706,10 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/lexikon.json",
-        "sha256": "76f7c06062a11fc2bfc6a70f3da370a70d1851bc838f280e0dd9ace12272b1c8"
+        "sha256": "76f7c06062a11fc2bfc6a70f3da370a70d1851bc838f280e0dd9ace12272b1c8",
+        "paths": [
+          "lexikon.json"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/Ultra-Smashed/remove-slop-skill/3006c5d5836e3b909c45fe5416ad375b1329385b/skills/remove-slop-skill/slop.py",

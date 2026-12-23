@@ -606,3 +606,29 @@ test('text-cli: a line that is no pair of texts, and a missing list, stop the bu
   assert.throws(() => textCli('\t\t"quasi": remark(),'), /"deFillers" holds more than pairs of texts/);
   assert.throws(() => german({ 'rules_de.go': '' }, { name: 'text-cli' }), /no list "deFillers"/);
 });
+
+/** The form of lexikon.json, which has more keys than the reader needs. */
+const LEXICON = JSON.stringify({ version: 1, formen: [
+  { nr: 1, id: 'words', kurz: 'Zu oft.', de: ['\\bnahtlos\\b', '(?m)^Fazit:'], en: ['\\bcrucial\\b'] },
+  { nr: 9, id: 'carousel', urteil: true, kurz: 'x', de: [], en: [] },
+  { nr: 18, id: 'three', code: true, kurz: 'x', de: [], en: [] },
+] });
+const slop = (language, text = LEXICON) => german({ 'lexikon.json': text }, { name: `remove-slop-skill-${language}`, language });
+
+test('remove-slop-skill: the German source has all forms, and the English one those with an English expression', () => {
+  assert.deepEqual(slop('de'), {
+    entries: [{ id: 'remove-slop-skill-de:words' }, { id: 'remove-slop-skill-de:carousel', reason: 'It needs understanding of the text' }, { id: 'remove-slop-skill-de:three' }],
+    rules: [
+      { from: ['remove-slop-skill-de:words'], line: '\\bnahtlos\\b', message: 'remove-slop-skill on "{text}": Zu oft.' },
+      { from: ['remove-slop-skill-de:words'], line: '^Fazit:', message: 'remove-slop-skill on "{text}": Zu oft.' },
+    ],
+  });
+  assert.deepEqual(slop('en'), { entries: [{ id: 'remove-slop-skill-en:words' }], rules: [{ from: ['remove-slop-skill-en:words'], line: '\\bcrucial\\b' }] });
+  const { rules: [{ message }] } = slop('en', JSON.stringify({ formen: [{ id: 'hypophora', kurz: 'Eine Frage.', de: [], en: ['a'] }] }));
+  assert.equal(message, 'remove-slop-skill on "{text}": a question that the text answers at once. Give only the answer.', 'an English text gets an English remark');
+});
+
+test('remove-slop-skill: an expression also fits a curly apostrophe, and "Honestly," before a space', () => {
+  const { rules } = slop('en', JSON.stringify({ formen: [{ id: 'a', kurz: 'x', de: [], en: ["\\bit'?s no secret that\\b", '\\bhonestly,\\b'] }] }));
+  assert.deepEqual(rules.map((r) => r.line), ["\\bit['’]?s no secret that\\b", '\\bhonestly,']);
+});

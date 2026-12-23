@@ -175,6 +175,15 @@ test('a rule written by hand can name a whole list in "from"', () => {
   assert.throws(() => run([['long', 'very']], { manual: { any: [rule] } }), /one:words/);
 });
 
+test('a rule written by hand with "beside" leaves the rules of its entries in place', () => {
+  const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', beside: ['one:words:very', 'one:words:lost'], from: [] };
+  const { rules, coverage } = run([['words', 'very'], ['words', 'lost', null]], { manual: { any: [rule] } });
+  assert.deepEqual([rules.any[0].from, rules.en.map((r) => r.id)], [['one:words:very', 'one:words:lost'], ['en.very']]);
+  assert.equal('beside' in rules.any[0], false);
+  assert.deepEqual(coverage, { 'one:words:very': { rules: ['any.check', 'en.very'] }, 'one:words:lost': { rules: ['any.check'] } });
+  assert.throws(() => run([['words', 'very']], { manual: { any: [rule] } }), /any\.check.*one:words:lost/);
+});
+
 test('a name in "from" that no reader found stops the build', () => {
   const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: ['one:words:vary'] };
   assert.throws(() => run([['words', 'very']], { manual: { any: [rule] } }), /any\.check.*one:words:vary/);
@@ -281,7 +290,8 @@ const SLOW_CODE = `data:text/javascript,${encodeURIComponent(`
   import { createEngine as real } from '${new URL('../src/engine.js', import.meta.url)}';
   const wait = (ms) => { const end = performance.now() + ms; while (performance.now() < end); return []; };
   export const createEngine = (options) => (options.rules[0].code === 'lines' ? { lines: () => wait(150) }
-    : options.rules[0].code === 'note' ? { note: (lines) => wait(lines.length === 500 && lines.every((l) => l.text.length === 5000) ? 150 : 0) } : real(options));`)}`;
+    : options.rules[0].code === 'note' ? { note: (lines) => wait(lines.length === 500 && lines.every((l) => l.text.length === 5000) ? 150 : 0) }
+    : ['text', 'ulist'].includes(options.rules[0].code) ? { note: (lines) => wait(lines.every((l) => l.type === options.rules[0].code) ? 150 : 0) } : real(options));`)}`;
 const built = (entries, { slow, engine, ...options } = {}) => build({ ...input(entries, { ...options, decisions: { slow, ...options.decisions } }), engine });
 
 test('a slow expression stops the build, also one that never ends', async () => {
@@ -299,7 +309,7 @@ test('a complete rule that is slow only in the engine stops the build', async ()
 test('a slow code rule stops the build, for a line and for a note of 500 lines', async () => {
   const rule = (scope, code) => ({ manual: { any: [{ id: `any.${code}`, group: 'wordy', code, scope, message: 'm', from: [] }] }, engine: SLOW_CODE });
   await assert.rejects(built([], rule('line', 'lines')), /any\.lines needs \d+ ms/);
-  await assert.rejects(built([], rule('note', 'note')), /any\.note needs \d+ ms/);
+  for (const code of ['note', 'text', 'ulist']) await assert.rejects(built([], rule('note', code)), new RegExp(`any\\.${code} needs \\d+ ms`));
   assert.equal((await built([], { ...rule('line', 'lines'), slow: { 'any.lines': 'the control' } })).rules.any.length, 1);
 });
 
@@ -336,13 +346,13 @@ test('each German replacement of GNU Diction fits the same place in three senten
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'text-cli');
+  assert.equal(LAST, 'remove-slop-skill-en');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725], ['text-cli', 30]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725], ['text-cli', 30], ['remove-slop-skill-de', 48], ['remove-slop-skill-en', 31]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
@@ -357,17 +367,21 @@ test('the committed files hold each entry of the included sources once', () => {
     ['vale-redhat:EmDash', 1], ['vale-redhat:GitLinks', 2], ['vale-redhat:MergeConflictMarkers', 3], ['vale-redhat:SessionId', 1], ['vale-redhat:Spelling', 1], ['vale-redhat:UserReplacedValues', 2], ['vale-redhat:Using', 1],
     ['vale-elastic:ConflictMarkers', 3], ['vale-elastic:MappedPages', 1], ['vale-elastic:MenuArrowsBold', 2], ['vale-elastic:PluralAbbreviations', 1], ['vale-elastic:Spelling', 1],
     ['vale-openly:Link', 1], ['vale-openly:Spelling', 1], ['vale-plainlanguage:LinkText', 1], ['vale-plainlanguage:NounStack', 1], ['vale-plainlanguage:PDFLinks', 3]]);
-  assert.deepEqual(reasons.filter((id) => !id.startsWith('vale-')), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000']);
+  assert.deepEqual(reasons.filter((id) => !id.startsWith('vale-')), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000',
+    ...['synonym-karussell', 'wiederkehrendes-bild', 'nachklapp', 'raeuspern', 'ein-punkt-verwaesserung'].map((form) => `remove-slop-skill-de:${form}`)]);
   assert.deepEqual(['write-good:passive:passive', 'write-good:illusion:illusion', 'max-comma:list:max-comma'].map((id) => coverage.find(([key]) => key === id)[1].rules), [['en.passive'], ['any.repeated-word'], ['any.comma-count']]);
   // Advice is on only in the groups of "defaultOn". Many commas are in the group "length", which is not among them.
   assert.deepEqual([...json('built/any.json'), ...json('built/en.json'), ...json('built/de.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
     ['any.unmatched-pair', 'line', 'pairs', true, true], ['any.repeated-word', 'line', 'repeat', true, true], ['any.comma-count', 'line', 'length', false, false],
-    ['any.empty-section', 'note', 'sections', true, false], ['en.passive', 'line', 'passive', true, false],
+    ['any.empty-section', 'note', 'sections', true, false],
+    ...['any.three-items', 'any.dash', 'any.question-answer', 'any.short-sentences', 'any.negation-run', 'any.stacked-hedges', 'any.hedge-in-brackets', 'any.brand-parade', 'any.artifact'].map((id) => [id, 'line', id === 'any.dash' ? 'signs' : 'machine', false, false]),
+    ...['any.short-lead-in', 'any.same-start', 'any.even-rhythm', 'any.connector-start', 'any.even-list', 'any.decoration', 'any.dramatic-fragment'].map((id) => [id, 'note', 'machine', false, false]),
+    ['en.passive', 'line', 'passive', true, false],
     ['en.readability', 'line', 'length', false, false], ['en.sentence-marks', 'line', 'signs', false, true],
     ['en.consistent-spelling-lt', 'note', 'terms', false, true], ['en.consistent-spelling', 'note', 'terms', false, false], ['en.consistent-spacing', 'note', 'signs', false, false], ['en.exclamation-marks', 'note', 'signs', false, false], ['en.straight-quotes', 'line', 'signs', false, false],
     ['en.sentence-length', 'line', 'length', false, false], ['en.acronyms', 'note', 'length', false, false], ['en.heading-capitals', 'note', 'length', false, false], ['en.heading-end', 'note', 'length', false, false], ['en.heading-wording', 'note', 'length', false, false],
     ['en.paragraph-length', 'line', 'length', false, false], ['en.mixed-quotes', 'note', 'signs', false, false], ['en.readability-note', 'note', 'length', false, false],
-    ['de.passive', 'line', 'passive', true, false], ['de.noun-style', 'note', 'wordy', false, false], ['de.hedges', 'note', 'weak', false, false],
+    ['de.passive', 'line', 'passive', true, false], ['de.noun-style', 'note', 'wordy', false, false], ['de.hedges', 'note', 'weak', false, false], ['de.noun-heavy-sentence', 'line', 'machine', false, false],
   ]);
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
@@ -410,7 +424,7 @@ test('the committed files hold each entry of the included sources once', () => {
   // An English entry of GNU Diction alone turns nothing on, and "said" gets no "the".
   assert.deepEqual(en.filter((r) => r.on && r.from.every((id) => id.startsWith('diction-en:'))), []);
   assert.deepEqual(['en.said', 'en.some', 'en.such', 'en.subject', 'en.this-command'].filter((id) => rule(id).on), []);
-  assert.deepEqual([rule('en.which-diction').not.length, en.filter((r) => r.line).length], [17, 145]);
+  assert.deepEqual([rule('en.which-diction').not.length, en.filter((r) => r.line).length], [17, 315]);
   // proselint: two correct spellings, a phrase that needs its rest, and a list without a wish to replace stay advice. Its two different replacements stay two.
   assert.deepEqual(['en.resume', 'en.oversized', 'en.dates-back', 'en.group-of-bats', 'en.high-school-student'].map((id) => [rule(id).on, 'fix' in rule(id)]), Array(5).fill([false, false]));
   assert.deepEqual(['en.discomforture', 'en.crained', 'en.gps-system', 'en.accidently'].map((id) => rule(id).fix), [['discomfort', 'discomfiture'], ['craned'], ['GPS'], ['accidentally']]);
@@ -424,7 +438,7 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual(['An .exe file', 'It weighs 10MB', 'Go; stop', 'A CEO’s car', 'Take read/write access', 'Two cats and 3 dogs', 'From one miles', 'Red, green and blue.'].map(firm),
     [['An .exe file'], ['10MB'], [';'], ['CEO’s'], ['read/write'], ['3 dogs'], ['one miles'], ['Red, green and blue.']]);
   const de = json('built/de.json');
-  assert.deepEqual([de.length, de.filter((r) => r.line).length], [129, 3]);
+  assert.deepEqual([de.length, de.filter((r) => r.line).length], [406, 279]);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });
   // text-cli: its remarks are never a replacement. A phrase that an earlier source also has keeps the group of that source.
   const textCli = de.filter((r) => !r.code && r.from.some((id) => id.startsWith('text-cli:')));
@@ -435,4 +449,17 @@ test('the committed files hold each entry of the included sources once', () => {
     ['Im Rahmen der Prüfung wird seitens der Abteilung hinsichtlich der Fristen entschieden.', ['Im Rahmen der', 'seitens', 'hinsichtlich']], ['Die Entscheidung erfolgt unter Berücksichtigung der Vorgaben.', ['unter Berücksichtigung']],
     ['Die Abteilung prüft die Anträge.', []],
   ]) assert.deepEqual(officialese.lines([text])[0].map((m) => text.slice(m.offset, m.offset + m.length)), found, text);
+  // remove-slop-skill: each expression is a rule, and a form with a check in code keeps its expressions.
+  const slop = [...json('built/any.json'), ...en, ...de].filter((r) => r.from.some((id) => id.startsWith('remove-slop-skill-')));
+  assert.deepEqual([de, en].map((list) => list.filter((r) => slop.includes(r) && r.line).length), [276, 170]);
+  assert.deepEqual([slop.filter((r) => r.code).length, slop.filter((r) => r.on || r.fix || !['machine', 'signs'].includes(r.group))], [17, []]);
+  assert.deepEqual(slop.filter((r) => r.line && !r.message?.startsWith('remove-slop-skill on "{text}": ')), []);
+  assert.equal(coverage.find(([id]) => id === 'remove-slop-skill-de:hypophora')[1].rules.length, 3);
+  for (const [language, text, found] of [
+    ['de', 'Es ist nicht nur schnell, sondern auch nahtlos.', ['nicht nur schnell, sondern auch', 'nahtlos']], ['de', 'Fazit: Alles gut.', ['Fazit:']], ['de', 'Das Fazit steht dort.', []],
+    ['en', 'It’s no secret that this is a crucial step.', ['It’s no secret that', 'crucial']], ['en', 'Honestly, we saw a cat.', ['Honestly,']], ['en', 'We saw a cat.', []],
+  ]) {
+    const { lines } = createEngine({ rules: slop.filter((r) => r.line && r.id.startsWith(language)), groups: {}, language });
+    assert.deepEqual(lines([text])[0].map((m) => text.slice(m.offset, m.offset + m.length)), found, text);
+  }
 });

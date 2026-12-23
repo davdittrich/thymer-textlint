@@ -99,6 +99,9 @@ export function latin(source) {
 /** The parts of a text between its links, addresses and paths. @param {string} text */
 export const prose = (text) => text.split(LINK);
 
+/** The text with spaces in place of its links, addresses and paths, so each other sign keeps its place. @param {string} text */
+export const withoutLinks = (text) => text.replace(LINK, (link) => ' '.repeat(link.length));
+
 /** The first word that is no link. It reads no further, because a rule for the whole note calls this for many lines. @param {string} text */
 export function firstWord(text) {
   for (const { 0: word, index } of text.matchAll(TOKEN)) if (word !== SEGMENT_MARK) return { start: index, text: word };

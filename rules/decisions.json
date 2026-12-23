@@ -5,6 +5,7 @@
     "cliche": "Clichés and jargon",
     "usage": "Word choice",
     "terms": "Names and spelling",
+    "machine": "Machine-written text",
     "considerate": "Considerate language",
     "mild-words": "Words that are rarely offensive",
     "passive": "Passive voice",
@@ -81,7 +82,9 @@
     "vale-plainlanguage:Shall": "usage",
     "vale-plainlanguage:Slashes": "usage",
     "text-cli:filler": "weak",
-    "text-cli:bureaucratic": "wordy"
+    "text-cli:bureaucratic": "wordy",
+    "remove-slop-skill-de": "machine",
+    "remove-slop-skill-en": "machine"
   },
   "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {
@@ -1224,7 +1227,8 @@
     "vale-joblint:LegacyTech:visual[ -]*basic\\\\s*6": "The same mistake as in \"vb\\\\s*6\"",
     "vale-joblint:Benefits:play\\\\s*stations?": "The same mistake as in \"vb\\\\s*6\"",
     "vale-openly:FutureTense:[\\w][ll]": "It fitted \"al\" and \"il\", and not \"I'll\"",
-    "vale-redhat:CaseSensitiveTerms:Faq|faq|F.A.Q": "Each dot fitted any sign"
+    "vale-redhat:CaseSensitiveTerms:Faq|faq|F.A.Q": "Each dot fitted any sign",
+    "remove-slop-skill-en:gespielte-offenheit": "The expression for \"honestly,\" needed a letter directly after the comma, so it never matched a sentence"
   },
   "slow": {}
 }

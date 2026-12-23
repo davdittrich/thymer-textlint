@@ -95,7 +95,7 @@ const NOTHING = ['English: 0 findings'];
 const FOUND_GERMAN = ['German: 1 finding', 'Weak and vague words (1)', 'text-cli on "sehr": streichen, oder ein stärkeres Wort wählen.'];
 
 /** One line for each of the first five code rules. The section "Later" is empty, and "Plan" is not, because it holds "Later". */
-const PROBLEMS = [['Plan', 1], ['Later', 2], ['Result', 1], ['The cat was chased.'], ['We saw the the cat.'], ['The cat sat (on the mat.'], ['We saw a cat, a dog, a fish, a bird, a cow, and a pig.']];
+const PROBLEMS = [['Plan', 1], ['Later', 2], ['Result', 1], ['The cat was chased today.'], ['We saw the the cat.'], ['The cat sat (on the mat.'], ['We saw a cat, a dog, a fish, a bird, a cow, and a pig.']];
 const FOUND_PROBLEMS = ['English: 5 findings', 'Empty sections (1)', 'This section is empty.', 'Passive voice (1)', 'This may be passive voice. Consider an active verb.',
   'Repeated words (1)', 'This word stands twice in a row.', 'Unmatched brackets and quotes (1)', 'This mark has no partner.',
   'Length and readability (1)', 'This sentence has many commas. Consider two sentences.'];

@@ -1552,3 +1552,92 @@ The note is English. In Node, noun style needed 3 to 28 ms for a whole German te
 - How useful noun style and hedges are: no public text reached a limit. Only the texts of the source do.
 - The speed inside Thymer with a German note.
 - The web client. Its test needs the owner's browser and did not run.
+
+## remove-slop-skill (ttl-zjn.29, 2026-12-23)
+
+Before the change, Prose had no rules for the signs of machine-written text.
+
+| Source | Entries | Expressions | Checks | Entries with a reason | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| `remove-slop-skill-de` | 48 | 276 | 17 | 5 | 288 |
+| `remove-slop-skill-en` | 31 | 170 | 5 of the 17 | 0 | 170 |
+
+- Both read `lexikon.json` at the commit `3006c5d5`. The licence is MIT. `NOTICE.md` holds the text.
+- 16 German entries have no expression: 11 name a check, and 5 have the reason "It needs understanding of the text". Six forms have expressions and a check.
+- `npm run rules` counts each entry and gave the same files twice. No ID disappeared, and no ID has another pattern. The neutral rules grew from 4 to 20, English from 12,679 to 12,849, German from 129 to 406.
+- No expression failed the stress test, so none is rewritten and none is left out. All new rules are off at first.
+- A script compared the word lists in `src/coderules/slop.js` with `lexikon.json` and with `slop.py`, which it read as text. All 10 lists are the same, except for a double word (`decision-list.md`).
+- Each of the 17 checks has a test with a hit and a clean text in each of its languages.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions, before and after the change. They have 4,201 lines: 1,805 English and 2,396 German. The texts were divided in another way than for `text-cli`, so only the two columns compare. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 3,148, 74.9 per 100 lines | 3,148, 74.9 per 100 lines |
+| All rules on | 30,905, 735.7 per 100 lines | 32,809, 781.0 per 100 lines |
+| Group "Machine-written text" | 0 | 1,181, 28.1 per 100 lines |
+| Group of the signs | 230, 5.5 per 100 lines | 996, 23.7 per 100 lines |
+
+The report does not count rules for a whole note. So a script ran only the new rules, with these included: 900 findings in English (49.9 per 100 lines) and 1,314 in German (54.8). The most frequent ones:
+
+| Rule | English | German |
+| --- | --- | --- |
+| `any.artifact` | 1 | 554 |
+| `any.dash` | 428 | 338 |
+| `any.three-items` | 182 | 133 |
+| `any.connector-start` | 22 | 42 |
+| Expressions of `gespreizt` | 44 | 19 |
+| Expressions of `correctio` | 32 | 33 |
+| `any.short-sentences` | 27 | 26 |
+| `any.short-lead-in` | 10 | 35 |
+
+The agent that wrote the change read up to four places for each rule:
+
+- `any.artifact`: the places are real invisible characters, mostly from templates of Wikivoyage.
+- `any.dash` also marks the dash of a route or of opening hours, as the source does.
+- `any.short-sentences` and `any.even-list` also mark lists of books and addresses.
+- Expressions for metaphors also mark the literal use, such as "journey by train" and "harness his steed".
+- `any.negation-run`, `any.brand-parade`, `any.same-start` and `any.even-rhythm` have no finding in these texts.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11, directly after `settings.live.js`. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 500 findings | All groups on, 2,396 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 729 ms | 730 ms |
+| B, both: LT | 734 ms | 757 ms |
+| B, both: Prose, first and last finding | 328 and 365 ms | 349 and 500 ms |
+| C, Prose alone, first and last finding | 324 and 358 ms | 347 and 497 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 5 and 7 ms | 10 and 21 ms |
+| C: the same at a quarter of the processor speed | 14 and 16 ms | 22 and 45 ms |
+
+In Node, one run of all rules over the public texts, before and after:
+
+| Language | Rules for lines | Rules for a note | Slowest note |
+| --- | --- | --- | --- |
+| English | 1,024 and 1,493 ms | 115 and 308 ms | 62 and 142 ms |
+| German | 157 and 791 ms | 59 and 227 ms | 15 and 49 ms |
+
+The checks for lines divide each line into sentences once, not once for each check. Without this, the new rules needed 782 and 921 ms for the lines, now 474 and 664 ms.
+
+**Size.** The plugin has 2,391,920 of 5,242,880 bytes. It had 2,249,601 before.
+
+**Live.** `npm run test:live` in the desktop app, on the hidden screen. No full run reached the end, but each of the 11 files passed once with this change:
+
+| Run | Files that passed | Stop |
+| --- | --- | --- |
+| Full run 1 | 2 | `panel.live.js`: its paragraph "The cat was chased." is also a dramatic fragment. It is now longer |
+| Full run 2 | 6 | `speed.live.js`: "Thymer did not create the line" (ttl-zjn.58) |
+| The other files, each alone | 4 | `speed.live.js`: "Cannot read properties of null (reading 'getBoundingClientRect')" (ttl-zjn.59) |
+| `settings.live.js` and `speed.live.js` | 2 | None |
+
+**Not proven:**
+
+- The noise in real notes. Public articles are a sample.
+- How useful the limits are. No text written by a machine was in the sample.
+- The speed inside Thymer with a German note, which runs 276 new expressions on each line.
+- The web client. Its test needs the owner's browser and did not run.

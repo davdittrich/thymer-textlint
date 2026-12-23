@@ -121,7 +121,7 @@ if (!isMainThread) {
   const port = /** @type {import('node:worker_threads').MessagePort} */ (parentPort);
   port.on('message', async (/** @type {Job} */ { rule, expression, language = null, texts, engine }) => {
     try {
-      /** @type {(text: string) => unknown} */
+      /** @type {(text: string, type: string) => unknown} */
       let check;
       if (expression) {
         const re = new RegExp(expression.source, expression.flags);
@@ -129,15 +129,15 @@ if (!isMainThread) {
       } else {
         const { createEngine } = await import(engine);
         const { lines, note } = createEngine({ rules: [rule], groups: {}, language, onFail: () => { throw new Error('the engine cannot run it'); } });
-        // Each line is a heading, because such a line costs a rule the most.
-        const noteOf = (/** @type {string} */ text) => Array.from({ length: NOTE }, (_, i) => ({ id: String(i), type: 'heading', level: 1, depth: 0, text, bold: [] }));
-        check = rule.scope === 'note' ? (text) => note(noteOf(text)) : (text) => lines([text]);
+        const noteOf = (/** @type {string} */ text, /** @type {string} */ type) => Array.from({ length: NOTE }, (_, i) => ({ id: String(i), type, level: Number(type === 'heading'), depth: 0, text, bold: [] }));
+        check = rule.scope === 'note' ? (text, type) => note(noteOf(text, type)) : (text) => lines([text]);
       }
       let worst = 0;
-      for (const text of texts) {
+      // A rule for the whole note can read only one type of line. The text of another rule has no type.
+      for (const [text, type] of texts.flatMap((t) => (rule?.scope === 'note' ? ['heading', 'text', 'ulist'] : ['']).map((kind) => [t, kind]))) {
         const time = () => {
           const start = performance.now();
-          check(text);
+          check(text, type);
           return performance.now() - start;
         };
         let ms = time();
