@@ -595,7 +595,7 @@ export function renderSettings(root, model, actions) {
       el(doc, 'ul', '', own.map((o) => {
         const { id, text, fix, off } = o;
         const item = ruleItem(doc, { id, title: `"${text}"${fix.trim() && `, replaced with "${fix}"`}`, on: !off }, ownState === 'off', actions);
-        const [edit, remove] = [button(doc, 'Edit', `edit ${id}`, () => { fill(o); redraw(); }), button(doc, 'Delete', `delete ${id}`, () => actions.onRemoveOwn(id))];
+        const [edit, remove] = [button(doc, 'Edit', `edit ${id}`, () => { fill(o); redraw(); fields.get(OWN_FIELDS[1])?.input.focus(); }), button(doc, 'Delete', `delete ${id}`, () => actions.onRemoveOwn(id))];
         edit.ariaLabel = `Edit "${text}"`;
         remove.ariaLabel = `Delete "${text}"`;
         item.append(edit, remove);

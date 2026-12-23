@@ -764,7 +764,10 @@ test('each own pattern can be turned off and on, edited and deleted', () => {
   assert.equal(second.ariaLabel, 'Delete "(a+)+b"');
   second.click();
   assert.deepEqual(calls.splice(0), [['onRule', OWN.id, false], ['onRule', HANGS.id, true], ['onRemoveOwn', HANGS.id]]);
-  all(root).filter((e) => e.textContent === 'Edit')[1].click();
+  const edit = all(root).filter((e) => e.textContent === 'Edit')[1];
+  edit.focus();
+  edit.click();
+  assert.ok(root.getRootNode().activeElement === field(root, 'Phrase or expression'), 'the form can stand far below the button');
   assert.deepEqual(form(root), ['regex', '(a+)+b', '', 'Bad.', 'de']);
   assert.ok(text(root).includes('Change "(a+)+b"') && !text(root).includes('Add'));
   field(root, 'Phrase or expression').value = 'a+b';
