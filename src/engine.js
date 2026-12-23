@@ -85,6 +85,20 @@ function template(fix) {
 /** Whether a replacement would change the letters of a name with a capital inside, such as "DoubleClick" to "double-click". It may lower its capitals, or be a name itself, such as "Node.js" for "NodeJS". @param {string} old @param {string} fix as the rule gives it */
 const spoilsName = (old, fix) => /\p{Ll}\p{Lu}/u.test(old) && fix !== '' && fix === fix.toLowerCase() && fix !== old.toLowerCase();
 
+/**
+ * Whether words[first..last] belong to a name or title, such as "Frequently Asked Questions": three or more words in a row with a capital. Text in capitals is none.
+ * shortcut: a name of two words, or one in small letters, still gets a replacement. Upgrade to a list of names if that does harm.
+ * @param {import('./words.js').Word[]} words @param {number} first @param {number} last
+ */
+function inTitle(words, first, last) {
+  // An article has its capital from the start of the sentence.
+  const capital = (/** @type {number} */ i) => /^(?!(?:The|An?)$)\p{Lu}/u.test(words[i]?.text ?? '');
+  let [from, to] = [first, first];
+  while (capital(from - 1)) from--;
+  while (capital(to)) to++;
+  return /^\p{Lu}\p{Ll}/u.test(words[first].text) && to > last && to - from > 2;
+}
+
 const WORD = /^[\p{L}\p{N}\p{M}_]/u;
 /** @param {import('./words.js').Word | undefined} w a link or an address counts as a word */
 const isWord = (w) => Boolean(w && (WORD.test(w.text) || isLink(w)));
@@ -268,7 +282,9 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
       const wordAt = (/** @type {number} */ n) => words[first + n - 2]?.text ?? '';
       const fixes = [...new Set(/** @type {ReturnType<typeof template>[]} */ (fix ?? []).map((f) => f(wordAt)).filter((f) => !spoilsName(old, f)).map((f) => like(old, f, inside, language === 'de')))].filter((f) => f !== old);
       if (fix && !fixes.length && rule.group !== 'own') return [];
-      const replacements = fixes.filter((f) => safe(f, words, from, last - 1, language)).map((value) => ({ value }));
+      // A replacement with a capital inside writes the letters of a name, as "GitHub" does.
+      const fixed = language === 'en' && rule.group !== 'own' && inTitle(words, from, last - 1);
+      const replacements = fixes.filter((f) => (!fixed || /\p{L}\p{Lu}/u.test(f) || f.toLowerCase() === old.toLowerCase()) && safe(f, words, from, last - 1, language)).map((value) => ({ value }));
       return [{ order, match: {
         offset, length: end - offset, message: (rule.group === 'own' ? rule.message : rule.message?.replace('{text}', () => old)) || messageOf(old, replacements[0]?.value, name), replacements,
         rule: { id: rule.id, category: { id: rule.group, name } },
