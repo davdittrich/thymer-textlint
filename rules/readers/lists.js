@@ -61,7 +61,8 @@ export function fixes(alternatives) {
 }
 
 /** @typedef {import('../../src/engine.js').Position} Position */
-/** @typedef {{ from: string[], pattern?: string | Position[], line?: string, case?: true, not?: (string | Position[])[], fix?: import('../../src/engine.js').Fix[], message?: string }} SourceRule a text is a phrase, also inside a list of positions. line: an expression in place of the pattern, and then each text in `not` is one too. case: upper and lower case matter in `line` */
+/** @typedef {{ from: string[], pattern?: string | Position[], line?: string, case?: true, not?: (string | Position[])[], fix?: import('../../src/engine.js').Fix[], message?: import('../../src/engine.js').Fix,
+ *   mark?: [number, number], id?: string, explains?: true, on?: boolean, lt?: true }} SourceRule explains: the message also holds beside a replacement. on: false if the source has the rule off. lt: LanguageTool has it on at first. pattern: a text is a phrase, also inside a list of positions. line: an expression in place of the pattern, and then each text in `not` is one too. case: upper and lower case matter in `line` */
 /** @typedef {{ bad: { text: string, start?: number, end?: number, fixes?: string[] }[], good?: string[] }} Examples start and end: the marked part of a wrong text */
 /** reason: why this entry has no rule. examples: by entry ID. @typedef {{ entries: { id: string, reason?: string }[], rules: SourceRule[], examples?: Record<string, Examples> }} Read */
 
@@ -137,9 +138,9 @@ const CORRECTED = {
 
 /**
  * All texts that a short expression fits. It knows letters, sets such as "[- ]", groups, "|" and "?".
- * @param {string} source
+ * @param {string} source @param {number} [limit] more texts are an error
  */
-export function expand(source) {
+export function expand(source, limit = Infinity) {
   let i = 0;
   /** @returns {string[]} */
   const group = () => {
@@ -170,6 +171,7 @@ export function expand(source) {
         next.unshift('');
       }
       texts = texts.flatMap((text) => next.map((end) => text + end));
+      if (texts.length > limit) throw new RangeError(`over ${limit} texts`);
     }
     return [...done, ...texts];
   };
@@ -215,7 +217,7 @@ export const exact = (phrase) => sentences(phrase, 'en').flatMap((s) => s.words.
 export function notLowered(word) {
   /** @param {string} re @returns {Position} */
   const cased = (re) => ({ word: [{ re, case: true }] });
-  return [[cased('[^\\p{L}\\p{N}]+'), word], [cased('(?!(?:The|An?)$)\\p{Lu}.*'), word], [word, cased('\\p{Lu}.*')], [word, '&'], `${word} explorer`];
+  return [[{ word: [{ at: 'start' }, { re: '[^\\p{L}\\p{N}]+' }] }, word], [cased('(?!(?:The|An?)$)\\p{Lu}.*'), word], [word, cased('\\p{Lu}.*')], [word, '&'], `${word} explorer`];
 }
 
 /** The message for a replacement that is only advice. @param {string} fix */

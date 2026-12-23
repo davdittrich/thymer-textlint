@@ -613,7 +613,7 @@ Each stage, also each part of stage 5, can be checked alone in the test workspac
 
 - **Tools:** plain JavaScript modules with type comments, as in LT. Node 24.3 or later.
 - **Bundled dependency:** `thymer-languagetool`, needed only for the build, as `git+https://github.com/davdittrich/thymer-languagetool.git#v0.2.0`.
-- **Build and test dependencies:** `esbuild`, `typescript`, `@types/node`, `chrome-remote-interface`, `@xmldom/xmldom` (LanguageTool XML), `yaml` (Vale), `acorn` (JavaScript and JSON sources) and `@eslint-community/regexpp` (lists the words of short expressions for the index). Exact versions, in the lockfile.
+- **Build and test dependencies:** `esbuild`, `typescript`, `@types/node`, `chrome-remote-interface`, `@xmldom/xmldom` (LanguageTool XML), `yaml` (Vale), and `acorn` (JavaScript and JSON sources). `rules/readers/lists.js` lists the words of short expressions for the index. Exact versions, in the lockfile.
 - **Prototype code:** `docs/trial/` holds a converter, engine, worker client, checker loop, completion of a fix, language check and card placement. They pass 78 cases in Node and 41 checks in Chromium. It is the starting point for `languagetool.js`, `engine.js`, `worker-client.js`, `checker.js`, `language.js` and `plugin.js`. The implementer writes the real files new, with tests first. [`stress.mjs`](../trial/stress.mjs) is the starting point for the stress test, [`undo.mjs`](../trial/undo.mjs) and [`write.mjs`](../trial/write.mjs) for the revert lists and the writer, and [`template.mjs`](../trial/template.mjs) for the templates of `slopless`.
 - **Tests first:** each stage starts with the failing tests of its row below.
 - **Features with their first user:** the engine gets each field of the rule format, with its test, in the stage of the first source that needs it. The prototype holds the fields that LanguageTool needs, and shows that they fit together.
@@ -683,7 +683,7 @@ A rule looks like this:
 | `code`, `scope` | Name of a function in `src/coderules/`, and `line` or `note` | |
 | `not` | List of patterns. If one matches and shares a word with the match, there is no finding. In a `line` rule, it is a list of expressions. A match that overlaps a hit of one of them gives no finding | None |
 | `mark` | First and last position to underline and replace. In `["a", "big", "house"]`, `[2, 2]` marks only "big" | The whole pattern |
-| `fix` | List of replacements | Advice |
+| `fix` | List of replacements. A position that is absent from the text takes one space beside it with it | Advice |
 | `message` | One sentence: a text, or a list of parts as in `fix`, which the engine fills. For example `["Did you mean \"", { "n": 1 }, "\"?"]` | Without it, the engine fills a standard text ([Groups and messages](#groups-and-messages)) |
 | `from` | Source entries. The files in `rules/built/` hold them, and the bundle leaves them out | Required |
 | `on`, `lt` | On by default, and "off while LT is active" | false |
@@ -835,11 +835,13 @@ The four files hold 11,337 rules. The converter of the prototype could read 4,75
 | A no-break space in a replacement, as in "z. B." | Stays. Only other spaces are joined |
 | `regexp` | `line`. A space becomes one or more spaces of any kind. With `type="exact"`, it stays one space |
 | `default="off"`, `"temp_off"`, `tags="picky"`, `is_goal_specific`, also on the group or category | `on: false`, and no mark `lt` |
-| Inline flags such as `(?i)`, possessive quantifiers, needless escapes | Removed or rewritten before the check |
+| Inline flags such as `(?i)`, possessive quantifiers, needless escapes | Removed or rewritten before the check. A flag in the middle of a token gives a recorded reason. In an exception, it is removed and the exception fits both cases |
 | An example with `type="triggers_error"` | A wrong example without a named replacement |
 | `min_prev_matches`, `distance_tokens`, `case_conversion="notashkeel"` | A recorded reason |
 | `match` with `postag` in a replacement, an exception or `negate` inside `or`, a negated exception | A recorded reason |
 | `postag`, `inflected`, `chunk`, `unify`, `filter`, `and`, `phraseref`, a back reference in a pattern | A recorded reason |
+| `include_skipped`, `suppress_misspelled`, `spacebefore` of an exception, a number of a position that does not exist | A recorded reason |
+| `\0` and `no="0"` in a rule with `regexp` | The whole match |
 | A mark inside `regexp`, an exception to an exception, an unreadable expression | A recorded reason |
 
 The reader replaces the `<!ENTITY ...>` names of the XML file before it parses the file, because the rules use them. [`docs/research-2026-12-22.md`](../research-2026-12-22.md) explains how LanguageTool reads each construct. Three differences are deliberate:

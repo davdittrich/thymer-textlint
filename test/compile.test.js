@@ -77,6 +77,26 @@ test('a rule with a replacement has no message of an advice', () => {
   }
 });
 
+test('a rule of LanguageTool keeps its ID, its marked part and its message beside a replacement, and gets the mark "lt"', () => {
+  const tool = { id: 'lt.en.X.1', pattern: ['so', 'far'], mark: [2, 2], fix: ['near'], message: ['Not "', { n: 2 }, '".'], explains: true };
+  const compiled = (more) => run([['words', 'X.1', { ...tool, ...more }]], { decisions: { replaces: { one: true } } }).rules.en;
+  const { explains, id, ...rest } = tool;
+  assert.deepEqual(compiled({ on: true, lt: true }), [{ id, group: 'weak', ...rest, from: ['one:words:X.1'], on: true, lt: true }]);
+  assert.deepEqual(compiled({ on: false }), [{ id, group: 'weak', ...rest, from: ['one:words:X.1'], on: false }], 'off in LanguageTool, so off here');
+  assert.throws(() => compiled({ message: 'Not \\1.' }), /X\.1/);
+  assert.throws(() => compiled({ message: ['Not \\2.', { n: 1 }] }), /X\.1/);
+});
+
+test('an equal pattern of LanguageTool gives its mark to the rule of the other source', () => {
+  const tool = { id: 'lt.en.X.1', pattern: ['very'], fix: ['so'], message: 'Say so.', explains: true, on: true, lt: true };
+  const compiled = (first, more) => run([['words', 'very', { pattern: 'very', ...first }], ['long', 'X.1', { ...tool, ...more }]], { decisions: { replaces: { one: true } } }).rules.en
+    .map((r) => [r.id, r.group, r.fix, r.message, r.on, r.lt]);
+  assert.deepEqual(compiled({ message: 'Consider less.' }), [['en.very', 'weak', ['so'], 'Say so.', true, true]]);
+  assert.deepEqual(compiled({ fix: ['much'] }), [['en.very', 'weak', ['much'], undefined, true, true]]);
+  assert.deepEqual(compiled({ message: 'Consider less.' }, { on: false, lt: undefined }), [['en.very', 'weak', ['so'], 'Say so.', false, undefined]]);
+  assert.equal(compiled({}, { mark: [1, 1] }).length, 2, 'another marked part is another rule');
+});
+
 test('a "line" rule keeps its expressions, and its ID has the hash of its entry', () => {
   const rule = { line: '\\wwise', not: ['clockwise'] };
   const { rules: { en }, coverage } = run([['words', 'so', rule], ['words', 'x', [{ pattern: 'far' }, { line: 'a' }]]]);
@@ -276,6 +296,12 @@ test('a notice names its archive, and a source without a licence file gets no te
   assert.doesNotMatch(notice, /package\.json of/);
 });
 
+test('the notice of an XML file holds the comment at its head, and not its rules', () => {
+  const xml = { files: [{ url: 'https://example.test/grammar.xml', paths: ['grammar.xml'] }], notices: [{ licence: 'LGPL', file: 'grammar.xml', copyright: 'See below' }] };
+  const { notice } = run([], { sources: [source('one', xml)], text: () => '<?xml version="1.0"?>\n<!--\nCopyright X\n-->\n<!-- more --><rules/>' });
+  assert.match(notice, /See below\nLicence: LGPL\n\n```text\nCopyright X\n```\n$/);
+});
+
 test('of a source with several plain files, the notice holds the licence file and not the first one', () => {
   const files = ['list.md', 'LICENSE'].map((name) => ({ url: `https://example.test/${name}`, ...(name === 'list.md' && { paths: ['list'] }) }));
   const { notice } = compile({ ...input([], { sources: [source('one', { files })], text: (file) => `text of ${file.url}` }), readers: { lists: () => ({ entries: [], rules: [] }) } });
@@ -309,9 +335,9 @@ test('a slow expression stops the build, also one that never ends', async () => 
 });
 
 test('a complete rule that is slow only in the engine stops the build', async () => {
-  // Each word of the line starts the exception again, and it fails at its last word.
-  const long = Array(200).fill('a').join(' ');
-  await assert.rejects(built([['words', 'a', { pattern: 'a', not: [`${long} b`] }]]), /en\.a (?:needs \d+ ms|gives no answer)/);
+  // From each word, each position tries all words after it, and the last one never fits.
+  const far = Array(12).fill({ word: ['a'], gap: -1 });
+  await assert.rejects(built([['words', 'a', { pattern: [...far, 'b'] }]]), /en\.one\.words\.\w+ (?:needs \d+ ms|gives no answer)/);
 });
 
 test('a slow code rule stops the build, for a line and for a note of 500 lines', async () => {
@@ -336,7 +362,8 @@ test('the stress texts have lines of 5,000 characters, and one of opening quotat
 
 // The five entries stand in docs/decision-list.md.
 test('each German replacement of GNU Diction fits the same place in three sentences', () => {
-  const de = JSON.parse(readFileSync(new URL('../rules/built/de.json', import.meta.url), 'utf8'));
+  // The rules of LanguageTool have their own examples.
+  const de = JSON.parse(readFileSync(new URL('../rules/built/de.json', import.meta.url), 'utf8')).filter((r) => r.from.some((id) => !id.startsWith('languagetool-de:')));
   const CASES = {
     Kontrollstruktur: [['Die Kontrollstruktur steuert den Ablauf.', 'Die Steuerstruktur steuert den Ablauf.'], ['Er erklärt jede Kontrollstruktur einzeln.', 'Er erklärt jede Steuerstruktur einzeln.'], ['Kontrollstruktur und Daten sind getrennt.', 'Steuerstruktur und Daten sind getrennt.']],
     'größer wie': [['Er ist größer wie ich.', 'Er ist größer als ich.'], ['Der Raum wirkt größer wie vorher.', 'Der Raum wirkt größer als vorher.'], ['Größer wie zwei Meter ist niemand.', 'Größer als zwei Meter ist niemand.']],
@@ -354,13 +381,13 @@ test('each German replacement of GNU Diction fits the same place in three senten
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'slopless');
+  assert.equal(LAST, 'languagetool-de');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725], ['text-cli', 30], ['remove-slop-skill-de', 48], ['remove-slop-skill-en', 31], ['humanizer-de', 72], ['klartext', 36], ['slopless', 1893]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725], ['text-cli', 30], ['remove-slop-skill-de', 48], ['remove-slop-skill-en', 31], ['humanizer-de', 72], ['klartext', 36], ['slopless', 1893], ['languagetool-de', 5230]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
@@ -381,7 +408,7 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.equal(code.length, 26);
   assert.deepEqual([coverage.filter(([, e]) => e.reason?.startsWith('Not built yet')), code.filter((id) => !coverage.some(([key, e]) => key === id && e.rules?.[0] === id.replace('slopless:check:', 'en.')))], [[], []]);
   assert.deepEqual(reasons.filter((id) => id.startsWith('slopless:')).sort(), ['flat-action-cadence', 'quietly-filler', 'silently-filler'].map((name) => `slopless:check:${name}`));
-  assert.deepEqual(reasons.filter((id) => !id.startsWith('vale-') && !id.startsWith('slopless:')).sort(), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000',
+  assert.deepEqual(reasons.filter((id) => !/^(?:vale-|slopless:|languagetool-)/.test(id)).sort(), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000',
     ...['synonym-karussell', 'wiederkehrendes-bild', 'nachklapp', 'raeuspern', 'ein-punkt-verwaesserung'].map((form) => `remove-slop-skill-de:${form}`),
     // The 18 headings that need understanding, or that do not apply to a note.
     ...[14, 23, 25, 26, 30, 42, 44, 47, 51, 60, 62, 63, 69, 70].map((n) => `humanizer-de:heading:${n}`), ...[15, 18, 25, 33].map((n) => `klartext:heading:${n}`)].sort());
@@ -403,6 +430,9 @@ test('the committed files hold each entry of the included sources once', () => {
     ...['connector-pile', 'condition-pile', 'search-address'].map((id) => [`de.${id}`, 'line', 'machine', false, false]),
     ...['abstract-nouns', 'marker-words', 'instead-of-is', 'many-bold', 'dash-cluster', 'cut-off', 'mixed-list-end', 'colon-headings', 'rhythm', 'heading-steps', 'even-paragraphs'].map((id) => [`de.${id}`, 'note', 'machine', false, false]),
   ]);
+  // Each rule of LanguageTool passes its own examples, or its entry has a reason.
+  assert.equal(coverage.filter(([id, e]) => id.startsWith('languagetool-de:') && e.rules).length, 2645);
+  assert.deepEqual(json('built/de.json').filter((r) => r.from.every((id) => id.startsWith('languagetool-de:')) && r.on && !r.lt).map((r) => r.id), [], 'what LanguageTool has off stays off');
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
   assert.deepEqual(rule('en.in-order-to'), {
@@ -458,7 +488,7 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual(['An .exe file', 'It weighs 10MB', 'Go; stop', 'A CEO’s car', 'Take read/write access', 'Two cats and 3 dogs', 'From one miles', 'Red, green and blue.'].map(firm),
     [['An .exe file'], ['10MB'], [';'], ['CEO’s'], ['read/write'], ['3 dogs'], ['one miles'], ['Red, green and blue.']]);
   const de = json('built/de.json');
-  assert.deepEqual([de.length, de.filter((r) => r.line).length], [472, 331]);
+  assert.deepEqual([de.length, de.filter((r) => r.line).length], [472 + 2643, 331 + 297]);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });
   // text-cli: its remarks are never a replacement. A phrase that an earlier source also has keeps the group of that source.
   const textCli = de.filter((r) => !r.code && r.from.some((id) => id.startsWith('text-cli:')));

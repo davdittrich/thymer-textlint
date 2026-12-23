@@ -9,6 +9,7 @@ import { sentences } from '../src/words.js';
 import { fetchSources, readCached } from './fetch.js';
 import { read as diction } from './readers/diction.js';
 import { read as german } from './readers/german.js';
+import { read as languagetool } from './readers/languagetool.js';
 import { read as lists } from './readers/lists.js';
 import { read as proselint } from './readers/proselint.js';
 import { read as slopless } from './readers/slopless.js';
@@ -16,8 +17,8 @@ import { read as vale } from './readers/vale.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'slopless';
-const READERS = { diction, german, lists, proselint, slopless, vale };
+export const LAST = 'languagetool-de';
+const READERS = { diction, german, languagetool, lists, proselint, slopless, vale };
 
 /** @typedef {import('../src/engine.js').Position} Position */
 /** @typedef {{ url: string, paths?: string[] }} SourceFile */
@@ -27,8 +28,8 @@ const READERS = { diction, german, lists, proselint, slopless, vale };
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
  *   corrected?: Record<string, string>, slow?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay */
 /** @typedef {(import('../src/engine.js').CodeRule | (import('../src/engine.js').LineRule & { scope?: undefined })) & { from: string[], lt?: boolean, beside?: string[] }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries. beside: entries that also keep the rules of the reader */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: import('../src/engine.js').Fix[], message?: string }} WordRule */
-/** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, fix?: undefined }} LineRule */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], from: string[], on: boolean, lt?: boolean, fix?: import('../src/engine.js').Fix[], message?: import('../src/engine.js').Fix }} WordRule */
+/** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, lt?: boolean }} LineRule */
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
 /** @typedef {import('./readers/lists.js').Examples} Examples */
 
@@ -63,7 +64,9 @@ function noticeOf({ name, version, files, notices }, text) {
     const from = archive ? files.find((f) => basename(f.url) === archive) : files.find((f) => f.url.endsWith(`/${file}`)) ?? files[0];
     // A source without a licence file names its licence only in package.json.
     const hasText = basename(file ?? '') !== 'package.json';
-    const body = hasText && from && file ? text(from, file).trim() : '';
+    const whole = hasText && from && file ? text(from, file) : '';
+    // An XML file names its licence in the comment at its head.
+    const body = (file?.endsWith('.xml') ? whole.match(/<!--([^]*?)-->/)?.[1] ?? '' : whole).trim();
     if (!licence || !copyright || !from || (hasText && !body)) throw new Error(`${name} in sources.json has a notice without a licence, a copyright line or a text`);
     const lines = [`${copyright}\nLicence: ${licence}`];
     if (note) lines.push(note);
@@ -119,10 +122,11 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     for (const { id, reason } of read.entries) coverage[id] = { ...(reason && { reason }), ...coverage[id], n: (coverage[id]?.n ?? 0) + 1 };
     /** The different patterns of an entry. A list can hold an entry twice. @type {Map<string, Set<string>>} */
     const patternsOf = new Map();
-    for (const { from: [entry], pattern, line, not } of read.rules) patternsOf.set(entry, (patternsOf.get(entry) ?? new Set()).add(JSON.stringify([pattern ?? line, not])));
-    for (const { from, pattern: phrase, line, case: cased, not: exceptions, fix: second, message } of read.rules) {
+    for (const { from: [entry], pattern, line, not, mark } of read.rules) patternsOf.set(entry, (patternsOf.get(entry) ?? new Set()).add(JSON.stringify([pattern ?? line, not, mark])));
+    for (const { from, id: ownId, pattern: phrase, line, case: cased, not: exceptions, mark, fix: second, message, explains, on = true, lt } of read.rules) {
       for (const name of from) if (!coverage[name]) throw new Error(`a rule of ${source.name} names "${name}" in "from", and no reader found this entry`);
       const [entry] = from;
+      if ([message].flat().some((part) => typeof part === 'string' && /\\\d/.test(part))) throw new Error(`the message of ${entry} has a sign "\\" before a number, so the reader missed a part of it`);
       if (lookup(covered, entry)) continue; // the rule written by hand reports the same problem
       const replaces = lookup(decisions.replaces, entry);
       if (second && replaces === undefined) throw new Error(`"replaces" in decisions.json does not say whether ${entry} has a replacement`);
@@ -130,18 +134,18 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       // Only an expression has no phrase.
       const pattern = line ?? positions(/** @type {string | Position[]} */ (phrase), language);
       const not = line === undefined ? exceptions?.map((e) => positions(e, language)) : exceptions;
-      const key = JSON.stringify([language, pattern, not, cased]);
+      const key = JSON.stringify([language, pattern, not, cased, mark]);
       const group = lookup(decisions.groupOf, entry);
       if (!group) throw new Error(`no group for ${entry} in decisions.json`);
       let rule = byPattern.get(key);
       if (!rule) {
         const several = Number(patternsOf.get(entry)?.size) > 1;
-        const first = idOf(language, pattern, entry, several);
+        const first = ownId ?? idOf(language, pattern, entry, several);
         const place = several ? `${entry}:${first}` : entry;
         const id = decisions.names[place] ?? first;
         if (ids.has(id)) throw new Error(`double ID ${id}: choose a name for ${place} in decisions.json`);
         ids.add(id);
-        rule = /** @type {WordRule | LineRule} */ ({ id, group, ...(line === undefined ? { pattern } : { line }), ...(cased && { case: cased }), ...(not && { not }), ...(message && !fix && { message }), from: [], on: false });
+        rule = /** @type {WordRule | LineRule} */ ({ id, group, ...(line === undefined ? { pattern } : { line }), ...(cased && { case: cased }), ...(not && { not }), ...(mark && { mark }), ...(message && !fix && { message }), from: [], on: false });
         byPattern.set(key, rule);
         rules[language].push(rule);
         if (source.company) firms.add(rule);
@@ -154,11 +158,14 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       }
       if (fix && (own || !rule.fix)) {
         rule.fix = fix;
-        delete rule.message; // it was advice, and the engine names the replacement
+        // An advice does not fit any more, and the engine names the replacement.
+        if (explains) rule.message = message;
+        else delete rule.message;
       }
       if (message && !rule.fix) rule.message ??= message;
-      // A rule with only company sources stays off.
-      rule.on ||= !source.company && Boolean(fix || decisions.defaultOn.includes(rule.group));
+      // A rule with only company sources stays off, and so does one that its source has off.
+      rule.on ||= on && !source.company && Boolean(fix || decisions.defaultOn.includes(rule.group));
+      if (lt) rule.lt = true;
       for (const name of from) {
         if (!rule.from.includes(name)) rule.from.push(name);
         coverage[name].rules = [...new Set([...(coverage[name].rules ?? []), rule.id])];

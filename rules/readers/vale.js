@@ -94,7 +94,7 @@ function alternatives(source) {
 }
 
 /** The texts of a lookaround. A hyphen or a dot alone needs none, because the engine takes "x-box" and "x.box" as one word. @param {string} [source] */
-const beside = (source) => (source ? alternatives(source).filter((part) => /[\p{L}\p{N}] ?|^, $/u.test(part)).flatMap(expand) : []);
+const beside = (source) => (source ? alternatives(source).filter((part) => /[\p{L}\p{N}] ?|^, $/u.test(part)).flatMap((part) => expand(part)) : []);
 
 /**
  * All texts that an expression fits, with what must not stand beside them, or undefined if it fits more than a few.

@@ -2087,11 +2087,17 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/de/src/main/resources/org/languagetool/rules/de/grammar.xml",
-        "sha256": "8401c612261b1334b1693083e003b3cc584050ad1d91d64263ddd934a477cb2d"
+        "sha256": "8401c612261b1334b1693083e003b3cc584050ad1d91d64263ddd934a477cb2d",
+        "paths": [
+          "grammar.xml"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/de/src/main/resources/org/languagetool/rules/de/style.xml",
-        "sha256": "9dbcecc685bba8537fdec49b28ad78200bc07b10c757d291892f6018970ca780"
+        "sha256": "9dbcecc685bba8537fdec49b28ad78200bc07b10c757d291892f6018970ca780",
+        "paths": [
+          "style.xml"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/COPYING.txt",
