@@ -8,6 +8,8 @@ import esbuild from 'esbuild';
 /** The limit of Thymer for JavaScript, CSS and configuration together. */
 export const LIMIT = 5 * 1024 * 1024;
 const OUT = 'dist/plugin.js';
+/** The same JavaScript or JSON without signs above U+00FF: one of them makes a browser keep the whole text with two bytes for each character. @param {string} text */
+const oneByte = (text) => text.replace(/[^\x00-\xff]/g, (sign) => `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const read = (/** @type {string} */ name) => readFileSync(new URL(name, import.meta.url), 'utf8');
 
 /** @param {string} entry @param {import('esbuild').BuildOptions} [options] */
@@ -20,9 +22,9 @@ async function bundle(entry, options) {
 
 /** The files that Thymer installs, as text, and their size in bytes. @param {string} [installed] a test can build another version */
 export async function build(installed = JSON.parse(read('package.json')).version) {
-  const rules = (/** @type {string} */ name) => JSON.stringify(JSON.parse(read(`rules/built/${name}.json`)).map((/** @type {any} */ { from, ...rule }) => rule));
+  const rules = (/** @type {string} */ name) => oneByte(JSON.stringify(JSON.parse(read(`rules/built/${name}.json`)).map((/** @type {any} */ { from, ...rule }) => rule)));
   const constants = {
-    PROSE_WORKER: await bundle('src/worker.js'),
+    PROSE_WORKER: oneByte(await bundle('src/worker.js')),
     PROSE_RULES: { any: rules('any'), en: rules('en'), de: rules('de') },
     PROSE_GROUPS: JSON.parse(read('rules/decisions.json')).groups,
     PROSE_PANEL_CSS: read('src/panel.css'),
@@ -31,12 +33,12 @@ export async function build(installed = JSON.parse(read('package.json')).version
   const { version, homepage } = JSON.parse(read('thymer-plugin.json'));
   // An installed copy holds no other file, so the notices stand in the bundle.
   const notice = `Prose ${version}, GPL-3.0-or-later. ${homepage}/blob/main/NOTICE.md\n\n${read('NOTICE.md')}`.replaceAll('*/', '* /');
-  const code = await bundle('plugin.js', {
+  const code = oneByte(await bundle('plugin.js', {
     globalName: 'plugins', // Thymer reads the class from this name
     keepNames: true,
     define: Object.fromEntries(Object.entries(constants).map(([name, value]) => [name, JSON.stringify(value)])),
     banner: { js: `/*\n${notice}*/` },
-  });
+  }));
   const [conf, css] = [read('plugin.json'), read('plugin.css')];
   const size = Buffer.byteLength(code + css + conf);
   if (size > LIMIT) throw new Error(`the plugin has ${size} bytes, and the limit of Thymer is ${LIMIT}`);
