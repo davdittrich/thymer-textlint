@@ -401,7 +401,7 @@ The page keeps the revert lists of the last 20 fix actions in memory. An action 
 
 "Revert last change" takes the newest list of an open note. So a closed note keeps its list and does not block an older one. If the note closes during the revert, the lines of this note stay on the list. The button is disabled if no open note has a list, while a revert runs, and for 500 ms after it. LT guards its status bar item against a double-click in the same way (LT's `plugin.js:14`).
 
-Several fixes in one line are applied from the last position to the first, so earlier positions stay valid. A bulk action takes only findings with exactly one replacement. It skips and counts the others and overlapping fixes: of two that overlap, the later one is made. It also makes only the later one of two fixes if one of them deletes a word and no letter or digit stands between them. The engine judged each fix with the old words around it, so "an extremely approximate value" would become "an rough value". A second click then fixes the rest.
+Several fixes in one line are applied from the last position to the first, so earlier positions stay valid. A bulk action takes only findings that the engine marks with `shortMessage: 'first'`: the rule has exactly one text as a replacement, or the others only follow from the first one. A text that did not fit the sentence still counts, so "a terminating byte" never becomes "a stopping byte" without a choice. It skips and counts the others and overlapping fixes: of two that overlap, the later one is made. It also makes only the later one of two fixes if one of them deletes a word and no letter or digit stands between them. The engine judged each fix with the old words around it, so "an extremely approximate value" would become "an rough value". A second click then fixes the rest.
 
 **A fix that deletes a word:** the finding covers only the word. The checker knows the segments, so it completes the text:
 
@@ -443,7 +443,7 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
 - **"Turned off"** is a closed list at the end. It holds each rule and group that the user disabled. In the sketch, capital letters show the present state of a group. A rule has the button "Turn on". While its group is off, this button is disabled and says "Group is off".
 - `[...]` holds "Turn off this rule" and, per finding, "Ignore here" and "Always allow this word". The card shows the same actions as buttons, without a menu, because LT's code closes the card after a click on any button. A finding on a whole sentence, section or note does not offer "Always allow this word". The engine removes overlaps before the checker hides a finding. So the same words do not get a new underline right after "Ignore here".
 - The panel shows the note that had the focus last, as LT does. The list "Language" acts on this note.
-- The findings of a group appear in the order of the note. A group shows at most 100 findings, and a button shows 100 more. "Fix all" still includes all findings of the group. The button for a rule stands at the first finding of the rule. Both buttons appear only if at least two findings have exactly one replacement, and their number counts only these.
+- The findings of a group appear in the order of the note. A group shows at most 100 findings, and a button shows 100 more. "Fix all" still includes all findings of the group. The button for a rule stands at the first finding of the rule. Both buttons appear only if at least two findings have this mark, and their number counts only these.
 - A redraw keeps the elements of a group whose findings, title and state did not change, and does not move them. Before, the layout of the whole list blocked the page several times during one check.
 - A second tab holds:
   - all groups and rules with a search field. Groups start closed, and a list shows at most 100 rules at a time. The worker sends the list of rules, so the page does not read the rule files
@@ -1266,7 +1266,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `onRule(id, on)` | Panel, card and settings | 3 |
 | `onGroup(id, "off", "recommended" or "all")` | Panel and settings | 3 |
 | `onRevert()` | Panel | 3 |
-| `onFixAll(picks)`: all findings of the group or rule, with `replacement: null` where there is not exactly one | Panel | 4 |
+| `onFixAll(picks)`: all findings of the group or rule, with `replacement: null` where the engine gave no mark | Panel | 4 |
 | `onTab("findings" or "settings")` | Panel and settings | 5a |
 | `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings | 5a, and `languageTool` in 6 |
 | `onAllowed(list)`, `onShowIgnored()` | Settings | 5a |

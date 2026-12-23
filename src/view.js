@@ -107,8 +107,8 @@ function fixes(doc, finding, actions) {
   return (hasFix(finding) ? finding.replacements : []).map((r) => writing(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${serial([finding])} ${r}`, () => actions.onFix(finding, r)));
 }
 
-/** What a bulk action does with a finding: the user made no choice, so it takes only a single replacement, or the first one if the others only follow from it. @param {import('./checker.js').Finding} finding */
-const pick = (finding) => ({ finding, replacement: hasFix(finding) && (finding.replacements.length === 1 || finding.shortMessage === 'first') ? finding.replacements[0] : null });
+/** What a bulk action does with a finding: the user made no choice, so it takes only a replacement that the engine marks as "first". @param {import('./checker.js').Finding} finding */
+const pick = (finding) => ({ finding, replacement: hasFix(finding) && finding.shortMessage === 'first' ? finding.replacements[0] : null });
 
 /** The texts in quotation marks, without other forms with a capital. @param {string[]} texts */
 function named(texts) {
@@ -117,7 +117,7 @@ function named(texts) {
 }
 
 /**
- * A button that fixes all these findings, if at least two have a single replacement. The writer counts the others as skipped.
+ * A button that fixes all these findings, if at least two have a replacement that needs no choice. The writer counts the others as skipped.
  * @param {Document} doc @param {import('./checker.js').Finding[]} findings @param {unknown} owner @param {Pick<Actions, 'onFixAll'>} actions
  * @param {(able: import('./checker.js').Finding[]) => string} label those that it fixes
  */

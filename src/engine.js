@@ -282,6 +282,13 @@ function safeInLine(value, line, words, offset, end, language) {
 }
 
 /**
+ * The mark of a finding whose first replacement a bulk action may take: the rule has no other text for it, or the others only follow from it.
+ * A text that did not fit is still a choice, and a deletion that did not fit is none.
+ * @param {string[]} texts all replacements of the rule @param {{ value: string }[]} fit those that fit @param {true} [first]
+ */
+const usual = (texts, [one, ...others], first) => (one && (first ? one.value === texts[0] : !others.length && texts.every((t) => !t || t === one.value)) ? { shortMessage: 'first' } : {});
+
+/**
  * The findings of one expression of the user in a line. It finds nothing that touches a link, an address or a path.
  * @param {import('./own.js').Own} own @param {RegExp} re @param {string} line @param {string} group its title @param {import('./words.js').Language} language @returns {Match[]}
  */
@@ -298,7 +305,7 @@ function ownMatches({ id, fix, message }, re, line, group, language) {
     // Only spaces can take the place of spaces. For other text, that would be a deletion.
     const sound = value && (value.trim() || !old.trim()) && value !== old;
     const good = sound && safeInLine(value, line, words, offset, end, language);
-    return [{ offset, length: old.length, message: message || messageOf(old, good ? value : undefined, group, sound ? value : undefined), replacements: good ? [{ value }] : [], rule: { id, category: { id: 'own', name: group } } }];
+    return [{ offset, length: old.length, message: message || messageOf(old, good ? value : undefined, group, sound ? value : undefined), replacements: good ? [{ value }] : [], ...(good && { shortMessage: 'first' }), rule: { id, category: { id: 'own', name: group } } }];
   });
 }
 
@@ -437,14 +444,16 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
         const place = places[n - 1];
         return place ? words.slice(Math.max(place[0] - 1, 0), place[1]).map((w, i) => (i && w.space ? ' ' : '') + w.text).join('') : '';
       };
-      const fixes = [...new Set(/** @type {ReturnType<typeof template>[]} */ (fix ?? []).map((f) => f(wordAt)).filter((f) => !spoilsName(old, f)).map((f) => like(old, f, inside, language === 'de')))].filter((f) => f !== old);
+      const texts = /** @type {ReturnType<typeof template>[]} */ (fix ?? []).map((f) => f(wordAt));
+      const formed = (/** @type {string[]} */ list) => [...new Set(list.map((f) => like(old, f, inside, language === 'de')))].filter((f) => f !== old);
+      const fixes = formed(texts.filter((f) => !spoilsName(old, f)));
       if (fix && !fixes.length && rule.group !== 'own') return [];
       // A replacement with a capital inside writes the letters of a name, as "GitHub" does.
       const fixed = language === 'en' && rule.group !== 'own' && inTitle(words, from, to);
       const replacements = fixes.filter((f) => (!fixed || /\p{L}\p{Lu}/u.test(f) || f.toLowerCase() === old.toLowerCase()) && safe(f, words, from, to, language)).map((value) => ({ value }));
       return [{ order, match: {
         offset, length: end - offset, message: message?.(wordAt) || (rule.group === 'own' ? rule.message : textOf(rule, old)) || messageOf(old, replacements[0]?.value, name, fixes[0]), replacements,
-        ...(rule.first && replacements[0]?.value === fixes[0] && { shortMessage: 'first' }),
+        ...usual(formed(texts), replacements, rule.first),
         rule: { id: rule.id, category: { id: rule.group, name } },
       } }];
     };
@@ -473,7 +482,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
       if (fix && !fixes.length) return [];
       const replacements = fixes.filter((f) => safeInLine(f, line, words, index, index + old.length, language)).map((value) => ({ value }));
       return [{ order, match: {
-        offset: index, length: old.length, message: message?.(group) || textOf(rule, old) || messageOf(old, replacements[0]?.value, groups[rule.group], fixes[0]), replacements,
+        offset: index, length: old.length, message: message?.(group) || textOf(rule, old) || messageOf(old, replacements[0]?.value, groups[rule.group], fixes[0]), replacements, ...usual(fixes, replacements),
         rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
       } }];
     });

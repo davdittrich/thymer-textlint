@@ -469,7 +469,7 @@ test('an own pattern wins over each word pattern on the same words, and removes 
 test('an own pattern has its own message, or the standard one, and the group "My patterns"', () => {
   const lines = (o) => createEngine({ rules: [], groups: { own: 'My patterns' }, language: 'en', own: [{ id: 'own.1', text: 'bar', fix: 'car', message: '', language: 'any', off: false, ...o }] }).lines(['a bar'])[0];
   for (const regex of [false, true]) {
-    assert.deepEqual(lines({ regex }), [{ offset: 2, length: 3, message: 'Use "car" instead of "bar".', replacements: [{ value: 'car' }], rule: { id: 'own.1', category: { id: 'own', name: 'My patterns' } } }]);
+    assert.deepEqual(lines({ regex }), [{ offset: 2, length: 3, message: 'Use "car" instead of "bar".', replacements: [{ value: 'car' }], shortMessage: 'first', rule: { id: 'own.1', category: { id: 'own', name: 'My patterns' } } }]);
     assert.equal(lines({ regex, fix: '' })[0].message, 'My patterns: consider another word for "bar".');
     assert.equal(lines({ regex, fix: 'art' })[0].message, 'Consider "art" instead of "bar".');
     assert.equal(lines({ regex, message: 'No bars.' })[0].message, 'No bars.');
@@ -579,11 +579,20 @@ test('the line rules find together what each one finds alone, also with a back r
   }
 });
 
-test('a finding says that its first replacement is the usual one, but not if that one does not fit', () => {
+test('a finding lets a bulk action take its first replacement, but not if another text of the rule did not fit', () => {
   const marks = (rule, text) => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: ['option'], fix: ['choice', 'idea'], ...rule }], groups, language: 'en' }).lines([text])[0].map((m) => [m.shortMessage, m.replacements.map((r) => r.value)]);
   assert.deepEqual(marks({ first: true }, 'The option is good.'), [['first', ['choice', 'idea']]]);
   assert.deepEqual(marks({ first: true }, 'We have an option.'), [[undefined, ['idea']]]);
   assert.deepEqual(marks({}, 'The option is good.'), [[undefined, ['choice', 'idea']]]);
+  assert.deepEqual(marks({}, 'We have an option.'), [[undefined, ['idea']]]);
+  assert.deepEqual(marks({ fix: ['choice'] }, 'The option is good.'), [['first', ['choice']]]);
+  assert.deepEqual(marks({ fix: ['choice'] }, 'We have an option.'), [[undefined, []]]);
+  // A deletion that does not fit is no other text, but a text beside a deletion is one. The check of names also takes texts away.
+  assert.deepEqual(marks({ fix: ['', 'choice'] }, 'The option is good.'), [['first', ['choice']]]);
+  assert.deepEqual(marks({ pattern: ['currently'], fix: ['', 'now'] }, 'It currently now works.'), [[undefined, ['']]]);
+  assert.deepEqual(marks({ pattern: ['currently'], fix: ['', 'now'] }, 'It cUrrently works.'), [[undefined, ['']]]);
+  const lineMarks = (fix, text) => createEngine({ rules: [{ id: 'x', group: 'wordy', line: 'option', fix }], groups, language: 'en' }).lines([text])[0].map((m) => m.shortMessage);
+  assert.deepEqual([lineMarks(['choice'], 'The option is good.'), lineMarks(['choice', 'idea'], 'We have an option.')], [['first'], [undefined]]);
 });
 
 /** Each finding in a German line, with its text there. */

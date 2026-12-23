@@ -42,7 +42,7 @@ const KEEP_LENGTH = 80;
  */
 
 /** @param {Finding} a @param {Finding} b */
-const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message
+const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message && a.shortMessage === b.shortMessage
   && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]);
 
 /** LT also sets `fixable` for a match without a replacement. @param {Finding} f */

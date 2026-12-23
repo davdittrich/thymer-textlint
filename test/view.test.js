@@ -132,7 +132,7 @@ test('two presses of Enter on "Replace" make one fix, and the focus never goes t
   const calls = [];
   const actions = { ...none, onFix: (f) => calls.push(['fix', f]), onJump: (f) => calls.push(['jump', f]) };
   // After a fix, the next finding can stand at the same place, and so have the same ID.
-  const [first, next] = ['First.', 'Next.'].map((message) => finding(message, { id: 'same', ruleId: 'en.a', recordId: 'n1', replacements: ['x'] }));
+  const [first, next] = ['First.', 'Next.'].map((message) => finding(message, { id: 'same', ruleId: 'en.a', recordId: 'n1', replacements: ['x'], shortMessage: 'first' }));
   const model = (...findings) => ({ groups: [{ id: 'a', title: 'A', findings }] });
   const focus = (root) => root.getRootNode().activeElement;
   const start = () => {
@@ -318,8 +318,8 @@ test('"Turned off" is a closed list with each group and rule, which stays open i
   assert.equal(text(root), `My note | English: 0 findings | ${BUTTONS}`);
 });
 
-/** Findings of a rule, each on this text with this one replacement. */
-const same = (count, ruleId, matchedText, value, more) => Array.from({ length: count }, (_, i) => finding(`${ruleId} ${i}`, { recordId: 'n1', ruleId, matchedText, replacements: [value], ...more }));
+/** Findings of a rule, each on this text with this one replacement, which a bulk action may take. */
+const same = (count, ruleId, matchedText, value, more) => Array.from({ length: count }, (_, i) => finding(`${ruleId} ${i}`, { recordId: 'n1', ruleId, matchedText, replacements: [value], shortMessage: 'first', ...more }));
 const labels = (root, pattern) => all(root).filter((e) => e.tagName === 'BUTTON' && pattern.test(e.textContent)).map((e) => e.textContent);
 const BULK = /^(Fix all|Replace \d|Delete \d)/;
 
@@ -327,15 +327,16 @@ test('CUJ 2: one button fixes all findings of a rule, at its first finding, and 
   const calls = [];
   const advice = finding('Advice.', { ruleId: 'en.utilize' });
   const choice = finding('Choice.', { ruleId: 'en.choice', replacements: ['a', 'b'] });
+  const left = finding('Left.', { ruleId: 'en.choice', replacements: ['stopping'] });
   const [utilize, very] = [same(12, 'en.utilize', 'utilize', 'use'), same(2, 'en.very', 'very', '')];
-  const findings = [utilize[0], very[0], ...utilize.slice(1), very[1], choice, advice];
+  const findings = [utilize[0], very[0], ...utilize.slice(1), very[1], choice, left, advice];
   const root = draw({ groups: [{ id: 'a', title: 'A', findings }] }, { ...none, onFixAll: (picks) => calls.push(picks) });
   assert.deepEqual(labels(root, BULK), ['Fix all 14', 'Replace 12 x "utilize" with "use"', 'Delete 2 x "very"']);
   const items = all(root).filter((e) => e.tagName === 'LI');
   assert.deepEqual([labels(items[0], BULK), labels(items[1], BULK), labels(items[2], BULK)], [['Replace 12 x "utilize" with "use"'], ['Delete 2 x "very"'], []]);
   for (const label of labels(root, BULK)) press(root, label);
-  const picks = (list) => list.map((f) => ({ finding: f, replacement: f.replacements.length === 1 ? f.replacements[0] : null }));
-  // The writer counts the findings without exactly one replacement as skipped.
+  const picks = (list) => list.map((f) => ({ finding: f, replacement: f.shortMessage === 'first' ? f.replacements[0] : null }));
+  // The writer counts the others as skipped, also the one whose rule had a second text that did not fit.
   assert.deepEqual(calls, [picks(findings), picks([...utilize, advice]), picks(very)]);
   all(root).find((e) => e.textContent === 'Fix all 14').click(2);
   assert.equal(calls.length, 3, 'the second click of a double-click');
