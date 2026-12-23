@@ -1,6 +1,6 @@
 // @ts-check
 // npm run build writes dist/plugin.js. `node dev.js --check` compares it with a fresh build.
-// npm run dev also builds after each change and loads the bundle into the plugin "Prose (test)" of the desktop app.
+// npm run dev builds after each change in src/, rules/built/ or a plugin.* file, and loads the bundle into the plugin "Prose (test)" of the desktop app. After a change of a rule source, run npm run rules. After a change of rules/decisions.json, package.json, thymer-plugin.json or NOTICE.md, start it again.
 import { mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';

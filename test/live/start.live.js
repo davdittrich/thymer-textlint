@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { LIMIT } from '../../dev.js';
 import { loadPlugin, removePlugin } from './plugin.js';
 
 export const workspace = 'LT';
 
-const LIMIT = 5 * 1024 * 1024;
 const WORDS = 'Grüße aus Köln, ÄÖÜß. ';
 const conf = { ver: 1, icon: 'ti-flask', custom: { word: 'Übung' } };
 const css = 'body { --prose-trial: "Größe"; }';

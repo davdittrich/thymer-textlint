@@ -1089,8 +1089,8 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `en.emotion-telling` | `line` | `machine` | | `emotion-telling` of `slopless` | "She was sad." |
 | `en.empty-beat` | `line` | `machine` | | `empty-beat` of `slopless` | "He paused for a moment.", and "her ears twitched" |
 | `en.low-information-beat-density` | `line` | `machine` | | `low-information-beat-density` of `slopless` | Four words for small gestures near each other |
-| `en.perception-verb-density` | `line` | `machine` | | `perception-verb-density` of `slopless` | Three verbs of looking near each other |
-| `en.fragment-stacking` | `line` | `machine` | | `fragment-stacking` of `slopless` | Two or more sentences without a verb in a row |
+| `en.perception-verb-density` | `line` | `machine` | | `perception-verb-density` of `slopless` | Three verbs of looking in a line of at most 80 words, or two in at most three sentences with at most 45 words. Two sentences are enough: "She looked. He watched." |
+| `en.fragment-stacking` | `line` | `machine` | | `fragment-stacking` of `slopless` | Two sentences in a row of two to five words that start with "No"; three sentences without a verb, or two before a closing sentence; or a clause with two short continuations |
 
 - **The mark `lt`** follows [part 7 of the decisions file](../research-sources-decisions.md#7-which-code-rules-does-languagetool-also-report-by-default). Stage 6 compared each code rule with the default rules of LanguageTool once more. This gave the mark to four more rules: `any.same-start`, `en.repeated-sentence-starts`, `en.triple-sentence-repeat` and `en.consistent-spacing`.
 - **`so` at the start of a sentence** is a word pattern, not code. It joins `write-good`, `rousseau` and `Openly/So`. "so that", "so on" and "so as to" are exceptions.
