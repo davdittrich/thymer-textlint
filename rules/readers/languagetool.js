@@ -80,7 +80,7 @@ const bothCases = (source) => source.replace(SIGN, (sign) => {
 function expression(source) {
   // JavaScript allows fewer escapes. In a set, "\-" must keep its sign.
   const plain = (/** @type {string} */ s, set = false) => s.replace(/\\([^])/gu, (escape, sign) => (/[\p{L}\p{N}\\^$.*+?()[\]{}|/]/u.test(sign) || (set && sign === '-') ? escape : sign));
-  const out = source.replace(/(?<!\\)([*+?]|\{\d+(?:,\d*)?\})\+/g, '$1').replace(SIGN, (sign) => plain(sign, sign[0] === '['));
+  const out = source.replace(SIGN, (sign) => plain(sign, sign[0] === '['));
   try {
     // "&&" takes the common part of two sets in Java only.
     if (/&&|\(\?-?i\)/.test(out)) throw new SyntaxError();

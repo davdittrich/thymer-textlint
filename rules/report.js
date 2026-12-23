@@ -59,7 +59,7 @@ const per100 = (n, lines) => `${n}, ${(n * 100 / lines).toFixed(1)} per 100 line
 
 /**
  * Up to three texts before and after the fix. A rule without an example gets the same sentence, with one pair per replacement.
- * shortcut: a deletion takes the space before it, and no capital moves. Use the function of the plugin when it can write fixes (ttl-zjn.13).
+ * shortcut: a deletion takes the space before it, and no capital moves. The plugin's function works on segments of Thymer; change this if the report must show exact fixes.
  * @param {BuiltRule} rule @param {File} file @param {Input} input
  */
 function pairs(rule, file, { examples, groups }) {

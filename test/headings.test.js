@@ -136,7 +136,7 @@ test('each heading with a rule finds its example', () => {
 
 /** A text for each rule for one line that has almost its words, or its words with another meaning. */
 const CLEAN = {
-  'big-meaning': 'Das Denkmal steht vor dem Rathaus und spielt im Film eine Rolle.',
+  'big-meaning': 'Das Denkmal steht vor dem Rathaus und spielt im Film eine Rolle. Das ist ein für alle Mal vorbei. Das ist ein für uns neues Thema.',
   advertising: 'Das Leben im Herzogtum war hart.',
   'announced-importance': 'Es ist wichtig, dass wir Wasser trinken.',
   'summary-start': 'Die drei Schulen haben insgesamt 900 Schüler.',
@@ -145,8 +145,8 @@ const CLEAN = {
   'negative-parallel': 'Wir kommen nicht am Montag, weil kein Zug fährt.',
   'empty-participle': 'Der Bericht hebt den Trend hervor.',
   'vague-source': 'Die Studie von Meier zeigt, dass der Markt wächst.',
-  'false-range': 'Der Laden hat von Montag bis Freitag und von 9 bis 17 Uhr offen. Von zwei bis vier kommen vom Hafen aus bis zu drei Busse. Der Weg vom Mittelalter bis zum 16. Jahrhundert ist weit.',
-  'added-analysis': 'Wir sahen, was der Plan kostet. Die Karte zeigt den Hafen.',
+  'false-range': 'Der Laden hat von Montag bis Freitag und von 9 bis 17 Uhr offen. Von zwei bis vier kommen vom Hafen aus bis zu drei Busse. Der Weg vom Mittelalter bis zum 16. Jahrhundert ist weit. Das gilt von klein bis hin zu Montag.',
+  'added-analysis': 'Wir sahen, was der Plan kostet. Die Karte zeigt den Hafen. Wir prüfen, was der Test zeigt. Er prüft, was das Foto zeigt.',
   'comparison-frame': 'Der Turm ist höher als das Haus. Es kamen mehr Räder als Autos.',
   letter: 'Der Betreff fehlt. Viele danken für das Fest.',
   chatbot: 'Das ist natürlich gut. Sie haben recht. Die Frage ist offen.',
@@ -175,8 +175,8 @@ const CLEAN = {
   'forced-closeness': 'Der Spoiler am Auto ist neu. Er ist ehrlich.',
   comfort: 'Du bist nicht zu spät.',
   'english-phrase': 'Am Ende des Monats zählt das Ergebnis.',
-  'wrong-closing-quote': 'Er sagte „Hallo“ und "Tschüss" und ging.',
-  apostrophe: "Geht's gut? Das ist Max' Rad. Wir essen bei McDonald's.",
+  'wrong-closing-quote': 'Er sagte „Hallo“ und "Tschüss" und ging. / „Ein 27" Monitor“ steht dort.',
+  apostrophe: "Geht's gut? Das ist Max' Rad. Wir essen bei McDonald's. Sag's ihm. Gab's Kuchen? Wär's gut? Aber Sag's ihm.",
   'coverage-claim': 'Die Medien berichten.',
   'chatbot-word': 'Der Landschaftspark ist gut.',
   'noun-phrase': 'Die Durchführung dauert.',
@@ -194,4 +194,15 @@ test('each rule for one line leaves a similar text alone', () => {
   const own = rules.filter((r) => r.line && r.from.some((id) => /^(?:humanizer-de|klartext):/.test(id)));
   assert.deepEqual(own.map((r) => r.id).sort(), Object.keys(CLEAN).map((id) => `de.${id}`).sort());
   for (const [id, text] of Object.entries(CLEAN)) assert.deepEqual(found([`de.${id}`], text), [], `${id}: ${text}`);
+});
+
+test('a narrowed rule still finds what it is for', () => {
+  const finds = {
+    apostrophe: ["Das ist Martin's Profil."],
+    'added-analysis': ['Das Ergebnis war eindeutig, was der Bericht belegt.'],
+    'wrong-closing-quote': ['„Ein 27" Monitor”', '„Im Jahr 2020”'],
+    'false-range': ['von klein bis hin zu allem', 'von klein bis zum Hafen', 'von klein bis hin', 'von Rom bis Paris bis Montag'],
+  };
+  for (const [id, texts] of Object.entries(finds)) for (const text of texts) assert.notDeepEqual(found([`de.${id}`], text), [], `${id}: ${text}`);
+  for (const text of ['von klein bis zu Montag', 'von klein bis zu 5']) assert.deepEqual(found(['de.false-range'], text), [], text);
 });
