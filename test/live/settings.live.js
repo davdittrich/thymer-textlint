@@ -150,6 +150,6 @@ export default async function (session) {
     await session.slow(1);
     console.log(`  ${times.join(', ')}`);
   } finally {
-    await cleanUp(session, stored);
+    await cleanUp(session);
   }
 }

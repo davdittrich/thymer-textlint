@@ -940,7 +940,7 @@ All seven live tests pass on the desktop with the new runner. After each one, th
 - More than one panel of the user inside Thymer, a panel with another ID after a reload, and a panel that the user moved after a killed run. Only Node tests cover these cases.
 - A kill in the first seconds after a panel moved. Thymer stores its panels in the same storage as the runner, so both should be lost together.
 - The tab of the runner beside a Thymer tab of the owner. Only a Node test covers it.
-- After a signal, the settings of Prose do not come back, because the test does that itself.
+- After a signal, the settings of Prose did not come back. Since ttl-zjn.53, the runner stores them with the panels and puts them back. Only Node tests cover this.
 
 ## The settings tab and the keys of Thymer (ttl-zjn.16, 2026-12-22, Thymer 1.0.20)
 

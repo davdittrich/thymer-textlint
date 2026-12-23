@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, settings, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, show, until } from './panel.live.js';
 import { loadPlugin } from './plugin.js';
 import { readLt } from './start.live.js';
 
@@ -76,7 +76,6 @@ const side = (card, word) => (!card ? 'closed' : card.top >= word.bottom - 1 ? '
 
 export default async function (session) {
   await findRecord(session);
-  const stored = await settings(session);
   const lt = await readLt(session);
   assert.equal(lt.listed, 1);
   const note = await session.createNote();
@@ -314,7 +313,7 @@ export default async function (session) {
       document.removeEventListener('pointerdown', window.proseCards?.onTap, true);
       delete window.proseCards;
     });
-    await cleanUp(session, stored);
+    await cleanUp(session);
   }
   await until(async () => String(await pageSize()) === String(size), 'the page has its old size');
   assert.equal((await readLt(session)).hash === lt.hash, true, 'LanguageTool is not the same as before');

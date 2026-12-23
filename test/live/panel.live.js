@@ -125,17 +125,14 @@ export async function reload(session) {
   await until(async () => await count() >= before, 'the panels open again');
 }
 
-/** The stored settings of Prose. The test puts them back, because a choice of the user is among them. */
+/** The stored settings of Prose. The runner puts them back. */
 export const settings = (session) => session.evaluate(() => ['general', 'languages', 'rules', 'own', 'allowed', 'dismissed'].map((name) => {
   const key = `thymer-prose:${window.proseHelper.ws}:${name}`;
   return [key, localStorage.getItem(key)];
 }));
-const putBack = (session, entries) => session.evaluate((old) => {
-  for (const [key, value] of old) value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value);
-}, entries);
 
-/** Removes the plugin and its panel, and puts the settings of Prose back. The runner restores the other panels. */
-export async function cleanUp(session, stored) {
+/** Removes the plugin and its panel. The runner restores the other panels and the settings of Prose. */
+export async function cleanUp(session) {
   // Thymer would keep an open panel of it, also after a restart.
   const ours = () => session.evaluate(() => {
     const { ui } = window.proseHelper;
@@ -146,9 +143,6 @@ export async function cleanUp(session, stored) {
   await until(async () => await ours() === 0, 'the panel of the plugin closes');
   await removePlugin(session);
   await until(() => session.evaluate(() => !window.proseTest), 'the plugin ends');
-  await putBack(session, stored);
-  assert.deepEqual(await settings(session), stored);
-  console.log(`stored settings as before: ${stored.filter(([, value]) => value !== null).length} entries`);
   await session.evaluate(() => { delete window.proseRecord; });
 }
 
@@ -160,7 +154,6 @@ export async function cleanUp(session, stored) {
  */
 export default async function (session) {
   await findRecord(session);
-  const stored = await settings(session);
   const [note, other, german, problems] = [await session.createNote(), await session.createNote(), await session.createNote(), await session.createNote()];
   const [title, otherTitle, germanTitle, problemsTitle] = [await titleOf(session, note), await titleOf(session, other), await titleOf(session, german), await titleOf(session, problems)];
   await addLines(session, note, [[PHRASE]]);
@@ -268,6 +261,6 @@ export default async function (session) {
     assert.deepEqual(await readLines(session, german), [[{ type: 'text', text: GERMAN }]], 'the plugin changed the note');
     console.log('"Automatic": German again');
   } finally {
-    await cleanUp(session, stored);
+    await cleanUp(session);
   }
 }

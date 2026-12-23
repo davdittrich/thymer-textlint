@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, settings, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, show, until } from './panel.live.js';
 import { loadPlugin } from './plugin.js';
 import { install, middle } from './two-plugins.live.js';
 
@@ -40,7 +40,6 @@ const join = (segments) => segments.map((s) => s.text).join('');
 
 export default async function (session) {
   await findRecord(session);
-  const stored = await settings(session);
   /** The note that the test uses now, and all notes of this run. */
   let note = await session.createNote();
   const notes = [note];
@@ -508,6 +507,6 @@ export default async function (session) {
       delete window.proseEvents;
       delete window.proseWrites;
     });
-    await cleanUp(session, stored);
+    await cleanUp(session);
   }
 }

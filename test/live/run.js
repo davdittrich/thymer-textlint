@@ -163,6 +163,15 @@ const restorePanels = async (key, notesKey, fresh) => {
   if (!changes) localStorage.removeItem(key);
   return !changes;
 };
+const saveSettings = (key, prefix) => localStorage.setItem(key, JSON.stringify(Object.entries(localStorage).filter(([k]) => k.startsWith(prefix))));
+/** Puts back what `saveSettings` stored, and forgets it. */
+const restoreSettings = (key, prefix) => {
+  const saved = JSON.parse(localStorage.getItem(key) ?? 'null');
+  if (!saved) return;
+  for (const k of Object.keys(localStorage)) if (k.startsWith(prefix)) localStorage.removeItem(k);
+  for (const [k, value] of saved) localStorage.setItem(k, value);
+  localStorage.removeItem(key);
+};
 const savePlaceholder = (key) => {
   const stored = JSON.parse(localStorage.getItem(key) ?? 'null');
   if (stored?.apiKey || stored?.username) return;
@@ -383,6 +392,7 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
     // The ID of LT while it is off. A file, because Chromium writes the storage of a page to the disk some seconds later.
     const stoppedLt = join(stateDir(env), `lt-${ws}`);
     const panels = `thymer-prose-live:${ws}:panels`;
+    const settings = [`thymer-prose-live:${ws}:settings`, `thymer-prose:${ws}:`];
     const restore = async (fresh) => {
       // Thymer shows a change of a panel a moment later.
       if (!await until(() => evaluate(restorePanels, panels, notes, fresh), timeoutMs)) throw new Error('a panel does not show again what it showed before the run');
@@ -458,15 +468,19 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
         for (const guid of await evaluate(owned, notes)) await evaluate(trashScratch, notes, guid);
         await evaluate(removePlaceholder, credentials);
       },
-      /** `close` shows again what the panels show now. If the run is killed, the next `open` does it. */
-      savePanels: () => evaluate(savePanels, panels),
+      /** `close` shows again what the panels show now, and puts the settings of Prose back. If the run is killed, the next `open` does it. */
+      async save() {
+        await evaluate(savePanels, panels);
+        await evaluate(saveSettings, ...settings);
+      },
       async close() {
         const errors = [];
         for (const step of [
           // A test can stop while the page loads again.
           () => until(() => evaluate(() => Boolean(window.proseHelper)).catch(() => false), timeoutMs),
-          // The plugin ends before the panels show the notes of the user again. The scratch notes go when no panel shows them.
+          // The plugin ends before its settings come back and the panels show the notes of the user again. The scratch notes go when no panel shows them.
           () => removePlugin({ evaluate }),
+          () => evaluate(restoreSettings, ...settings),
           () => restore(true),
           () => session.sweep(),
           answered,
@@ -489,6 +503,7 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
         return evaluate((key) => localStorage.removeItem(key), panels);
       });
     }
+    await evaluate(restoreSettings, ...settings);
     await session.sweep();
     if (workspace === 'LT') await evaluate(savePlaceholder, credentials);
     return session;
@@ -640,7 +655,7 @@ export async function runClients({ clients, files, env, log = console.log, ...op
         const { default: run, workspace } = await import(file);
         const session = await open({ env, workspace, connect, ...options });
         try {
-          await session.savePanels();
+          await session.save();
           await run(session);
         } finally {
           await session.close();
@@ -675,7 +690,7 @@ async function main(args, env) {
     process.on(signal, () => {
       // The first signal stops the test, and the runner cleans up. A second one, or a cleanup that hangs, ends all at once.
       if (stop.signal.aborted) return kill();
-      console.error(`${signal}: the runner puts the panels back, which takes up to a minute`);
+      console.error(`${signal}: the runner puts the panels and the settings back, which takes up to a minute`);
       stop.abort(new Error(`stopped by ${signal}`));
       setTimeout(kill, 60000).unref();
     });

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build, LIMIT } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, settings, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, show, until } from './panel.live.js';
 import { loadPlugin, removePlugin } from './plugin.js';
 import { readLt } from './start.live.js';
 
@@ -123,7 +123,6 @@ async function repeat(count, run) {
 
 export default async function (session) {
   await findRecord(session);
-  const stored = await settings(session);
   const lt = await readLt(session);
   assert.equal(lt.listed, 1);
   const [blank, note] = [await session.createNote(), await session.createNote()];
@@ -208,7 +207,7 @@ export default async function (session) {
   } finally {
     await session.setLt(true);
     await session.evaluate(() => { delete window.proseSpeed; delete window.proseSizes; });
-    await cleanUp(session, stored);
+    await cleanUp(session);
   }
   assert.equal((await readLt(session)).hash === lt.hash, true, 'LanguageTool is not the same as before');
   console.log('LanguageTool is the same as before');

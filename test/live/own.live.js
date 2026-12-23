@@ -123,6 +123,6 @@ export default async function (session) {
     assert.ok(!(await own()).some((o) => o.id === id));
     await has(PHRASE);
   } finally {
-    await cleanUp(session, stored);
+    await cleanUp(session);
   }
 }

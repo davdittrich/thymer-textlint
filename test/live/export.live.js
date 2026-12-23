@@ -110,6 +110,6 @@ export default async function (session) {
     console.log('  after a reload: the same settings, and HTML is text');
   } finally {
     await rm(folder, { recursive: true });
-    await cleanUp(session, stored);
+    await cleanUp(session);
   }
 }

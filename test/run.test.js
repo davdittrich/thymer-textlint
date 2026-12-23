@@ -89,7 +89,12 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
   const globals = vm.createContext({
     document: { querySelector: (selector) => (selector.includes('password') ? (signedOut ? {} : null)
       : workspace === null || signedOut ? null : { textContent: ` ${workspace} ` }) },
-    localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
+    // A page also lists the stored entries as its properties.
+    localStorage: new Proxy({ getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) }, {
+      get: (own, k) => own[k] ?? storage.get(k),
+      ownKeys: (own) => [...Reflect.ownKeys(own), ...storage.keys()],
+      getOwnPropertyDescriptor: (own, k) => (storage.has(k) ? { value: storage.get(k), enumerable: true, configurable: true } : { ...Reflect.getOwnPropertyDescriptor(own, k), enumerable: false }),
+    }),
     CSS: { highlights: { has: (name) => highlights.has(name) } },
     setTimeout, clearTimeout, data, ui, Event,
     // Thymer cancels this event while a change is not saved.
@@ -342,11 +347,41 @@ test('a signal stops the test, and leaves each panel as before', async () => {
   assert.equal(page.records.get('note-1').trashed, true);
 });
 
+const PROSE = 'thymer-prose:ws1:';
+const proseSettings = (page) => [...page.storage].filter(([key]) => key.startsWith(PROSE)).sort();
+/** Changes, removes and adds a setting of Prose, as a live test does. */
+const CHANGE = `await session.evaluate((p) => { localStorage.setItem(p + 'own', '[1]'); localStorage.removeItem(p + 'rules'); localStorage.setItem(p + 'allowed', '[2]'); }, '${PROSE}');`;
+const withSettings = () => {
+  const page = fakePage();
+  page.storage.set(`${PROSE}own`, '[]').set(`${PROSE}rules`, '{"state":{}}');
+  return [page, proseSettings(page)];
+};
+
+test('a live test that throws, or that a signal stops, leaves the settings of Prose as before', async () => {
+  for (const [end, reason] of [["throw new Error('the test failed');", /the test failed/], ['globalThis.proseStop(); await session.evaluate(() => {});', /stopped by SIGINT/]]) {
+    const [page, before] = withSettings();
+    const stop = new AbortController();
+    globalThis.proseStop = () => stop.abort(new Error('stopped by SIGINT'));
+    await assert.rejects(runOn(page, `${CHANGE} ${end}`, { signal: stop.signal }), reason);
+    delete globalThis.proseStop;
+    assert.deepEqual(proseSettings(page), before);
+    assert.equal(page.storage.has('thymer-prose-live:ws1:settings'), false);
+  }
+});
+
+test('the next run puts back the settings of Prose that a killed run changed', async () => {
+  const [page, before] = withSettings();
+  await killedRun(page, CHANGE);
+  assert.notDeepEqual(proseSettings(page), before);
+  await openOn(page);
+  assert.deepEqual(proseSettings(page), before);
+});
+
 /** A run that is killed after it moved the panels: nothing cleans up. */
-const killedRun = async (page) => {
+const killedRun = async (page, end = '') => {
   const session = await openOn(page);
-  await session.savePanels();
-  await (await import(movingTest(''))).default(session);
+  await session.save();
+  await (await import(movingTest(end))).default(session);
 };
 
 test('the next run restores the panels of a killed run, from a record that holds only IDs', async () => {

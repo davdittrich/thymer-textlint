@@ -75,7 +75,7 @@ export default async function (session) {
       console.log(`  ${what}: one request for each start, no message, and the check works (${await starts()} starts since the reload)`);
     }
   } finally {
-    await cleanUp(session, stored);
+    await cleanUp(session);
     await session.evaluate(() => { delete window.proseStarts; });
   }
 }
