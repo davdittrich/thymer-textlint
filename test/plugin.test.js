@@ -915,8 +915,8 @@ async function startWriting(lines = NOTE.n1.lines, { notes = {}, ...options } = 
   thymer.button = (label) => all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.tagName === 'BUTTON' && e.textContent.startsWith(label));
   /** Presses a button long after the last edit, and lets the action end. */
   thymer.act = async (label) => { await thymer.check(1500); thymer.button(label).click(); await thymer.check(0); await thymer.check(500); };
-  /** The message below the state of the note. */
-  thymer.notice = () => thymer.shows().split(' | ')[2];
+  /** The message at the top of the panel. */
+  thymer.notice = () => all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).find((e) => e.role === 'status').textContent;
   thymer.close = (id) => { thymer.sdk.panels = thymer.sdk.panels.filter((p) => p.record !== id); thymer.fire('panel.closed'); };
   thymer.reopen = async (id) => { thymer.sdk.panels.unshift({ ...thymer.sdk.panels[0], id: `again-${id}`, record: id, type: null }); thymer.fire('panel.navigated', { panel: thymer.sdk.panels[0] }); await thymer.check(); };
   return thymer;
@@ -931,11 +931,11 @@ test('CUJ 1: a click on the replacement in the panel writes only that text, and 
   assert.deepEqual(thymer.writes, [['l1', 'We do this to win.']]);
   assert.equal(thymer.notice(), WAITING);
   await thymer.check(500);
-  assert.equal(thymer.shows(), `My note | English: 0 findings | ${DONE} | ${BUTTONS.replace('change', 'change in "My note"')}`);
+  assert.equal(thymer.shows(), `${DONE} | My note | English: 0 findings | ${BUTTONS.replace('change', 'change in "My note"')}`);
   assert.equal(thymer.line('l2'), 'A plain line.');
   await thymer.act('Revert');
   assert.deepEqual(thymer.writes.slice(1), [['l1', 'We do this in order to win.']]);
-  assert.equal(thymer.shows(), FINDING.replace(LANGUAGE, `1 fix reverted, 0 skipped. | ${LANGUAGE}`));
+  assert.equal(thymer.shows(), `1 fix reverted, 0 skipped. | ${FINDING}`);
   assert.deepEqual(thymer.seen, []);
 });
 
@@ -1056,6 +1056,16 @@ test('an action that ends with an error leaves no message about an older one, an
   thymer.plugin.writer.apply = apply;
   await thymer.act('Revert');
   assert.equal(thymer.line('l1'), 'We utilize it.');
+});
+
+test('the settings also show the message of an action that ends while they are open', async () => {
+  const thymer = await startWriting();
+  thymer.button('Replace').click();
+  thymer.button('Settings').click();
+  assert.equal(thymer.notice(), WAITING);
+  await thymer.check(0);
+  await thymer.check(500);
+  assert.equal(thymer.notice(), DONE);
 });
 
 test('a revert without an answer keeps its list, and a second click takes the change back', async () => {

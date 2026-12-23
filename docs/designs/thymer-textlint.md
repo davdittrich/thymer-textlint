@@ -444,7 +444,7 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
   - export and import
 - The settings tab and an import refuse a pattern that the engine cannot use, and say why. Examples are an expression that JavaScript cannot read, `\W` inside brackets, and `*` alone.
 - A group has three states: "off", "recommended" (each rule as delivered) and "all". The settings store them as `false`, no entry and `true`. A rule that the user enabled or disabled keeps its own entry, except that "off" for its group always wins.
-- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking" (also while the first check of an opened note waits), the number of findings, or an error text.
+- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking" (also while the first check of an opened note waits), or the number of findings. An error text and the message of the last action stand in one element at the top, which stays in view and in both tabs.
 - Commands: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". All actions work with the keyboard.
 - All texts from sources go into the page as text, never as HTML.
 - If the browser cannot draw underlines or cards, the panel works alone.
@@ -1243,7 +1243,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | Function | `model` or `finding` | Stage |
 | --- | --- | --- |
 | `renderPanel` | `title` of the shown note. `state`: `{ kind, language, detail }` from `onState`. `languageChoice`: `en`, `de` or `auto`, as the user chose. `groups`: `[{ id, title, findings }]`, sorted by the number of findings | 1 |
-| `renderPanel` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
+| `renderPanel`, and `renderSettings` for `notice` and `waiting` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
 | `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. The setting beside this notice then always stands on "Automatic" | 6 |
 | `renderCard` | The finding | 2 |
 | `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |

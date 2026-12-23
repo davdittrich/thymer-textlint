@@ -807,6 +807,8 @@ export class Plugin extends AppPlugin {
       allowed,
       dismissed: dismissed.length,
       imported: this.imported,
+      notice: this.notice,
+      waiting: this.acting > 0,
     }, this.panelActions);
   }
 

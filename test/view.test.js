@@ -27,7 +27,7 @@ test('shows the note, its language, the number of findings, and each group with 
 test('shows each state', () => {
   assert.equal(text(draw({ title: '', state: undefined })), 'Open a note to check it. | Settings');
   assert.equal(text(draw({ state: state('checking') })), `My note | English: checking | ${BUTTONS}`);
-  assert.equal(text(draw({ state: state('error', { error: 'No answer.' }) })), `My note | No answer. | ${BUTTONS}`);
+  assert.equal(text(draw({ state: state('error', { error: 'No answer.' }) })), `No answer. | My note | ${BUTTONS}`);
   assert.equal(text(draw({ state: state('off') })), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change | Settings`);
   assert.equal(text(draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.')] }] })), `My note | English: 1 finding | ${BUTTONS} | A (1) | ${STATES} | F. | Go to line | …`);
   assert.equal(text(draw({})), `My note | English: 0 findings | ${BUTTONS}`);
@@ -204,9 +204,31 @@ test('"Revert last change" names its note, and is off without one', () => {
 });
 
 test('shows the counts of the last action, and meanwhile that it waits', () => {
-  assert.equal(text(draw({ notice: '1 fix applied.' })), `My note | English: 0 findings | 1 fix applied. | ${BUTTONS}`);
-  assert.equal(text(draw({ notice: '1 fix applied.', waiting: true })), `My note | English: 0 findings | Waiting for a pause in typing. | ${BUTTONS}`);
+  assert.equal(text(draw({ notice: '1 fix applied.' })), `1 fix applied. | My note | English: 0 findings | ${BUTTONS}`);
+  assert.equal(text(draw({ notice: '1 fix applied.', waiting: true })), `Waiting for a pause in typing. | My note | English: 0 findings | ${BUTTONS}`);
   assert.equal(text(draw({ notice: '1 fix applied.', state: undefined })), '1 fix applied. | Open a note to check it. | Settings');
+});
+
+test('one element at the top holds the message of an action and an error, and stays in both tabs, so a screen reader says each change', () => {
+  const root = draw({});
+  const [first] = root.children;
+  assert.deepEqual([first.role, first.textContent], ['status', '']);
+  const says = () => {
+    assert.deepEqual([root.children[0] === first, all(root).filter((e) => e.role === 'status').length], [true, 1]);
+    return first.textContent;
+  };
+  draw({ notice: '1 fix applied.', notices: ['A notice.'] }, none, root);
+  assert.equal(says(), '1 fix applied.');
+  draw({ notice: '1 fix applied.', state: state('error', { error: 'No answer.' }) }, none, root);
+  assert.equal(says(), 'No answer. 1 fix applied.');
+  drawSettings({ notice: '1 fix applied.' }, none, root);
+  assert.equal(says(), '1 fix applied.');
+  drawSettings({ waiting: true }, none, root);
+  assert.equal(says(), 'Waiting for a pause in typing.');
+  // The same text again is no news.
+  Object.defineProperty(first, 'textContent', { get: () => 'Same.', set: () => assert.fail('written again') });
+  draw({ notice: 'Same.', state: undefined }, none, root);
+  assert.equal(says(), 'Same.');
 });
 
 test('"…" shows and hides the actions that quiet a finding, and a redraw keeps them open and the focus in them', () => {
@@ -456,7 +478,7 @@ const RULES = [
 const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
 const GENERAL = { undecided: 'ask', updateNotice: false, languageTool: 'auto', underline: '#1a73e8' };
 const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: GENERAL, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: GENERAL, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', notice: '', waiting: false, ...model }, actions);
   return root;
 };
 const focusOf = (root) => root.getRootNode().activeElement;

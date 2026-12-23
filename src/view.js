@@ -336,12 +336,24 @@ function keep(root, name, data, actions, make) {
   return old.nodes;
 }
 
+/**
+ * The first element of the panel, with the message of the last action and an error. It stays, because a screen reader says only the changes of an element that it knows.
+ * @param {HTMLElement} root @param {{ notice: string, waiting: boolean }} model @param {string} [error]
+ */
+function news(root, { notice, waiting }, error = '') {
+  const [first] = root.children;
+  const node = first?.role === 'status' ? /** @type {HTMLElement} */ (first) : el(root.ownerDocument, 'p');
+  node.role = 'status';
+  const text = [error, waiting ? 'Waiting for a pause in typing.' : notice].filter(Boolean).join(' ');
+  if (node.textContent !== text) node.textContent = text;
+  return node;
+}
+
 /** The button to the other tab. @param {Document} doc @param {Tab} tab @param {Actions} actions */
 const toTab = (doc, tab, actions) => button(doc, tab === 'settings' ? 'Settings' : 'Findings', 'tab', () => actions.onTab(tab));
 
 /** @param {import('./checker.js').State} state @param {Group[]} groups */
-function status({ kind, language, detail }, groups) {
-  if (kind === 'error') return detail.error;
+function status({ kind, language }, groups) {
   if (kind === 'off') return 'Off';
   // The language is known only after the first reading.
   if (kind === 'checking' && !language) return 'Checking';
@@ -361,13 +373,13 @@ function status({ kind, language, detail }, groups) {
 export function renderPanel(root, { title, state, languageChoice, notices, notice, waiting, undoTitle, groups, off: list, ltOff }, actions) {
   const doc = root.ownerDocument;
   const messages = notices.map((text) => el(doc, 'p', text));
-  const action = waiting || notice ? [el(doc, 'p', waiting ? 'Waiting for a pause in typing.' : notice)] : [];
+  const top = news(root, { notice, waiting }, state?.detail.error);
   const refocus = keepFocus(root);
   /** @param {string} name @param {unknown} data all that `make` shows @param {() => HTMLElement[]} make */
   const part = (name, data, make) => keep(root, `findings: ${name}`, data, actions, make);
   const settings = part('settings', '', () => [toTab(doc, 'settings', actions)]);
   if (!state) {
-    replace(root, [...messages, ...action, el(doc, 'p', 'Open a note to check it.'), ...settings]);
+    replace(root, [top, ...messages, el(doc, 'p', 'Open a note to check it.'), ...settings]);
     return refocus();
   }
   const { skipped, failedRules, noteRulesOff } = state.detail;
@@ -400,10 +412,10 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
     return [node];
   });
   replace(root, [
+    top,
     ...messages,
     el(doc, 'h2', title),
-    el(doc, 'p', status(state, groups)),
-    ...action,
+    ...(state.kind === 'error' ? [] : [el(doc, 'p', status(state, groups))]),
     ...(state.kind === 'done' && !state.language ? [el(doc, 'p', 'Which language does this note have? Until you choose one, only the rules for all languages check it.')] : []),
     ...tools,
     ...(lines.length ? [el(doc, 'p', `Not checked, because the line has more than ${MAX_LENGTH.toLocaleString('en')} characters or got no answer:`), ...lines] : []),
@@ -416,9 +428,9 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 }
 
 /**
- * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''.
+ * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''. notice: the message of the last action, or ''. waiting: an action runs.
  * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number | string[] }[],
- *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool' | 'underline'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
+ *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool' | 'underline'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string, notice: string, waiting: boolean }} SettingsModel
  */
 
 /**
@@ -565,6 +577,7 @@ export function renderSettings(root, model, actions) {
   }).label);
   const change = edited();
   replace(root, [
+    news(root, model),
     ...part('top', '', () => [toTab(doc, 'findings', actions)]),
     ...part('notices', notices, () => notices.map((text) => el(doc, 'p', text))),
     search.label,

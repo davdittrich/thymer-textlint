@@ -3,6 +3,25 @@
   padding: 8px;
   overflow-wrap: anywhere;
 }
+/* The message of the last action and an error. It stays in view, because the user can press a button far below it. */
+[role='status'] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 4px 0;
+  color: var(--cards-fg, CanvasText);
+  background: var(--cards-bg, Canvas);
+}
+[role='status']:empty {
+  padding: 0;
+}
+/* The message must not cover the control that gets the focus. */
+button,
+input,
+select {
+  scroll-margin-top: 6em;
+}
 h2,
 h3 {
   margin: 12px 0 4px;
