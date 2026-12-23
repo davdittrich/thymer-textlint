@@ -104,3 +104,11 @@ export function firstWord(text) {
   for (const { 0: word, index } of text.matchAll(TOKEN)) if (word !== SEGMENT_MARK) return { start: index, text: word };
   return undefined;
 }
+
+/** The characters of a note that a rule about all its words reads, about 40 pages. shortcut: the rest of a longer note does not count, because each check would need over 100 ms. */
+const READ = 1e5;
+/** The first lines of a note, up to this size. @template {{ text: string | null }} T @param {T[]} lines */
+export function beginning(lines) {
+  let size = 0;
+  return lines.filter(({ text }) => (size += text?.length ?? 0) <= READ);
+}

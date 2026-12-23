@@ -1,1 +1,5 @@
-[]
+[
+  {"id": "de.passive", "group": "passive", "code": "passiveDe", "scope": "line", "message": "This may be passive voice. Consider an active verb.", "from": ["text-cli:check:passive"]},
+  {"id": "de.noun-style", "group": "wordy", "code": "nounStyle", "scope": "note", "message": "This note has many nouns such as this one. Consider verbs, for example \"X prüfen\" for \"Prüfung von X\".", "from": ["text-cli:check:nominalization"]},
+  {"id": "de.hedges", "group": "weak", "code": "hedges", "scope": "note", "message": "This note has many words such as \"könnte\" and \"würde\". Consider a clear statement.", "from": ["text-cli:check:modal-hedge"]}
+]

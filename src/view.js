@@ -2,7 +2,7 @@
 // Draws the panel from its arguments alone. Each text of a note or a source goes in through textContent, never as HTML.
 import { TITLE } from 'thymer-languagetool/src/text.js';
 import { hasFix } from './checker.js';
-import { isLimit } from './limits.js';
+import { isLimit, isShare } from './limits.js';
 import { refusal } from './own.js';
 
 const LANGUAGES = { en: 'English', de: 'German' };
@@ -402,10 +402,10 @@ export function renderSettings(root, model, actions) {
   };
   const limits = model.limits.map(({ name, label, value }) => field(label, String(value), () => {
     const input = /** @type {HTMLInputElement} */ (el(doc, 'input'));
-    Object.assign(input, { type: 'number', min: '0' });
+    Object.assign(input, { type: 'number', min: '0', step: isShare(name) ? '0.005' : '1' });
     input.addEventListener('change', () => {
       const typed = input.value === '' ? NaN : Number(input.value);
-      if (isLimit(typed)) actions.onLimit(name, typed);
+      if (isLimit(name, typed)) actions.onLimit(name, typed);
       else input.value = /** @type {{ saved: string }} */ (fields.get(label)).saved;
     });
     return input;

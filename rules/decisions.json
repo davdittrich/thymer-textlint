@@ -79,7 +79,9 @@
     "vale-plainlanguage:Only": "usage",
     "vale-plainlanguage:PDFLinks": "usage",
     "vale-plainlanguage:Shall": "usage",
-    "vale-plainlanguage:Slashes": "usage"
+    "vale-plainlanguage:Slashes": "usage",
+    "text-cli:filler": "weak",
+    "text-cli:bureaucratic": "wordy"
   },
   "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {

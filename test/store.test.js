@@ -122,6 +122,12 @@ test('a damaged entry for rules, words or dismissals is reset, and a setting of 
   assert.deepEqual(createStore(fakeStorage([['thymer-prose:ws1:rules', '{"limits":{"commasEn":4,"later":["x"]}}']]), 'ws1', never).get('rules'), { state: {}, limits: { commasEn: 4, later: ['x'] } });
 });
 
+test('a share is a number from 0 to 1, and any other limit a whole number', () => {
+  const kept = (name, value) => createStore(fakeStorage([['thymer-prose:ws1:rules', JSON.stringify({ limits: { [name]: value } })]]), 'ws1', () => {}).get('rules').limits?.[name] === value;
+  assert.deepEqual([0, 0.025, 1, 1.5, 6, -0.1, '0.1'].map((value) => kept('hedges', value)), [true, true, true, false, false, false, false]);
+  assert.deepEqual([0, 6, 0.5].map((value) => kept('commasDe', value)), [true, true, false]);
+});
+
 test('a value that the browser does not save holds until the reload', () => {
   const storage = fakeStorage();
   const store = createStore(storage, 'ws1', never);

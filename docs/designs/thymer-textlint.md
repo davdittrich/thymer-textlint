@@ -982,6 +982,8 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `any.repeated-word` | `line` | `repeat` | Yes | `write-good`, `rousseau`, Writing Style, `lexical_illusions` of proselint, `repetition` of Vale | The same word twice, in any case. Exceptions: numbers and single signs, "had had" and "that that" from proselint, and the German list below |
 | `en.passive` | `line` | `passive` | | `write-good`, `rousseau`, Writing Style, the four Vale files | A form of "to be", perhaps an adverb with "-ly", and a participle. Exceptions: "indeed" in stage 1, and 51 from two Vale files in stage 5c, for example "is supported" |
 | `de.passive` | `line` | `passive` | | `text-cli`, `humanizer-de` 39, `klartext` 20 | As in `text-cli`, with its 25 exceptions |
+| `de.noun-style` | `note` | `wordy` | | `nominalization` of `text-cli` | Nouns such as "Durchführung", if their share is `nounStyle` or more. 33 common nouns such as "Zeitung" are exceptions |
+| `de.hedges` | `note` | `weak` | | `modal-hedge` of `text-cli` | Verbs such as "könnte", if their share is `hedges` or more |
 | `en.sentence-length` | `line` | `length` | | Four Vale files | More than 25 words. The sources say 25, 30 and 32 |
 | `en.paragraph-length` | `line` | `length` | | `PlainLanguage/ParagraphLength` | More than 150 words. `slopless` counts 6 sentences, which stays a rule of its own |
 | `en.acronyms` | `note` | `length` | | Four Vale files | 3 to 5 capital letters without an explanation in the note. A Roman number such as "VIII" is none. "Long Name (LN)" and "LN (Long Name)" are explanations. 267 exceptions, of which 232 have 3 to 5 capital letters |

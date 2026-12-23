@@ -336,13 +336,13 @@ test('each German replacement of GNU Diction fits the same place in three senten
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'vale-plainlanguage');
+  assert.equal(LAST, 'text-cli');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725], ['text-cli', 30]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
@@ -360,13 +360,14 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual(reasons.filter((id) => !id.startsWith('vale-')), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000']);
   assert.deepEqual(['write-good:passive:passive', 'write-good:illusion:illusion', 'max-comma:list:max-comma'].map((id) => coverage.find(([key]) => key === id)[1].rules), [['en.passive'], ['any.repeated-word'], ['any.comma-count']]);
   // Advice is on only in the groups of "defaultOn". Many commas are in the group "length", which is not among them.
-  assert.deepEqual([...json('built/any.json'), ...json('built/en.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
+  assert.deepEqual([...json('built/any.json'), ...json('built/en.json'), ...json('built/de.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
     ['any.unmatched-pair', 'line', 'pairs', true, true], ['any.repeated-word', 'line', 'repeat', true, true], ['any.comma-count', 'line', 'length', false, false],
     ['any.empty-section', 'note', 'sections', true, false], ['en.passive', 'line', 'passive', true, false],
     ['en.readability', 'line', 'length', false, false], ['en.sentence-marks', 'line', 'signs', false, true],
     ['en.consistent-spelling-lt', 'note', 'terms', false, true], ['en.consistent-spelling', 'note', 'terms', false, false], ['en.consistent-spacing', 'note', 'signs', false, false], ['en.exclamation-marks', 'note', 'signs', false, false], ['en.straight-quotes', 'line', 'signs', false, false],
     ['en.sentence-length', 'line', 'length', false, false], ['en.acronyms', 'note', 'length', false, false], ['en.heading-capitals', 'note', 'length', false, false], ['en.heading-end', 'note', 'length', false, false], ['en.heading-wording', 'note', 'length', false, false],
     ['en.paragraph-length', 'line', 'length', false, false], ['en.mixed-quotes', 'note', 'signs', false, false], ['en.readability-note', 'note', 'length', false, false],
+    ['de.passive', 'line', 'passive', true, false], ['de.noun-style', 'note', 'wordy', false, false], ['de.hedges', 'note', 'weak', false, false],
   ]);
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
@@ -423,6 +424,15 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual(['An .exe file', 'It weighs 10MB', 'Go; stop', 'A CEO’s car', 'Take read/write access', 'Two cats and 3 dogs', 'From one miles', 'Red, green and blue.'].map(firm),
     [['An .exe file'], ['10MB'], [';'], ['CEO’s'], ['read/write'], ['3 dogs'], ['one miles'], ['Red, green and blue.']]);
   const de = json('built/de.json');
-  assert.deepEqual([de.length, de.filter((r) => r.line).length], [103, 3]);
+  assert.deepEqual([de.length, de.filter((r) => r.line).length], [129, 3]);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });
+  // text-cli: its remarks are never a replacement. A phrase that an earlier source also has keeps the group of that source.
+  const textCli = de.filter((r) => !r.code && r.from.some((id) => id.startsWith('text-cli:')));
+  assert.deepEqual([textCli.length, textCli.filter((r) => r.fix || r.on), textCli.filter((r) => !r.message.startsWith('text-cli on "{text}": '))], [27, [], []]);
+  const officialese = createEngine({ rules: textCli, groups: {}, language: 'de' });
+  for (const [text, found] of [
+    ['Das ist eigentlich sehr gut und im Grunde natürlich richtig.', ['eigentlich', 'sehr', 'im Grunde', 'natürlich']], ['Aufgrund der Tatsache, dass die Frist läuft, entscheiden wir heute.', ['Aufgrund der Tatsache']],
+    ['Im Rahmen der Prüfung wird seitens der Abteilung hinsichtlich der Fristen entschieden.', ['Im Rahmen der', 'seitens', 'hinsichtlich']], ['Die Entscheidung erfolgt unter Berücksichtigung der Vorgaben.', ['unter Berücksichtigung']],
+    ['Die Abteilung prüft die Anträge.', []],
+  ]) assert.deepEqual(officialese.lines([text])[0].map((m) => text.slice(m.offset, m.offset + m.length)), found, text);
 });

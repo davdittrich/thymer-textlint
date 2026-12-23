@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
+import { hedges, nounStyle, passiveDe } from '../src/coderules/de.js';
 import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import { FIRST } from '../src/limits.js';
 
@@ -210,7 +211,7 @@ test('sentence length: more than 25 words, and neither signs nor parts of words 
 /** The marked texts of a rule for the whole note, each with its line. The texts are as in note(). */
 const placesIn = (rule, ...texts) => {
   const lines = note(...texts);
-  return rule(lines).map((f) => [f.id, lines.find((l) => l.id === f.id).text.slice(f.offset, f.offset + f.length)]);
+  return rule(lines, FIRST).map((f) => [f.id, lines.find((l) => l.id === f.id).text.slice(f.offset, f.offset + f.length)]);
 };
 
 test('acronyms: the first place of each one that the note does not explain', () => {
@@ -280,4 +281,52 @@ test('reading score of a note: a low reading ease or a high school grade', () =>
   assert.deepEqual(placesIn(readabilityNote, 'The boxes wanted a table, and she used a bigger one.'), []);
   assert.deepEqual(placesIn(readabilityNote, 'The nation wanted a table, and she needed a bigger animal.'), [['l0', 'The']]);
   assert.deepEqual(readabilityNote([]), []);
+});
+
+/** Text without a finding of any German code rule, from the tests of text-cli. */
+const PLAIN = 'Die Abteilung prüft die Anträge. Wir schicken die Antwort am Montag. Das Team meldet den Stand jede Woche. Wir rufen die Kunden an, wenn wir etwas brauchen. Danach schließen wir den Vorgang und legen die Unterlagen ab.';
+
+test('German passive voice: the cases of text-cli', () => {
+  const found = (text) => marks(passiveDe, 'de')(text).map(([, mark]) => mark);
+  for (const [text, mark] of [
+    ['Die Anträge werden von der Abteilung geprüft.', 'werden von der Abteilung geprüft'], ['Die Einhaltung der Fristen muss sichergestellt werden.', 'sichergestellt werden'],
+    ['Der Vertrag wurde von der Kanzlei überarbeitet.', 'wurde von der Kanzlei überarbeitet'], ['Die Prüfung wird kommende Woche durchgeführt.', 'wird kommende Woche durchgeführt'],
+  ]) assert.deepEqual(found(text), [mark], text);
+  for (const text of ['Die Abteilung prüft die Anträge der Kunden.', 'Wir werden die Anträge morgen prüfen.', 'Der Bericht wird über die bestehenden Regelungen informieren.', PLAIN]) assert.deepEqual(found(text), [], text);
+});
+
+test('German passive voice: a clause ends at a sign, a participle counts once, and 12 words can stand between', () => {
+  const found = (text) => marks(passiveDe, 'de')(text).map(([, mark]) => mark);
+  assert.deepEqual(found('Es wird kalt, sagte er gelassen.'), []);
+  assert.deepEqual(found('Der Bericht ist geprüft worden, und er wurde gelobt.'), ['geprüft worden', 'wurde gelobt']);
+  assert.deepEqual(found('Er wurde von uns überarbeitet worden.'), ['wurde von uns überarbeitet']);
+  const between = (n) => found(`Es wird ${'so '.repeat(n)}geprüft.`).length;
+  assert.deepEqual([between(11), between(12)], [1, 0]);
+  // The exceptions of the source, a noun, a Partizip I and an address.
+  for (const text of ['Es wird gegen den Wind gestern.', 'Es wird genau besonderen vielen.', 'Es wird die Gebühren.', 'Es werden die geltenden.', 'Es wird geheim.dat.gelt']) assert.deepEqual(found(text), [], text);
+});
+
+test('noun style: the cases of text-cli', () => {
+  const dense = 'Die Durchführung von Schulungen erfolgt nach Anmeldung. Die Bearbeitung der Anträge und die Prüfung der Unterlagen liegen in der Verantwortung der Fachabteilung. Die Genehmigung der Auszahlung setzt die Vorlage der Bescheinigung voraus. Die Einhaltung der Vorgaben unterliegt der Kontrolle der Leitung des Bereichs.';
+  assert.deepEqual(placesIn(nounStyle, dense).map(([, mark]) => mark), ['Durchführung von', 'Schulungen', 'Anmeldung', 'Bearbeitung', 'Prüfung'], 'at most 5');
+  assert.deepEqual(placesIn(nounStyle, PLAIN), []);
+  assert.deepEqual(placesIn(nounStyle, 'Die Zeitung liegt auf dem Tisch. Die Wohnung ist hell und ruhig. Meine Erfahrung mit dem Gerät ist gut. Die Gesellschaft lädt zur Feier. Das Ergebnis der Rechnung stimmt. Die Wahrheit ist einfach.'), []);
+});
+
+test('stacked hedges: the cases of text-cli', () => {
+  const hedged = 'Wir könnten die Anträge prüfen, sofern die Unterlagen vorliegen würden. Das Team sollte den Bericht schreiben, damit die Leitung entscheiden könnte. Es wäre gut, wenn die Frist verlängert würde und niemand von uns darauf lange warten müsste. Der Termin dürfte am Ende auch später liegen.';
+  assert.deepEqual(placesIn(hedges, hedged).map(([, mark]) => mark), ['könnten', 'würden', 'sollte', 'könnte', 'wäre'], 'at most 5');
+  assert.deepEqual(placesIn(hedges, 'Wir prüfen die Anträge und schicken die Antwort. Das Team meldet den Stand jede Woche. Vielleicht könnte der Termin am Montag stattfinden. Danach schließen wir den Vorgang und legen die Unterlagen ab.'), []);
+});
+
+test('noun style and hedges: from 3 hits and 40 words in the whole note on, and both limits can change', () => {
+  for (const [rule, limit, first, word] of [[nounStyle, 'nounStyle', 0.06, 'Prüfung'], [hedges, 'hedges', 0.025, 'Könnte']]) {
+    // One hit per line, and each other line holds only words without a hit.
+    const found = (hits, words, share) => rule(note(...Array(hits).fill(word), null, ...Array(words - hits).fill('und, <seg/>')), share === undefined ? FIRST : { ...FIRST, [limit]: share }).length;
+    assert.deepEqual([found(3, 39), found(3, 40), found(2, 40), found(2, 40, 0)], [0, 3, 0, 0], limit);
+    assert.deepEqual([found(6, 6 / first), found(6, 6 / first + 1)], [5, 0], `${limit}: 6 hits are reported as 5`);
+    assert.deepEqual([found(6, 6 / first, first + 0.01), found(6, 6 / first + 1, first / 2)], [0, 5], limit);
+  }
+  const nouns = (text) => placesIn(nounStyle, `${text} ${'Wartung '.repeat(3)}${'und '.repeat(40)}`)[0][1];
+  assert.deepEqual(['Kenntnisnahme von', 'Freiheit', 'Datum', 'Dung', 'vermutung', 'Wartung, von', 'Eigentümer', 'Ereignisse'].map(nouns), ['Kenntnisnahme von', 'Wartung', 'Wartung', 'Wartung', 'Wartung', 'Wartung', 'Eigentümer', 'Ereignisse']);
 });

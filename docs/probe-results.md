@@ -1491,3 +1491,64 @@ Before the change, a paragraph with 151 words gave no finding of its own. "She p
 - The rules for headings, mixed marks and the reading score of a note in the public texts. The report has no whole notes.
 - That each of the 1,285 new rules with a button fits each sentence. Only a part of them gave a finding in the texts.
 - The web client. Its test needs the owner's browser and did not run.
+
+## text-cli (ttl-zjn.28, 2026-12-23)
+
+Before the change, a German note could not get a finding for passive voice, noun style, stacked hedges or officialese such as "seitens".
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| `text-cli` 0.7.0 | 30: 27 phrases and 3 checks | MIT, KLIXPERT | 30 | 1, the passive voice | 26 |
+
+- `npm run rules` counts each entry and gave the same files twice. No ID disappeared, and no ID has another pattern. German now has 129 rules (103 before). Three of the 26 new ones are code rules.
+- Each entry has a rule. "sehr", "selbstverständlich", "eigentlich" and "relativ" join rules of earlier sources, and these now have a message.
+- A script compared the word lists in `src/coderules/de.js` with those of the source: 10 and 41 prefixes, 25 words that are no participle, 5 forms of "werden", 14 hedges, 33 common nouns and 4 nouns without an ending. None is missing.
+- The test cases of `rules_de_test.go` are test cases here.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions, before and after the change. They have 7,701 lines: 4,497 English and 3,204 German. The texts were divided in another way than before, so only the two columns compare. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 2,740, 35.6 per 100 lines | 3,290, 42.7 per 100 lines |
+| All rules on | 34,037, 442.0 per 100 lines | 34,648, 449.9 per 100 lines |
+
+- The 550 new findings with the start settings are all from `de.passive`: 17.2 per 100 German lines.
+- The agent that wrote the change read the list of participles in these findings, with one place for each. About 15 are wrong: infinitives after "wird" and adjectives.
+- With all rules on, the group "Weak and vague words" has 49 more findings and "Wordy phrases" 12 more.
+- The report does not count rules for a whole note, so a script ran them on the 7 German texts. None reaches a limit. The share of nouns is at most about 4.4% (limit 6%), and that of hedges at most about 0.7% (limit 2.5%).
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 500 findings | All groups on, 2,395 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 730 ms | 732 ms |
+| B, both: LT | 733 ms | 748 ms |
+| B, both: Prose, first and last finding | 327 and 361 ms | 342 and 453 ms |
+| C, Prose alone, first and last finding | 321 and 358 ms | 337 and 442 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 5 and 8 ms | 5 and 13 ms |
+| C: the same at a quarter of the processor speed | 14 and 19 ms | 19 and 41 ms |
+
+The note is English. In Node, noun style needed 3 to 28 ms for a whole German text of up to 145,000 characters, of which it reads the first 100,000.
+
+**Size.** The plugin has 2,249,601 of 5,242,880 bytes. It had 2,239,968 before.
+
+**Live.** `npm run test:live` in the desktop app, on the hidden screen:
+
+| Full run | Files that passed | Stop |
+| --- | --- | --- |
+| 1 | 2 | `panel.live.js` expected the old message for "sehr". It now expects the one of `text-cli` |
+| 2 | 11 of 11 | None |
+
+- `speed.live.js` alone stopped in 3 of 3 runs with "Cannot read properties of null (reading 'getBoundingClientRect')" (ttl-zjn.59). The last commit without this change stopped in the same way in 1 of 1 run. In full run 2, the file passed. So the fault may depend on what ran before.
+
+**Not proven:**
+
+- The noise in real notes. Public articles are a sample.
+- How useful noun style and hedges are: no public text reached a limit. Only the texts of the source do.
+- The speed inside Thymer with a German note.
+- The web client. Its test needs the owner's browser and did not run.

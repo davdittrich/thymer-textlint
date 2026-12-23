@@ -46,7 +46,7 @@ const DAMAGE = {
   languages: (value) => damaged(value, (language) => language === 'en' || language === 'de'),
   rules: ({ state, limits = {} }) => damaged({ state, limits }, isMap) ?? damaged(state, (on) => typeof on === 'boolean')
     // A later version can have more limits, also other than numbers.
-    ?? damaged(limits, (value, name) => !Object.hasOwn(LIMITS, name) || isLimit(value)),
+    ?? damaged(limits, (value, name) => !Object.hasOwn(LIMITS, name) || isLimit(name, value)),
   own: (value) => damaged(value, isOwn),
   allowed: (value) => damaged(value, isText),
   dismissed: (value) => damaged(value, isText),

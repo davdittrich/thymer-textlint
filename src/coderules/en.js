@@ -1,7 +1,7 @@
 // @ts-check
 // The code rules for English. Each one gives the places of one problem, and rules/manual/en.json has its message.
 import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
-import { firstWord, isLink, latin, prose, sentences } from '../words.js';
+import { beginning, firstWord, isLink, latin, prose, sentences } from '../words.js';
 import { whole } from './any.js';
 
 const TO_BE = new Set(['am', 'are', 'were', 'being', 'is', 'been', 'was', 'be']);
@@ -47,13 +47,9 @@ export function readability(text, { readabilityWords, readabilityScore }, langua
 /** About how many syllables a word has: its groups of vowels, without an "e", "es" or "ed" that nobody says. @param {string} word */
 const syllables = (word) => Math.max(word.toLowerCase().replace(/(?<=[^aeiouyl])e$|(?<=[^aeiouylsxzcgh])es$|(?<=[^aeiouytd])ed$/, '').match(/[aeiouy]+/g)?.length ?? 0, 1);
 
-/** The characters of a note that decide its reading score, about 40 pages. shortcut: the rest of a longer note does not count, because each check would need over 100 ms. */
-const SCORED = 1e5;
-
 /** The Flesch reading ease and the Flesch-Kincaid grade of all sentences. @param {import('./any.js').NoteLine[]} lines */
 export function readabilityNote(lines) {
-  let size = 0;
-  const read = lines.filter(({ text }) => (size += text?.length ?? 0) <= SCORED).flatMap(({ id, text }) => sentences(text ?? '', 'en').map(({ words }) => ({ id, words: words.filter((w) => isWord(w) && !isLink(w)) }))).filter(({ words }) => words.length);
+  const read = beginning(lines).flatMap(({ id, text }) => sentences(text ?? '', 'en').map(({ words }) => ({ id, words: words.filter((w) => isWord(w) && !isLink(w)) }))).filter(({ words }) => words.length);
   if (!read.length) return [];
   const words = read.flatMap((sentence) => sentence.words);
   const perSentence = words.length / read.length;

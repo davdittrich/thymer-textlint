@@ -118,7 +118,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
       for (let i = 0; i < 10; i++) await settle();
     },
     /** The marked words of the findings in the panel. */
-    found: () => [...thymer.shows().matchAll(/(?:consider another word for|instead of|Delete) "([^"]+)"\./g)].map(([, word]) => word),
+    found: () => [...thymer.shows().matchAll(/(?:consider another word for|instead of|Delete|text-cli on) "([^"]+)"[.:]/g)].map(([, word]) => word),
     restart() { thymer.plugin.onUnload(); thymer.plugin = load(); },
     fire: (name, ev = {}) => { for (const [id, fn] of handlers) if (id.startsWith(`${name}#`)) fn(ev); },
     /** Runs the waiting check to its end. */
@@ -1239,6 +1239,23 @@ test('both limits of the reading score can be changed', async () => {
     await enter(thymer, label, strict);
     assert.deepEqual(ids(thymer), ['l1'], label);
   }
+});
+
+test('both shares of a German note can be changed, and a value above 1 comes back', async () => {
+  const text = `${'Wartung und '.repeat(3)}${'könnte und '.repeat(3)}${'und '.repeat(38)}`; // 3 of each in 50 words
+  const labels = ['Share of nouns such as "Durchführung" that is too high in a German note', 'Share of words such as "könnte" that is too high in a German note'];
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', text]] } }, { storage: fakeStorage([['thymer-prose:ws1:rules', '{"state":{"any.repeated-word":false,"de.noun-style":true,"de.hedges":true}}'], ['thymer-prose:ws1:languages', '{"n1":"de"}']]) });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.equal(ids(thymer).length, 6);
+  await press(thymer, 'Settings');
+  assert.deepEqual(labels.map((label) => [fieldOf(thymer, label).value, fieldOf(thymer, label).step]), [['0.06', '0.005'], ['0.025', '0.005']]);
+  for (const [i, label] of labels.entries()) {
+    await enter(thymer, label, '0.065');
+    assert.equal(ids(thymer).length, 3 - 3 * i, label);
+  }
+  await enter(thymer, labels[0], '6');
+  assert.equal(fieldOf(thymer, labels[0]).value, '0.065');
 });
 
 test('two tabs that change different limits both keep their change', async () => {

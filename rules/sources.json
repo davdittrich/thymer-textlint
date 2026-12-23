@@ -1635,7 +1635,10 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/KLIXPERT-io/text-cli/99e3c3843e9e71b37efe51af8402be512295d59d/internal/lint/rules_de.go",
-        "sha256": "3f5b3c284a5823d0a1db87aecb3ea884411b5438aa20c7f121bb1bc632f37738"
+        "sha256": "3f5b3c284a5823d0a1db87aecb3ea884411b5438aa20c7f121bb1bc632f37738",
+        "paths": [
+          "rules_de.go"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/KLIXPERT-io/text-cli/99e3c3843e9e71b37efe51af8402be512295d59d/internal/lint/lint.go",

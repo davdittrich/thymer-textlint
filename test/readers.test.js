@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile } from '../rules/compile.js';
 import { read as diction } from '../rules/readers/diction.js';
+import { read as german } from '../rules/readers/german.js';
 import { read } from '../rules/readers/lists.js';
 import { rulesOf } from '../rules/readers/proselint.js';
 import { read as vale } from '../rules/readers/vale.js';
@@ -563,4 +564,45 @@ test('vale: two conditions after a word are both exceptions', () => {
 test('vale: a line with a link of Markdown is no example, because a note has none', () => {
   const { examples } = vale({ 'Style/Check.yml': `${swap('  a: b')}\ntests:\n  - input: an a\n    want: "1:4:x"\n  - input: |\n      See [a/b](https://a.b).\n      None.\n    want: ""` }, { name: 'vale' });
   assert.deepEqual(examples, { 'vale:Check:a': { bad: [{ text: 'an a', start: 3 }], good: ['None.'] } });
+});
+
+/** The form of rules_de.go, with a word list of the code rules between the two lists of phrases. */
+const TEXT_CLI = (fillers) => `var (
+	deFillers = newPhraseMap(map[string]string{
+${fillers}
+	})
+	deModalHedges = newPhrases(
+		"könnte",
+	)
+	deBureaucratic = newPhraseMap(map[string]string{
+		"im Rahmen von":         "„bei“ oder „in“",
+	})
+)
+func init() {
+	Register(Rule{
+		Name:        "passive",
+	})
+	Register(Rule{
+		Name:        "filler",
+	})
+	Register(Rule{
+		Name:        "bureaucratic",
+	})
+}`;
+const textCli = (fillers) => german({ 'rules_de.go': TEXT_CLI(fillers) }, { name: 'text-cli' });
+
+test('text-cli: one entry per phrase of two lists and per other check, and the second field is a remark and no replacement', () => {
+  assert.deepEqual(textCli('\t\t"relativ":    "streichen, oder die Zahl nennen",\n\t\t"im Grunde":  "streichen",'), {
+    entries: ['text-cli:filler:relativ', 'text-cli:filler:im Grunde', 'text-cli:bureaucratic:im Rahmen von', 'text-cli:check:passive'].map((id) => ({ id })),
+    rules: [
+      { from: ['text-cli:filler:relativ'], pattern: 'relativ', message: 'text-cli on "{text}": streichen, oder die Zahl nennen.' },
+      { from: ['text-cli:filler:im Grunde'], pattern: 'im Grunde', message: 'text-cli on "{text}": streichen.' },
+      { from: ['text-cli:bureaucratic:im Rahmen von'], pattern: 'im Rahmen von', message: 'text-cli on "{text}": „bei“ oder „in“.' },
+    ],
+  });
+});
+
+test('text-cli: a line that is no pair of texts, and a missing list, stop the build', () => {
+  assert.throws(() => textCli('\t\t"quasi": remark(),'), /"deFillers" holds more than pairs of texts/);
+  assert.throws(() => german({ 'rules_de.go': '' }, { name: 'text-cli' }), /no list "deFillers"/);
 });

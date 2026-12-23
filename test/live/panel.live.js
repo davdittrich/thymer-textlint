@@ -92,7 +92,7 @@ export async function shows(session, title, expected) {
 
 const FOUND = ['English: 1 finding', 'Wordy phrases (1)', 'Use "to" instead of "in order to".'];
 const NOTHING = ['English: 0 findings'];
-const FOUND_GERMAN = ['German: 1 finding', 'Weak and vague words (1)', 'Weak and vague words: consider another word for "sehr".'];
+const FOUND_GERMAN = ['German: 1 finding', 'Weak and vague words (1)', 'text-cli on "sehr": streichen, oder ein stärkeres Wort wählen.'];
 
 /** One line for each of the first five code rules. The section "Later" is empty, and "Plan" is not, because it holds "Later". */
 const PROBLEMS = [['Plan', 1], ['Later', 2], ['Result', 1], ['The cat was chased.'], ['We saw the the cat.'], ['The cat sat (on the mat.'], ['We saw a cat, a dog, a fish, a bird, a cow, and a pig.']];
