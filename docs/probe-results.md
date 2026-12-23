@@ -1988,3 +1988,71 @@ More rules pass in other groups, 46 in `grammar.xml` and 14 in `style.xml`. The 
 
 - The speed inside Thymer. The live speed test runs in ttl-zjn.36 and ttl-zjn.38.
 - How often the rules miss a mistake that LanguageTool finds. Only its own examples ran, and LanguageTool itself did not run.
+
+## LanguageTool, English (ttl-zjn.36, 2026-12-23)
+
+The English files are two sources, `languagetool-en-grammar` and `languagetool-en-style`. So a change of `rules/sources.json` alone can remove `grammar.xml`. One compilation without this source passed. The build now skips no source, and a test requires this.
+
+| File | Rules in the file | Pass their own examples, prototype | Pass their own examples, now |
+| --- | --- | --- | --- |
+| `grammar.xml` | 5,572 | 1,668 | 1,649 |
+| `style.xml` | 535 | 271 | 271 |
+| Both | 6,107 | 1,939 | 1,920 |
+
+`npm run rules` finds all 6,107 entries. The 1,920 entries give 1,917 rules: 1,836 new ones, and 81 that other sources already had. LanguageTool has 1,763 of them on by default, and these have the mark `lt`. 23 of these have no replacement, so they are off in Prose.
+
+**Differences from the prototype.** 37 rules are missing, in the groups with fewer rules than in the prototype:
+
+| Number | Why |
+| --- | --- |
+| 22 | Prose changes no part of a name or title of three or more words with a capital, such as "Papa New Guinea" |
+| 4 | The replacement is not safe before the rest of a contraction, such as "it it’s" |
+| 4 | An exception needs the space before a word, which the prototype did not read |
+| 3 | Prose skips text that looks like an address or a number with a unit, such as "B.Sc" |
+| 2 | The replacement needs a spelling check |
+| 2 | The replacement needs the skipped words |
+
+18 more rules pass in other groups. `PROFANITY_XML` drops out only for the word whose replacement gives "a African American". Its rules for other words pass their examples.
+
+**The other 4,187 entries** have a reason in `rules/built/coverage.json`:
+
+| Reason | Entries |
+| --- | --- |
+| It needs word classes | 3,984 |
+| It fails an example of LanguageTool | 79 |
+| It uses `<filter>`, which is Java code | 71 |
+| Its replacement needs word forms | 10 |
+| It counts its matches in the whole text | 8 |
+| JavaScript cannot read its expression in the same way | 7 |
+| It repeats another word of its pattern | 6 |
+| It has an exception about a space | 5 |
+| It names a position that does not exist | 4 |
+| Negation or exception inside `<or>`; `<and>` | 3 each |
+| Spelling check for the replacement; skipped words; a mark inside an expression | 2 each |
+| It has a negated exception | 1 |
+
+**A mistake in the reader.** It lost the text of a word that stands after an `<exception>`. So `SUPERIOR_THAN`, which should find "superior than", reported each "than" and passed its own examples. In the five texts below, it gave 99 false findings. The reader is corrected and has a test. 25 English and 3 German words have this form, and no German rule changed.
+
+### Findings
+
+`node rules/report.js` ran on five English Wikipedia texts: Berlin, Coffee, Climate change, Rail transport and William Shakespeare. They have 860 lines with text and about 48,000 words. "Before" uses the rules of the last commit. The texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 1,158, 134.7 per 100 lines | 1,165, 135.5 per 100 lines |
+| All rules on | 10,328, 1,200.9 per 100 lines | 10,343, 1,202.7 per 100 lines |
+| Group "LanguageTool: grammar", all rules on | None | 4, 0.5 per 100 lines |
+| Group "LanguageTool: style", all rules on | None | 21, 2.4 per 100 lines |
+
+One finding is wrong: "larger than Plato and than St. Augustine" gets "then". The others prefer a shorter or another form, such as "whether" for "as to whether".
+
+**Size.** The plugin has 4,407,970 of 5,242,880 bytes. It had 3,758,870 before.
+
+**Speed in Node.** The start settings for English need about 110 to 115 ms for the 860 lines, and needed about 90 to 95 ms before. Each group ran alone, once, and each number includes about 30 to 40 ms for the words and sentences. "LanguageTool: grammar" needs 65 ms with 1,579 rules, and "LanguageTool: style" needs 36 ms with 127 rules. German did not change.
+
+**Slow rules.** `lt.en.GERMAN_QUOTES.3` needs 110 to 120 ms and `lt.en.UNIT_SPACE.3` needs 100 to 110 ms, also alone. Both have a reason in `slow`, because they are slow only on a line of 5,000 equal signs.
+
+**Not proven:**
+
+- The speed inside Thymer.
+- How often the rules miss a mistake that LanguageTool finds. LanguageTool itself did not run.
