@@ -2,7 +2,7 @@
 // Draws the panel from its arguments alone. Each text of a note or a source goes in through textContent, never as HTML.
 import { TITLE } from 'thymer-languagetool/src/text.js';
 import { hasFix } from './checker.js';
-import { isLimit, isShare } from './limits.js';
+import { isLimit, isList, isShare } from './limits.js';
 import { refusal } from './own.js';
 
 const LANGUAGES = { en: 'English', de: 'German' };
@@ -28,7 +28,7 @@ const ownForm = (own) => [own?.regex ? 'regex' : 'phrase', own?.text ?? '', own?
  *   onFixAll(picks: import('./checker.js').BulkPick[]): void, onRevert(): void,
  *   onIgnore(finding: import('./checker.js').Finding): void, onAllowWord(finding: import('./checker.js').Finding): void,
  *   onRule(id: string, on: boolean): void, onGroup(id: string, state: GroupState): void,
- *   onTab(tab: Tab): void, onLimit(name: string, value: number): void, onDisallowWord(word: string): void, onShowIgnored(): void,
+ *   onTab(tab: Tab): void, onLimit(name: string, value: number | string[]): void, onDisallowWord(word: string): void, onShowIgnored(): void,
  *   onOwn(own: import('./own.js').Own): void, onRemoveOwn(id: string): void, onExport(): void, onImport(text: string): void }} Actions
  */
 /** @typedef {'findings' | 'settings'} Tab */
@@ -320,7 +320,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 
 /**
  * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''.
- * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number }[],
+ * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number | string[] }[],
  *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
  */
 
@@ -400,8 +400,12 @@ export function renderSettings(root, model, actions) {
       ...(isOpen ? list(`rules ${id}`, rules.map((r) => ({ ...r, groupOff: state === 'off' }))) : []),
     ];
   };
-  const limits = model.limits.map(({ name, label, value }) => field(label, String(value), () => {
+  const limits = model.limits.map(({ name, label, value }) => field(label, Array.isArray(value) ? value.join(', ') : String(value), () => {
     const input = /** @type {HTMLInputElement} */ (el(doc, 'input'));
+    if (isList(name)) {
+      input.addEventListener('change', () => actions.onLimit(name, input.value.split(',').map((item) => item.trim()).filter(Boolean)));
+      return input;
+    }
     Object.assign(input, { type: 'number', min: '0', step: isShare(name) ? '0.005' : '1' });
     input.addEventListener('change', () => {
       const typed = input.value === '' ? NaN : Number(input.value);

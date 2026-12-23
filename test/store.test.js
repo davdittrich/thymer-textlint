@@ -126,6 +126,8 @@ test('a share is a number from 0 to 1, and any other limit a whole number', () =
   const kept = (name, value) => createStore(fakeStorage([['thymer-prose:ws1:rules', JSON.stringify({ limits: { [name]: value } })]]), 'ws1', () => {}).get('rules').limits?.[name] === value;
   assert.deepEqual([0, 0.025, 1, 1.5, 6, -0.1, '0.1'].map((value) => kept('hedges', value)), [true, true, true, false, false, false, false]);
   assert.deepEqual([0, 6, 0.5].map((value) => kept('commasDe', value)), [true, true, false]);
+  const damagedList = (value) => { let resets = 0; createStore(fakeStorage([['thymer-prose:ws1:rules', JSON.stringify({ limits: { requiredTerms: value } })]]), 'ws1', () => resets++).get('rules'); return resets > 0; };
+  assert.deepEqual([[], ['tea', 'red tea'], 'tea', 1, [1]].map(damagedList), [false, false, true, true, true], 'a list of texts');
 });
 
 test('a value that the browser does not save holds until the reload', () => {

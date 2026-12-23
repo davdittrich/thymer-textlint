@@ -469,6 +469,18 @@ test('a limit is saved when the user leaves the field, and a value that is no wh
   assert.deepEqual(calls, [['commasEn', 2]]);
 });
 
+test('a list of terms has one field with commas, and an empty one is an empty list', () => {
+  const calls = [];
+  const root = drawSettings({ limits: [{ name: 'requiredTerms', label: 'Terms', value: ['tea', 'red tea'] }] }, { ...none, onLimit: (...args) => calls.push(args) });
+  const input = field(root, 'Terms');
+  assert.equal(input.value, 'tea, red tea');
+  for (const value of [' milk,, green tea ,', '']) {
+    input.value = value;
+    input.listeners.change();
+  }
+  assert.deepEqual(calls, [['requiredTerms', ['milk', 'green tea']], ['requiredTerms', []]]);
+});
+
 test('a redraw of the settings keeps the field itself, so its focus, unsaved input and caret stay', () => {
   const root = drawSettings();
   const labelsOf = () => all(root).filter((e) => e.tagName === 'LABEL');

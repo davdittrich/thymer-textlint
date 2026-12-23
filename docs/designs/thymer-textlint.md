@@ -895,7 +895,7 @@ A rule from a reader has a phrase as text in `pattern`, or a `line`. The compile
 
 **Stages:** `compile.js` holds the name of the last included source. It skips all sources after that one in `rules/sources.json` and prints their names. So the build also passes while a stage is half done. Before version 1.0, a test requires that it skips none.
 
-**Temporary reasons:** three tickets build `slopless`. Until its code rules exist, their entries have a reason in `cannotApply` that starts with "Not built yet". Before version 1.0, a test requires that no such reason is left.
+**Temporary reasons:** while a source is half done, an entry can have a reason in `cannotApply` that starts with "Not built yet". `slopless` used this for its code rules. Now a test requires that no such reason is left.
 
 ### Groups and messages
 
@@ -956,8 +956,9 @@ If the problem is a whole sentence, the function marks the first word that is no
 | `src/coderules/de.js` | Passive voice, noun style and stacked hedges of `text-cli`. Noun style and hedges need the whole note. Also the code rules for `humanizer-de` and `klartext` | `nounStyle` 0.06 and `hedges` 0.025, the share of all words. Both report from 3 hits and 40 words on, at most 5 times, as in the source |
 | `src/coderules/shared.js` | No rule, only what `slop.js` and `de.js` share | None |
 | `src/coderules/slopless.js` | `slopless` rules that need code | `requiredTerms` empty, `recommendedTerms` empty, `recommendedCount` 1. With empty lists, these two rules report nothing, as in `slopless` |
+| `src/coderules/thinness.js` | No rule, only the templates and word lists of `en.semantic-thinness` | None |
 
-One table in `src/limits.js` holds the name, label, first value and type of each limit. The code rules and the settings tab both use it.
+One table in `src/limits.js` holds the name, label, first value and type of each limit. A limit is a whole number, a share or a list of texts. The code rules and the settings tab both use it.
 
 **The 17 checks of `remove-slop-skill`.** They belong to the group `machine`, except `gedankenstrich`, which belongs to `signs`.
 
@@ -1060,6 +1061,32 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `en.contrastive-aphorism` | `note` | `machine` | | `contrastive-aphorism` of `slopless` | A slogan in one or two sentences, such as "It is less talk. It is more rest." |
 | `en.negation-reframe` | `note` | `machine` | | `negation-reframe` of `slopless` | "It is not X. It is Y." and its other forms, in one line or in a line and one of the next four |
 | `en.component-assignment` | `line` | `machine` | | `generic-signposting` of `slopless` | Two short definitions side by side: a role, and a component such as "input" |
+| `en.semantic-thinness` | `line` | `machine` | | `semantic-thinness` of `slopless` | A sentence without a concrete detail that fits one of 243 templates, such as "The work takes time." |
+| `en.superficial-analysis` | `line` | `machine` | | `superficial-analysis` of `slopless` | A last clause such as ", highlighting its lasting impact" |
+| `en.authority-padding` | `line` | `machine` | | `authority-padding` of `slopless` | "The evidence is clear", without the evidence |
+| `en.uncited-authority` | `line` | `machine` | | `uncited-authority` of `slopless` | "Experts say" without a source |
+| `en.softening-language` | `line` | `machine` | | `softening-language` of `slopless` | Two of five kinds of hedges in one sentence |
+| `en.universalizing-claims` | `line` | `machine` | | `universalizing-claims` of `slopless` | "Everyone wants", and other claims about all people |
+| `en.boilerplate-framing` | `line` | `machine` | | `boilerplate-framing` of `slopless` | A stock phrase before the point, such as "Here is the thing" |
+| `en.formal-transition-density` | `line` | `machine` | | `formal-transition-density` of `slopless` | Three sentences near each other that start with a word such as "moreover" |
+| `en.lesson-framing` | `line` | `machine` | | `lesson-framing` of `slopless` | "The lesson is simple", without a concrete detail |
+| `en.llm-openers` | `note` | `machine` | | `llm-openers` of `slopless` | A stock opening in the first sentence after a heading or at the start of a note |
+| `en.observer-guidance` | `line` | `machine` | | `observer-guidance` of `slopless` | "This is where most teams fail", without a concrete detail |
+| `en.significance-density` | `note` | `machine` | | `significance-density` of `slopless` | Three sentences that start with a word such as "notably", and three in 1,000 words |
+| `en.demonstrative-emphasis` | `note` | `machine` | | `demonstrative-emphasis` of `slopless` | Three short sentences such as "That is the point." |
+| `en.empty-emphasis` | `line` | `machine` | | `empty-emphasis` of `slopless` | "That part matters." |
+| `en.repeated-predicate-end` | `note` | `machine` | | `repeated-predicate-end` of `slopless` | Three sentences near each other with an ending such as "is enough" |
+| `en.repeated-sentence-starts` | `line` | `machine` | | `repeated-sentence-starts` of `slopless` | Three sentences near each other with the same first two words |
+| `en.triple-sentence-repeat` | `line` | `machine` | | `triple-sentence-repeat` of `slopless` | Sentences in a row with the same uncommon first word or the same frame |
+| `en.triple-word-repeat` | `line` | `machine` | | `triple-word-repeat` of `slopless` | "bold, clear, and simple" after a word such as "platform" |
+| `en.required-terms` | `note` | `terms` | | `required-terms` of `slopless` | A term of `requiredTerms` is missing |
+| `en.recommended-terms` | `note` | `terms` | | `recommended-terms` of `slopless` | Fewer than `recommendedCount` terms of `recommendedTerms` |
+| `en.body-action-density` | `line` | `machine` | | `body-action-density` of `slopless` | Three movements, or three parts of the body, near each other |
+| `en.emotion-telling` | `line` | `machine` | | `emotion-telling` of `slopless` | "She was sad." |
+| `en.empty-beat` | `line` | `machine` | | `empty-beat` of `slopless` | "He paused for a moment.", and "her ears twitched" |
+| `en.low-information-beat-density` | `line` | `machine` | | `low-information-beat-density` of `slopless` | Four words for small gestures near each other |
+| `en.perception-verb-density` | `line` | `machine` | | `perception-verb-density` of `slopless` | Three verbs of looking near each other |
+| `en.fragment-stacking` | `line` | `machine` | | `fragment-stacking` of `slopless` | Two or more sentences without a verb in a row |
 
 - **The mark `lt`** follows [part 7 of the decisions file](../research-sources-decisions.md#7-which-code-rules-does-languagetool-also-report-by-default). LanguageTool also reports repeated beginnings of sentences. So stage 6 compares each code rule with its default rules once more, also those of `remove-slop-skill`, `slopless`, `humanizer-de` and `klartext`.
 - **`so` at the start of a sentence** is a word pattern, not code. It joins `write-good`, `rousseau` and `Openly/So`. "so that", "so on" and "so as to" are exceptions.
