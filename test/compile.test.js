@@ -474,10 +474,33 @@ test('the committed files hold each entry of the included sources once', () => {
   // A replacement that never fits is gone, also where the rule has a second one.
   const swaps = (language, text) => createEngine({ rules: json(`built/${language}.json`).filter((r) => r.on), groups: {}, language }).lines([text])[0].flatMap((m) => m.replacements.map((r) => r.value));
   assert.deepEqual(['They allocate memory.', 'It moves relative to the wall.', 'a type of tea', 'milk in lieu of cream', 'These require help.', 'They notify users.', 'They provide tea.'].map((text) => swaps('en', text)), [[], [], [], [], ['need'], ['tell'], ['give', 'offer']]);
-  assert.deepEqual(['In the event of rain, we stay.', 'a box for the purpose of storage', 'It is requested that you call.', 'It appears that he left.', 'It may afford an opportunity to rest.', 'We planted tea and like planting tea.', 'We waited for a period of time.', 'We waited for a period of two weeks.', 'It takes a minimum of two hours.', 'Use the maximum amount.'].map((text) => swaps('en', text)),
-    [[], [], [], [], [], [], [], ['for'], [], ['greatest', 'largest']]);
+  assert.deepEqual(['In the event of rain, we stay.', 'a box for the purpose of storage', 'It is requested that you call.', 'It appears that he left.', 'It may afford an opportunity to rest.', 'We planted tea and like planting tea.', 'We waited for a period of time.', 'We waited for a period of two weeks.', 'It takes a minimum of two hours.'].map((text) => swaps('en', text)),
+    [[], [], [], [], [], [], [], ['for'], []]);
   assert.deepEqual(['All of you know.', 'We ate all of it.', 'It rained all of a sudden.', 'The books, all of which are old, burned.', 'All of my friends came.', 'She has failed to win.', 'He failed to win.', 'He provided that information.', 'Send it not later than Friday.', 'The benefit from this is small.', 'The driver is responsible for the crash.', 'He won by virtue of his age.'].map((text) => swaps('en', text)),
     [[], [], [], [], ['All'], [], ['didn’t'], [], ['by'], [], [], ['by']]);
+  // Pairs of the sources that fail in a sentence, mostly because the word is also a noun.
+  for (const text of [
+    'This is concerning.', 'It was a strange encounter.', 'They employ 50 people.', 'We must implement the plan.', 'She is the liaison to the school.',
+    'I bought a new monitor.', 'He does not often go there.', 'It is not unlike a cat.', 'We need a new objective test.', 'You need a building permit.',
+    'After the purchase we left.', 'The browser must render the page.', 'The police showed the warrant.', 'I went to your office.', 'The details you enter in the form are safe.',
+    'It costs the equivalent of a car.', 'We need it in this day and age.', 'We walk as a means of saving time.',
+    'Two aircraft landed.', 'Start it with the option -h.', 'Transform and aggregate the data.', 'These are the minimum requirements.', 'Set the maximum length.',
+    'It took multiple tries, exactly two.', 'The build system is new.', 'Both build systems are new.', 'He has much expertise in law.', 'Open the makefile.',
+    'The click clears the selection.', 'This requirement may change.', 'It is a must-have tool.', 'It is a nice-to-have tool.', 'He is color-blind.',
+    'The makefile has an uninstall rule.',
+  ]) assert.deepEqual(swaps('en', text), [], text);
+  for (const [text, fixes] of /** @type {const} */ ([
+    ['It is therefore clear.', ['thus']], ['Please add an additional item.', ['extra', 'other']], ['The close proximity of the town helps.', ['proximity']],
+    ['Please submit the form.', ['send']],
+    ['This is a substantial change.', ['large']],
+    ['They authorize him to go.', ['allow']],
+    ['This is the optimum value.', ['best', 'greatest']],
+    ['We need two additional tools.', ['extra', 'more', 'other']],
+    ['I reflect on the day.', []],
+    ['The figures reflect the change.', ['show']],
+    ['See the line immediately after it.', []],
+    ['We left immediately.', ['at once']],
+  ])) assert.deepEqual(swaps('en', text), fixes, text);
   assert.deepEqual(['Nach 10 min wenden.', 'Es dauert 10 min.', 'Er kam 10 min später.', 'Bitte max 5 Personen.'].map((text) => swaps('de', text)), [[], [], [], ['max.', 'maximal']]);
   assert.deepEqual(['Wir denken an einen Montag.', 'Wir denken an diesen Montag.', 'Wir kommen an Montag.', 'Wir kommen an letzten Montag.'].map((text) => swaps('de', text)), [[], [], ['am'], ['am']]);
   // The rest are advice: only a replacement turns a rule of these lists on.

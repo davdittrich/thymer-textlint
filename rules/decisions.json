@@ -1335,7 +1335,43 @@
     "en.terminology.list.1d4aed66": "wrong: Write a to-do. LanguageTool leads from \"todo\" to \"to-do\", as dictionaries write it",
     "en.provided-that": "wrong: He provided that information.",
     "en.benefit-from": "wrong: The benefit from this is small.",
-    "en.is-responsible-for": "wrong: The driver is responsible for the crash."
+    "en.is-responsible-for": "wrong: The driver is responsible for the crash.",
+    "en.concerning": "wrong: This is concerning.",
+    "en.encounter": "wrong: It was a strange encounter.",
+    "en.employ": "wrong: They employ 50 people.",
+    "en.implement": "wrong: We must implement the plan.",
+    "en.liaison": "wrong: She is the liaison to the school.",
+    "en.monitor": "wrong: I bought a new monitor.",
+    "en.not-often": "wrong: He does not often go there.",
+    "en.not-unlike": "wrong: It is not unlike a cat.",
+    "en.objective": "wrong: We need a new objective test.",
+    "en.permit": "wrong: You need a building permit.",
+    "en.purchase": "wrong: After the purchase we left.",
+    "en.render": "wrong: The browser must render the page.",
+    "en.warrant": "wrong: The police showed the warrant.",
+    "en.your-office": "wrong: I went to your office.",
+    "en.enter-in": "wrong: The details you enter in the form are safe.",
+    "en.equivalent": "wrong: It costs the equivalent of a car.",
+    "en.close-proximity": "wrong: The close proximity of the town helps.",
+    "en.this-day-and-age": "wrong: We need it in this day and age.",
+    "en.add-an-additional": "wrong: Please add an additional item.",
+    "en.as-a-means-of": "wrong: We walk as a means of saving time.",
+    "en.aircraft": "wrong: Two aircraft landed.",
+    "en.option": "wrong: Start it with the option -h.",
+    "en.aggregate": "wrong: Transform and aggregate the data.",
+    "en.minimum": "wrong: These are the minimum requirements.",
+    "en.maximum": "wrong: Set the maximum length.",
+    "en.multiple": "wrong: It took multiple tries, exactly two.",
+    "en.build-system": "wrong: The build system is new.",
+    "en.build-systems": "wrong: Both build systems are new.",
+    "en.expertise": "wrong: He has much expertise in law.",
+    "en.makefile": "wrong: Open the makefile.",
+    "en.selection": "wrong: The click clears the selection.",
+    "en.requirement": "wrong: This requirement may change.",
+    "en.terminology.list.9e9af47f": "wrong: It is a must-have tool.",
+    "en.terminology.list.213dab12": "wrong: It is a nice-to-have tool.",
+    "en.terminology.list.265e3347": "wrong: He is color-blind.",
+    "lt.en.A_INSTALL.2": "wrong: The makefile has an uninstall rule."
   },
   "dropped": {
     "en.require": {
@@ -1378,14 +1414,8 @@
     "en.reflect": {
       "say": "Mirrors say light."
     },
-    "en.aggregate": {
-      "add": "the add cost"
-    },
     "en.provide": {
       "say": "They say tea."
-    },
-    "en.purchase": {
-      "sale": "I want to sale a car."
     },
     "en.proceed": {
       "do": "We do with the work.",
@@ -1397,17 +1427,32 @@
     "en.in-order-that": {
       "for": "for he can rest"
     },
-    "en.minimum": {
-      "small": "It takes a small of two hours."
-    },
-    "en.maximum": {
-      "most": "Use the most amount."
-    },
     "en.not-later-than": {
       "before": "Send it before Friday, for \"not later than Friday\"."
     },
     "en.by-virtue-of": {
       "under": "He won under his age."
+    },
+    "en.therefore": {
+      "so": "It is so clear, for \"therefore clear\"."
+    },
+    "en.submit": {
+      "give": "Please give the form."
+    },
+    "en.substantial": {
+      "much": "a much change"
+    },
+    "en.authorize": {
+      "let": "They let him to go."
+    },
+    "en.authorise": {
+      "let": "They let him to go."
+    },
+    "en.optimum": {
+      "most": "the most value"
+    },
+    "en.additional": {
+      "added": "We need two added tools."
     }
   },
   "except": {
@@ -1459,6 +1504,22 @@
       "’ve failed",
       "'ve failed",
       "never failed"
+    ],
+    "en.reflect": [
+      "reflect on",
+      "reflect upon"
+    ],
+    "en.immediately": [
+      "immediately after",
+      "immediately before",
+      "immediately preceding",
+      "immediately following",
+      "immediately above",
+      "immediately below",
+      "immediately adjacent",
+      "immediately next",
+      "immediately behind",
+      "immediately beside"
     ]
   }
 }
