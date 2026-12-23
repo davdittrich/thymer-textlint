@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { latin, sentences } from '../src/words.js';
+import { latin, prose, sentences, withoutLinks } from '../src/words.js';
 
 const words = (text, language = 'en') => sentences(text, language).map((s) => s.words.map((w) => w.text));
 
@@ -72,4 +72,17 @@ test('an expression knows the letters of English and German in \\b, \\w and \\W'
   // An escaped backslash, and the backspace that \b means inside brackets.
   assert.deepEqual([latin('\\\\b'), latin('[\\b]'), latin('\\[\\d')], ['\\\\b', '[\\b]', '\\[\\d']);
   assert.throws(() => latin('[^\\W]'), SyntaxError);
+});
+
+test('a text without a sign of an address gives the same words as the full search', () => {
+  const texts = ['Node.js and node. js, or e.g. a.b.', 'See example.com, www.thymer.com and https://x.org/a?b=1.', 'Mail name@example.com or @home.', 'Open src/old/interface.js, /usr, ./run, ~/notes and .env.',
+    'C:\\notes\\a, and/or "Zum Beispiel". Er kam... Dann ging er.', 'Version 2.5 of file_name.txt<seg/>here.', 'No sign at all: a sentence. Another one!', 'Dots at the end.. . .', 'Ende.Anfang und Übung.Ärger', ''];
+  const tail = ' and x@y';
+  for (const language of ['en', 'de', null]) for (const text of texts) {
+    // The tail has a sign, so the second text always gets the full search.
+    const words = (t) => sentences(t, language).flatMap((s) => s.words).filter((w) => w.start < text.length);
+    assert.deepEqual(words(text), words(text + tail), text);
+    assert.equal(withoutLinks(text), withoutLinks(text + tail).slice(0, text.length), text);
+    assert.equal(prose(text).join('|'), prose(text + tail).slice(0, -1).join('|').slice(0, -' and '.length), text);
+  }
 });

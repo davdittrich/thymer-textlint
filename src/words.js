@@ -18,7 +18,11 @@ const SIGNS = [
 const ADDRESS = `(?<![${PATH}/])(?=[${PATH}/]*\\p{L})(?=${SIGNS.join('|')})`
   + `(?:[${PATH}/?#&=;,:!$*|]|['’](?!(?:s|re|ll|ve|d|m|t)?(?![${W}]))|\\([^\\s()<>"]*\\)|\\[[^\\s[\\]<>"]*\\]|\\{[^\\s{}<>"]*\\})+(?<![.,;:!?*|])`;
 const LINK = new RegExp(`${SEGMENT_MARK}|${ADDRESS}`, 'gu');
-const TOKEN = new RegExp(`${SEGMENT_MARK}|(${ADDRESS})|[${W}]+(?:[-‑][${W}]+)*|[^\\s]`, 'gu');
+const WORD = `[${W}]+(?:[-‑][${W}]+)*|[^\\s]`;
+const TOKEN = new RegExp(`${SEGMENT_MARK}|(${ADDRESS})|${WORD}`, 'gu');
+const PLAIN = new RegExp(WORD, 'gu');
+/** Each link, address and path has one of these signs. A text without them, as most lines are, needs no search for them, which takes most of the time of a check. */
+const LINKED = new RegExp(`[/@\\\\]|\\.[${W}]`, 'u');
 const SENTENCE_END = /[.!?…]+["“”»')\]]*\s+(?=[\p{Lu}"„“«([\d])/gu;
 const EN = 'e\\.g|i\\.e|vs|cf|Dr|Mr|Mrs|Ms|Prof|St|No|Fig|approx';
 const DE = 'z\\.\\s?B|d\\.\\s?h|u\\.\\s?a|z|d|u|o|i|bzw|ca|ggf|evtl|inkl|vgl|Dr|Prof|Nr|Str|Hr|Fr|St|Abs|Art|Mio|Mrd|\\d{1,2}';
@@ -60,13 +64,14 @@ function splitContractions(words) {
 export function sentences(text, language) {
   const noEnd = NO_END[language ?? 'both'];
   const starts = [0];
+  const token = LINKED.test(text) ? TOKEN : PLAIN;
   for (const { 0: found, index } of text.matchAll(SENTENCE_END)) {
     if (!noEnd.test(text.slice(Math.max(/** @type {number} */ (starts.at(-1)), index - 8), index + 1))) starts.push(index + found.length);
   }
   return starts.map((start, i) => {
     /** @type {Word[]} */
     const words = [];
-    for (const { 0: word, 1: address, index } of text.slice(start, starts[i + 1]).matchAll(TOKEN)) {
+    for (const { 0: word, 1: address, index } of text.slice(start, starts[i + 1]).matchAll(token)) {
       const at = start + index;
       words.push({ text: word, key: word === '’' ? "'" : word, start: at, end: at + word.length, space: at > start && /\s/.test(text[at - 1]), ...(address && { address: true }) });
     }
@@ -97,10 +102,10 @@ export function latin(source) {
 }
 
 /** The parts of a text between its links, addresses and paths. @param {string} text */
-export const prose = (text) => text.split(LINK);
+export const prose = (text) => (LINKED.test(text) ? text.split(LINK) : [text]);
 
 /** The text with spaces in place of its links, addresses and paths, so each other sign keeps its place. @param {string} text */
-export const withoutLinks = (text) => text.replace(LINK, (link) => ' '.repeat(link.length));
+export const withoutLinks = (text) => (LINKED.test(text) ? text.replace(LINK, (link) => ' '.repeat(link.length)) : text);
 
 /** The first word that is no link. It reads no further, because a rule for the whole note calls this for many lines. @param {string} text */
 export function firstWord(text) {
