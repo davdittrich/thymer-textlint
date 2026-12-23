@@ -1275,7 +1275,9 @@
     "vale-joblint:Benefits:play\\\\s*stations?": "The same mistake as in \"vb\\\\s*6\"",
     "vale-openly:FutureTense:[\\w][ll]": "It fitted \"al\" and \"il\", and not \"I'll\"",
     "vale-redhat:CaseSensitiveTerms:Faq|faq|F.A.Q": "Each dot fitted any sign",
-    "remove-slop-skill-en:gespielte-offenheit": "The expression for \"honestly,\" needed a letter directly after the comma, so it never matched a sentence"
+    "remove-slop-skill-en:gespielte-offenheit": "The expression for \"honestly,\" needed a letter directly after the comma, so it never matched a sentence",
+    "languagetool-de:grammar:KO.3": "The replacement for \"ko-Tropfen\" was \"K.-o.-ko-Tropfen\"",
+    "languagetool-en-grammar:grammar:IN_TERM_OF_PHRASE.1": "The replacement for \"in terms off\" was \"in termss off\""
   },
   "slow": {
     "lt.en.GERMAN_QUOTES.3": "110 to 120 ms, and only on a line of 5,000 opening quotation marks",

@@ -34,3 +34,20 @@ test('no replacement leads to a finding that restores the old text', { timeout: 
     assert.deepEqual(first.flatMap(({ id, old }, i) => second[i].filter(({ text }) => text === old).map((back) => `${id} and ${back.id}: ${old}`)), []);
   }
 });
+
+test('no rule finds a mistake in its own replacement', { timeout: 60_000 }, () => {
+  let count = 0;
+  const wrong = ['en', 'de'].flatMap((language) => built(language).filter((rule) => rule.on && rule.pattern && rule.fix).flatMap((rule) => {
+    const words = rule.pattern.map((p) => [p, p.word].flat().map((w) => w?.is?.[0] ?? w).filter((w) => typeof w === 'string'));
+    if (words.some((list) => !list.length)) return []; // a place without a list of words
+    // Each word of each place, beside the first words of the others.
+    const texts = [...new Set(words.flatMap((list, i) => list.map((word) => `Xyz ${words.map(([first]) => first).with(i, word).join(' ')} xyz.`)))];
+    const engine = createEngine({ rules: [rule], groups: {}, language });
+    const changed = engine.lines(texts).flatMap((matches, i) => matches.flatMap((m) => m.replacements.map(({ value }) => texts[i].slice(0, m.offset) + value + texts[i].slice(m.offset + m.length))));
+    count += changed.length;
+    const again = engine.lines(changed);
+    return changed.filter((_, i) => again[i].some((m) => m.replacements.length)).slice(0, 1).map((text) => `${rule.id}: ${text}`);
+  }));
+  assert.ok(count > 10_000, `${count} replacements`);
+  assert.deepEqual(wrong, []);
+});

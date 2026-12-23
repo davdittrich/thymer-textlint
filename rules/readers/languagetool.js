@@ -17,6 +17,11 @@ import { expand } from './lists.js';
 class Reason extends Error {}
 const [CLASSES, FORMS] = ['It needs word classes', 'Its replacement needs word forms'];
 const FAILED = 'It fails an example of LanguageTool';
+/** Replacements that write a wrong word, such as "K.-o.-ko-Tropfen" and "in termss off", and what stands for them. "corrected" in decisions.json names their entries. @type {[string, string][]} */
+const CORRECTED = [
+  [String.raw`regexp_match="K[Oo]\-"`, String.raw`regexp_match="(?i)KO-"`],
+  [String.raw`<suggestion>\1 \2s \3</suggestion>`, String.raw`<suggestion>\1 terms of</suggestion>`],
+];
 
 /** The attributes of each element that this reader knows. The build stops at any other. @type {Record<string, string>} */
 const KNOWN = {
@@ -293,7 +298,8 @@ export function read(files, { name, language }) {
   const spoken = /** @type {'en' | 'de'} */ (language);
   /** @type {Required<import('./lists.js').Read>} */
   const out = { entries: [], rules: [], examples: {} };
-  for (const [path, xml] of Object.entries(files)) {
+  for (const [path, source] of Object.entries(files)) {
+    const xml = CORRECTED.reduce((text, [wrong, right]) => text.replace(wrong, () => right), source);
     const list = path.replace(/^.*\/|\.xml$/g, '');
     for (const category of named(documentOf(xml), 'category')) {
       check(category);
