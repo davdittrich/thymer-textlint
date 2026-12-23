@@ -128,6 +128,8 @@ export default async function (session) {
     console.log('both on again, with the keyboard');
     await press('recommended');
     await lists('Turned off (1) | Wordy phrases: "utilize" | Turn on');
+    // The redraw put the focus on this button. Within 500 ms, a second press counts as a double press.
+    await sleep(600);
     await press('Turn on');
     await finds([2], 'the rule is on again');
     assert.equal(await turnedOff(), null);
