@@ -833,11 +833,17 @@ test('languagetool: each form of a word', () => {
   assert.deepEqual(pattern('<token>Das</token>', 'case_sensitive="yes"'), [{ word: [{ is: ['Das'] }] }, { word: [{ is: ['schlecht'] }] }]);
   assert.deepEqual(pattern('<token case_sensitive="no">Das</token>', 'case_sensitive="yes"')[0], 'das');
   assert.deepEqual(pattern('<token regexp="yes">wei(ß|ss)|a[bc]?</token>'), [{ word: ['weiß', 'weiss', 'a', 'ab', 'ac'] }, 'schlecht']);
-  assert.deepEqual(pattern('<token regexp="yes">.*en</token><token regexp="yes" case_sensitive="yes">a++\\-</token><token regexp="yes">(?-i)\\d+</token><token regexp="yes">\\p{Lu}+</token>').slice(0, -1),
+  assert.deepEqual(pattern('<token regexp="yes">.*en</token><token regexp="yes" case_sensitive="yes">a+\\-</token><token regexp="yes">(?-i)\\d+</token><token regexp="yes">\\p{Lu}+</token>').slice(0, -1),
     [{ word: [{ re: '.*en' }] }, { word: [{ re: 'a+-', case: true }] }, { word: [{ re: '\\d+', case: true }] }, { word: [{ re: '\\p{Lu}+', case: true }] }]);
   assert.deepEqual(pattern('<token negate="yes">a</token><token min="0" max="2" skip="-1" spacebefore="no"/><token postag="SENT_START"/>'), [{ but: ['a'] }, { min: 0, max: 2, gap: -1, space: false }, { word: [{ at: 'start' }] }, 'schlecht']);
   assert.deepEqual(pattern('<token>a<exception>b</exception><exception scope="next">c</exception><exception scope="previous" postag="SENT_START"/></token><or><token>d</token><token postag="SENT_END"/></or>'),
     [{ word: ['a'], but: ['b'], after: ['c'], before: [{ at: 'start' }] }, { word: ['d', { at: 'end' }] }, 'schlecht']);
+});
+
+test('languagetool: "+" in a set stays, and a possessive quantifier skips the rule', () => {
+  const rule = (inside) => one(`<pattern><token regexp="yes">${inside}</token></pattern>`, { examples: '' });
+  assert.deepEqual(rule('[#*+=]+').pattern, [{ word: [{ re: '[#*+=]+' }] }]);
+  assert.equal(rule('a++'), 'JavaScript cannot read its expression in the same way');
 });
 
 test('languagetool: the text of a word can stand after its exception', () => {
