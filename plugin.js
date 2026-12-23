@@ -116,6 +116,19 @@ function createUnderlines(actions) {
     marks.stop();
   };
   if (typeof document.body.showPopover !== 'function') return { set: marks.set, stop };
+  const page = document.documentElement;
+  // LT's code ignores a finger. A tap becomes a resting pointer, but on the page and not on the word, so only our `at` finds the word.
+  const onTap = (/** @type {MouseEvent} */ e) => {
+    const { target, clientX, clientY } = e;
+    if (/** @type {PointerEvent} */ (e).pointerType !== 'touch' || !marks.at(target, clientX, clientY)) return;
+    page.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX, clientY, pointerType: 'mouse' }));
+  };
+  // A finger that goes up leaves the page. For LT's code that would close the card.
+  const onLift = (/** @type {PointerEvent} */ e) => {
+    if (e.pointerType === 'touch' && e.target === page) e.stopPropagation();
+  };
+  document.addEventListener('click', onTap, true);
+  document.addEventListener('pointerleave', onLift, true);
   /** The side that LT's card leaves free at the point. @type {Side} */
   let free = null;
   /** The side that our open card took, and keeps. @type {Side} */
@@ -123,7 +136,7 @@ function createUnderlines(actions) {
   card = createCard({
     doc: document,
     at(target, x, y) {
-      const hit = reason === 'close' ? null : marks.at(target, x, y);
+      const hit = reason === 'close' ? null : marks.at(target === page ? document.elementFromPoint(x, y) : target, x, y);
       if (!hit) return null;
       const { left, right, top, bottom } = hit.rect;
       if (reason === 'point') {
@@ -151,6 +164,8 @@ function createUnderlines(actions) {
   return {
     set: marks.set,
     stop() {
+      document.removeEventListener('click', onTap, true);
+      document.removeEventListener('pointerleave', onLift, true);
       observer.disconnect();
       card?.stop();
       stop();
@@ -178,6 +193,7 @@ export class Plugin extends AppPlugin {
   /** @type {string[]} */ handlers = [];
   /** @type {PluginCommandPaletteCommand[]} */ commands = [];
   /** Whether an `open` is creating our panel now. */ opening = false;
+  /** Whether the panel still has to get the focus, because the user asked for it. */ entering = false;
   /** @type {import('./src/view.js').Tab} */ tab = 'findings';
   /** Each rule by its ID, for the settings and the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
   /** Whether the worker was asked for the rules. */ asking = false;
@@ -508,7 +524,9 @@ export class Plugin extends AppPlugin {
     const record = this.data.getRecord(noteId);
     if (!record) throw new Error('Thymer did not give the note.');
     // getLineItems also returns the lines of embedded notes. They belong to other notes.
-    const items = (await record.getLineItems(false)).filter((i) => i.record.guid === noteId);
+    const all = await within(record.getLineItems(false));
+    if (all === 'timeout') throw new Error('Thymer did not answer, so the note was not read.');
+    const items = all.filter((i) => i.record.guid === noteId);
     // It gives all lines of one depth before the next, and the lines of a section stand under its heading.
     const ids = new Set(items.map((i) => i.guid));
     /** The lines under each line, and under null those of the note itself. @type {Map<string | null, typeof items>} */
@@ -618,8 +636,9 @@ export class Plugin extends AppPlugin {
       panel?.navigateToCustomType(PANEL);
       if (panel?.getElement()) return;
       if (panel) this.ui.closePanel(panel);
-      this.toast('Cannot open the panel.');
+      throw new Error('no panel');
     } catch {
+      this.entering = false;
       this.toast('Cannot open the panel.');
     } finally {
       this.opening = false;
@@ -628,12 +647,20 @@ export class Plugin extends AppPlugin {
 
   /** Opens the panel and puts the focus into it. This is the way into the panel with the keyboard. */
   async enter() {
+    this.entering = true;
     await this.open();
+    // Thymer can show a new panel only after this. Then the redraw of that panel takes the focus.
+    if (this.panelOpen()) this.takeFocus();
+  }
+
+  /** Puts the focus on the first button of the panel. */
+  takeFocus() {
     // The command palette gives the focus back to the note when it closes.
     setTimeout(() => {
       const element = !this.unloaded && this.panelOpen() && this.panel?.getElement();
       const [button] = (element && element.querySelector(':scope > .prose-host')?.shadowRoot?.querySelectorAll('button')) || [];
-      if (!element || !button) return;
+      if (!this.entering || !element || !button) return;
+      this.entering = false;
       // The editor of Thymer takes the focus back, unless it goes to a text field. From there it can go on.
       const field = element.ownerDocument.createElement('input');
       element.append(field);
@@ -649,7 +676,7 @@ export class Plugin extends AppPlugin {
     if (!panel) return this.toast('Open the note first.');
     try {
       // For the title, the first line of the note: navigateTo scrolls only to a line, and the title stands above it.
-      const itemGuid = lineId ?? (await this.data.getRecord(noteId)?.getLineItems(false))?.find((l) => l.record.guid === noteId)?.guid;
+      const itemGuid = lineId ?? (await sdk(this.data.getRecord(noteId)?.getLineItems(false) ?? Promise.resolve([]))).find((l) => l.record.guid === noteId)?.guid;
       if (this.unloaded) return;
       const found = await panel.navigateTo({ type: 'edit_panel', rootId: noteId, subId: null, workspaceGuid: this.getWorkspaceGuid(), itemGuid, highlight: true });
       if (found === false) this.toast('Cannot show the line.');
@@ -734,6 +761,7 @@ export class Plugin extends AppPlugin {
     this.underline();
     const element = this.panelOpen() ? this.panel?.getElement() : null;
     if (!element) return;
+    if (this.entering) this.takeFocus();
     if (this.tab === 'settings') return this.renderSettings(this.root(element));
     const id = this.activeId ?? '';
     // The store can find a damaged entry, so it is read before the notices.

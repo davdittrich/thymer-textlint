@@ -174,7 +174,9 @@ export default async function (session) {
     await session.setLt(false);
     await loadPlugin(session, { code: code + EXPOSE, css, conf: JSON.parse(conf) });
     await until(() => session.evaluate(() => Boolean(window.proseTest)), 'the plugin starts');
-    await session.evaluate(() => window.proseTest.open());
+    // As the command "Prose: Open panel" does.
+    await session.evaluate(() => window.proseTest.enter());
+    await until(() => session.evaluate(() => document.querySelector('.prose-host')?.shadowRoot.activeElement?.tagName === 'BUTTON'), 'the first opening puts the focus on a button of the panel');
 
     await shows(session, title, FOUND);
     assert.deepEqual(await readLines(session, note), [[{ type: 'text', text: PHRASE }]], 'the plugin changed the note');

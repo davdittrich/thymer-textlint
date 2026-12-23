@@ -224,6 +224,8 @@ test('unload removes what the plugin added, and a late answer has no effect', as
   await thymer.check();
   thymer.plugin.checker.refresh();
   thymer.plugin.onUnload();
+  // The time limit of a reading that runs ends with its answer.
+  await settle();
   assert.deepEqual([thymer.workers.map((w) => w.ended), thymer.handlers.size, thymer.urls.size, thymer.clock.timers.size, thymer.commands()], [[true], 0, 0, 0, []]);
   await thymer.check();
   assert.deepEqual([thymer.workers.length, thymer.shows(), thymer.toasts], [1, '', []]);
@@ -318,6 +320,26 @@ test('a note that Thymer does not give for a moment is checked a second later', 
   assert.equal(thymer.shows(), FINDING);
 });
 
+test('the panel says after 15 seconds that Thymer did not answer, and the note is checked again when it does', async () => {
+  const thymer = start(NOTE);
+  const { getRecord } = thymer.sdk.data;
+  const silent = { ...thymer.sdk.data, getRecord: () => ({ getName: () => 'My note', getLineItems: () => new Promise(() => {}) }) };
+  await thymer.plugin.open();
+  thymer.plugin.data = silent;
+  await thymer.check();
+  await thymer.check(14999);
+  assert.doesNotMatch(thymer.shows(), /did not/);
+  await thymer.check(1);
+  assert.match(thymer.shows(), /Thymer did not answer, so the note was not read\./);
+  thymer.plugin.jump('n1', null);
+  await thymer.check(15000);
+  assert.deepEqual(thymer.toasts, ['Cannot show the line.']);
+  thymer.plugin.data = { ...silent, getRecord };
+  await thymer.check(15000);
+  await thymer.check(1000);
+  assert.equal(thymer.shows(), FINDING);
+});
+
 test('the command "Prose: Open panel" opens one panel, also when it runs twice, and says when Thymer opens none', async () => {
   const thymer = start(NOTE);
   assert.deepEqual(thymer.commands(), ['Prose: Check this note', 'Prose: Open panel', 'Prose: Turn checking on or off']);
@@ -351,6 +373,39 @@ test('the command "Prose: Open panel" puts the focus on a button of the panel, a
   thymer.plugin.onUnload();
   await thymer.check(0);
   assert.equal(moves.length, 2);
+});
+
+test('the command "Prose: Open panel" puts the focus on a button also when Thymer shows the panel only later, and only once', async () => {
+  const thymer = start(NOTE);
+  const moves = [];
+  thymer.doc.onFocus = (el) => moves.push(el.textContent || el.tagName);
+  const { createPanel } = thymer.sdk.ui;
+  thymer.sdk.openPanel = async () => {
+    thymer.sdk.openPanel = null;
+    const panel = await createPanel();
+    const { navigateToCustomType } = panel;
+    panel.navigateToCustomType = (type) => { thymer.clock.setTimeout(() => navigateToCustomType.call(panel, type), 8); };
+    return panel;
+  };
+  await thymer.command('Prose: Open panel');
+  await thymer.check(7);
+  assert.deepEqual(moves, []);
+  await thymer.check(1);
+  await thymer.check(0);
+  assert.deepEqual(moves, ['INPUT', 'Settings']);
+  await thymer.check();
+  // A redraw gives the focus back to the button that had it. Only the command goes through a text field.
+  assert.equal(moves.filter((name) => name === 'INPUT').length, 1, 'a later redraw takes no focus');
+
+  // A panel that did not open leaves no wish for the focus behind.
+  const failing = start(NOTE);
+  failing.doc.onFocus = (el) => moves.push(el.tagName);
+  failing.sdk.openPanel = async () => null;
+  await failing.command('Prose: Open panel');
+  failing.sdk.openPanel = null;
+  await failing.plugin.open();
+  await failing.check();
+  assert.equal(moves.filter((name) => name === 'INPUT').length, 1);
 });
 
 test('"Check this note" checks all lines of the open notes again with a new worker', async () => {
@@ -554,7 +609,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
   };
   const thymer = start(notes, {
     ...options,
-    page: { window: doc.defaultView, document: doc, MutationObserver: doc.defaultView.MutationObserver, Highlight: doc.defaultView.Highlight, CSS: highlights ? { highlights: dom.highlights } : {} },
+    page: { window: doc.defaultView, document: doc, MutationObserver: doc.defaultView.MutationObserver, Highlight: doc.defaultView.Highlight, PointerEvent: class { constructor(type, props) { Object.assign(this, { type, buttons: 0 }, props); } }, CSS: highlights ? { highlights: dom.highlights } : {} },
     noteElement(id) {
       const element = dom.el('panel');
       panels.set(id, element);
@@ -564,6 +619,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
     },
   });
   const words = (id) => lines.get(id).children[0].children[0];
+  doc.documentElement.dispatchEvent = (event) => doc.fire(event.type, { target: doc.documentElement, ...event });
   const page = {
     dom, place, drawNote, drawLine,
     /** The underlined texts of a highlight. */
@@ -573,6 +629,17 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
       doc.under = words(id);
       doc.fire('pointermove', { target: words(id), clientX: x, clientY: place.top + 10, pointerType: 'mouse', buttons: 0 });
     },
+    /** Taps with a finger. The browser sends the click last, and only for a tap: not after a scroll. */
+    tap(target, { x = 110, click = true } = {}) {
+      doc.under = target;
+      const event = { target, clientX: x, clientY: place.top + 10, pointerType: 'touch', buttons: 0 };
+      doc.fire('pointerdown', event);
+      doc.fire(click ? 'pointerup' : 'pointercancel', event);
+      const left = doc.fire('pointerleave', { ...event, target: doc.documentElement });
+      if (!left.stopped) doc.documentElement.fire('pointerleave', event);
+      if (click) doc.fire('click', event);
+    },
+    words,
     async wait(ms) { thymer.clock.tick(ms); await settle(); },
     card: () => doc.querySelector('.prose-card'),
     lt: () => doc.querySelector('.lt-card'),
@@ -659,6 +726,43 @@ test('pointing at the underlined words opens a card with the message and the rep
   await thymer.wait(1);
   assert.equal(text(thymer.card()), 'Use "to" instead of "in order to". | Replace with "to" | Ignore here | Always allow this word | Turn off this rule');
   assert.deepEqual([thymer.side(thymer.card()), thymer.lt()], ['below', null]);
+});
+
+test('a tap with a finger on the underlined words opens our card alone, and a tap elsewhere closes it', async () => {
+  const thymer = startOnPage(NOTE);
+  await thymer.check();
+  thymer.startLt();
+  thymer.tap(thymer.words('l1'), { click: false });
+  await thymer.wait(1000);
+  assert.equal(thymer.card(), null, 'a scroll that starts on the words is no tap');
+  thymer.tap(thymer.words('l2'));
+  await thymer.wait(1000);
+  assert.equal(thymer.card(), null, 'no finding is there');
+  thymer.tap(thymer.words('l1'));
+  await thymer.wait(1000);
+  const card = thymer.card();
+  assert.deepEqual([thymer.side(card), thymer.lt()], ['below', null]);
+  thymer.tap(card);
+  thymer.tap(card, { click: false });
+  await thymer.wait(1000);
+  assert.equal(thymer.card(), card, 'a finger on the card, also one that scrolls it, leaves it open');
+  thymer.tap(thymer.words('l2'));
+  assert.equal(thymer.card(), null);
+});
+
+test('a tap opens no card if a card of LT leaves less than 120 pixels', async () => {
+  for (const [top, ours] of [[128, 'above'], [127, null]]) {
+    const thymer = startOnPage(NOTE, { at: { top, bottom: top + 20 } });
+    await thymer.check();
+    // As a card of LT that stays, below the words.
+    const lt = Object.assign(thymer.dom.doc.createElement('div'), { className: 'lt-card' });
+    lt.style.top = `${top + 20}px`;
+    thymer.dom.body.append(lt);
+    await settle();
+    thymer.tap(thymer.words('l1'));
+    await thymer.wait(1000);
+    assert.equal(thymer.side(thymer.card()), ours, String(top));
+  }
 });
 
 test('beside a card of LT, ours takes the other side of the word, and stays closed without 120 pixels there', async () => {
