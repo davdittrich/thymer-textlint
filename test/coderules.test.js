@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
 import * as german from '../src/coderules/de.js';
-import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
+import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, readabilitySlopless, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import * as slop from '../src/coderules/slop.js';
 import { FIRST } from '../src/limits.js';
 
@@ -280,6 +280,24 @@ test('reading score of a note: a low reading ease or a high school grade', () =>
   assert.deepEqual(placesIn(readabilityNote, 'The boxes wanted a table, and she used a bigger one.'), []);
   assert.deepEqual(placesIn(readabilityNote, 'The nation wanted a table, and she needed a bigger animal.'), [['l0', 'The']]);
   assert.deepEqual(readabilityNote([]), []);
+});
+
+test('the three formulas of slopless: each one alone is enough', () => {
+  const found = (text) => placesIn(readabilitySlopless, ...text).length;
+  assert.equal(found(['The cat sat on the mat.', '', null, 'The people like the dog a lot.']), 0);
+  // 11 words, 18 syllables, 46 letters, 1 word of 3 syllables: reading ease 57.2, Coleman-Liau 5.8, Gunning fog 8.0
+  assert.equal(found(['The nation wanted a table, and she needed a bigger animal.']), 1);
+  // One syllable less: reading ease 64.9
+  assert.equal(found(['The nation wanted a table, and she needed a big animal.']), 0);
+  // 32 short words: ease 89.8, fog 12.8. With 25 words, fog 10.
+  const text = (n) => [`${'The cat sat on the mat and '.repeat(n).trim()} it is a red.`];
+  assert.deepEqual([3, 4].map((n) => found(text(n))), [0, 1]);
+  // 5 words of one syllable and 39 letters: Coleman-Liau 23.5, ease 117.2, fog 2
+  assert.equal(found(['Straight thoughts reached brought strengths.']), 1);
+  // 16 words, and 3 of them are "animal". The source counts it once, so fog is 8.9 and not 13.9.
+  assert.equal(found(['The animal saw a cat and the animal ran to the red bus with the animal.']), 0);
+  assert.deepEqual(placesIn(readabilitySlopless, 'Institutional administration necessitates considerable organizational responsibility.'), [['l0', 'Institutional']]);
+  assert.deepEqual(readabilitySlopless([]), []);
 });
 
 /** Text without a finding of any German code rule, from the tests of text-cli. */

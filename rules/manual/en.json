@@ -14,5 +14,6 @@
   {"id": "en.heading-wording", "group": "length", "code": "headingWording", "scope": "note", "message": "Check the words of this heading.", "from": ["vale-microsoft:HeadingAcronyms", "vale-microsoft:HeadingColons", "vale-elastic:HeadingColons", "vale-redhat:NoGerundsInTitles", "vale-plainlanguage:HowToHeadings", "vale-plainlanguage:FAQ"]},
   {"id": "en.paragraph-length", "group": "length", "code": "paragraphLength", "scope": "line", "message": "This paragraph is long. Consider two shorter ones, with one topic each.", "from": ["vale-plainlanguage:ParagraphLength"]},
   {"id": "en.mixed-quotes", "group": "signs", "code": "mixedQuotes", "scope": "note", "message": "This note has straight and curly quotation marks.", "from": ["vale-openly:QuoteType"]},
-  {"id": "en.readability-note", "group": "length", "code": "readabilityNote", "scope": "note", "message": "This note is hard to read. Consider shorter sentences and shorter words.", "from": ["vale-openly:Readability", "vale-redhat:ReadabilityGrade"]}
+  {"id": "en.readability-note", "group": "length", "code": "readabilityNote", "scope": "note", "message": "This note is hard to read. Consider shorter sentences and shorter words.", "from": ["vale-openly:Readability", "vale-redhat:ReadabilityGrade"]},
+  {"id": "en.readability-slopless", "group": "length", "code": "readabilitySlopless", "scope": "note", "message": "This note is hard to read. Consider shorter sentences and shorter words.", "from": ["slopless:check:coleman-liau", "slopless:check:flesch-kincaid", "slopless:check:gunning-fog"]}
 ]

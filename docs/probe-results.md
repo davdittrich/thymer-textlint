@@ -1727,3 +1727,57 @@ Another program used one processor core during these runs.
 - How useful the limits are. No text written by a machine was in the sample.
 - The speed inside Thymer with a German note. The note of the speed test is in English, so it does not run the 66 new rules.
 - The web client. Its test needs the owner's browser and did not run.
+
+## slopless: phrases, templates and readability (ttl-zjn.32, 2026-12-23)
+
+| Part of `slopless` 0.2.42 | Entries | Becomes |
+| --- | --- | --- |
+| Phrases of 17 lists | 1,733 | Word patterns, and 11 expressions with an exception for the whole sentence |
+| Templates of 4 lists | 102 | 205 word patterns |
+| Three readability formulas | 3 | The code rule `en.readability-slopless` |
+| `generic-signposting` | 1 | 2 expressions. One frame is missing until ttl-zjn.33 |
+| Rules that need word classes | 3 | A final reason |
+| Code rules that do not exist yet | 51 | A reason that starts with "Not built yet" |
+
+- `npm run rules` counts 1,893 entries of `slopless`, 17,982 different entries in all, and gave the same files twice. No ID disappeared, and no ID has another pattern. The English rules grew from 12,849 to 13,545. No rule failed the stress test.
+- 1,582 rules hold an entry of `slopless`, and 696 of them have no other source: 682 word patterns, 13 expressions and 1 code rule. None of the 696 is on. 65 of the others were on before, because of their other sources.
+- A script compared the 205 patterns of the templates with the source. They fit all 52,905 listed phrases and no other text.
+- The same script put each of the 1,752 different texts without a slot into a sentence: the phrases, and 20 templates that have no slot. Each one gave a finding.
+- Eight rules moved from the group "Company style guides" to another group, because `slopless` also has their phrase. They stay off.
+
+### Findings
+
+`node rules/report.js` ran on the 7 English public texts of ttl-zjn.11, in the same revisions, before and after the change. They have 4,901 lines and about 143,000 words. The texts were divided in another way than before, with list items as lines, so only the two columns compare. The German rules did not change. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 2,996, 61.1 per 100 lines | 2,996, 61.1 per 100 lines |
+| All rules on | 37,288, 760.8 per 100 lines | 37,288, 760.8 per 100 lines |
+| Group "Machine-written text" | 566, 11.5 per 100 lines | 569, 11.6 per 100 lines |
+| Group "Clichés and jargon" | 17, 0.3 per 100 lines | 20, 0.4 per 100 lines |
+
+The total stays the same, because only one finding remains where two rules mark the same words. Alone, the 695 new rules for lines gave 18 findings, 0.4 per 100 lines. All were read. 7 of them mark a prohibited word, and 5 of these are "robust", "elevate" or "seamless" in "Walden", where they have their usual sense. "Please note that", "a growing body of evidence suggests" and "The goal is to" are as the source wants.
+
+`en.readability-slopless` reported all 7 texts. It is off, as in the source.
+
+### Speed
+
+**Not measured inside Thymer.** `test/live/speed.live.js` stopped in all four tries with "Thymer did not create the line" (ttl-zjn.58): three times together with `settings.live.js`, and once in the full run. It stops where it writes its own test note, before it loads the plugin. So these runs say nothing about the new rules.
+
+In Node, all English rules over the 7 texts, as the median of 9 runs, before and after:
+
+| Start of the engine | Rules for lines | Rules for a note | Slowest note |
+| --- | --- | --- | --- |
+| 19 and 21 ms | 2,920 and 3,006 ms | 302 and 372 ms | 103 and 111 ms |
+
+Another program used the processor during these runs. An earlier run gave 2,595 and 2,791 ms for the lines.
+
+**Size.** The plugin has 2,566,992 of 5,242,880 bytes. It had 2,431,012 before.
+
+**Live.** `npm run test:live` in the desktop app, on the hidden screen. 10 of 11 files passed, but not in one run. The first full run stopped in `export.live.js` with "WebSocket is not open: readyState 3 (CLOSED)", the message of ttl-zjn.60. `npm test` ran at the same time. The second full run passed six files and then stopped in `speed.live.js`. The last four files ran in a run of their own and passed.
+
+**Not proven:**
+
+- The speed inside Thymer with the new rules.
+- The noise in real notes. Public articles are a sample, and no text written by a machine was in it.
+- The web client. Its test needs the owner's browser and did not run.

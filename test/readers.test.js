@@ -6,6 +6,7 @@ import { read as diction } from '../rules/readers/diction.js';
 import { read as german } from '../rules/readers/german.js';
 import { read } from '../rules/readers/lists.js';
 import { rulesOf } from '../rules/readers/proselint.js';
+import { read as readSlopless } from '../rules/readers/slopless.js';
 import { read as vale } from '../rules/readers/vale.js';
 import { createEngine } from '../src/engine.js';
 
@@ -638,4 +639,169 @@ test('humanizer-de and klartext: each numbered heading is an entry, and nothing 
   const text = '## 1. Teil\n### 2. Zwei\n#### 3. Drei [HIGH]\n#### Vier\n```\n#### 5.Fünf\n```\n1. Sechs\n';
   assert.deepEqual(headings('humanizer-de', 'patterns.md', text), { entries: [{ id: 'humanizer-de:heading:3' }], rules: [] });
   assert.deepEqual(headings('klartext', 'SKILL.md', text), { entries: [{ id: 'klartext:heading:2' }], rules: [] });
+});
+
+// Small samples in the form of slopless. Each test adds the files that it is about.
+const SLOPLESS = {
+  'presets/everything.js': 'export const everything = { rules: { cliches: true, "word-repetition": true, "coleman-liau": false } };',
+  'rules/phrases/data/cliches.json': '["A far cry", "thought leaders?"]',
+  'rules/phrases/data/cliche-templates.json': '[]',
+};
+/** @param {Record<string, string>} files */
+const slopless = (files) => readSlopless(Object.fromEntries(Object.entries({ ...SLOPLESS, ...files }).map(([path, text]) => [`package/dist/${path}`, text])));
+
+test('slopless: one entry per phrase, and one per other rule of the preset', () => {
+  assert.deepEqual(slopless({}), {
+    entries: [{ id: 'slopless:cliches:A far cry' }, { id: 'slopless:cliches:thought leaders?' }, { id: 'slopless:check:word-repetition' }, { id: 'slopless:check:coleman-liau' }],
+    rules: [{ from: ['slopless:cliches:A far cry'], pattern: 'A far cry' }, { from: ['slopless:cliches:thought leaders?'], pattern: 'thought leaders' }],
+  });
+});
+
+/** What a rule of a list finds in a line. The samples get these rules alone. */
+const slopFinds = (name, files, line) => {
+  const { rules } = slopless({ 'presets/everything.js': `export const everything = { rules: { "${name}": true } };`, ...files });
+  const entries = [...new Set(rules.flatMap((r) => r.from))].map((id) => ({ id }));
+  const source = { name: 'slopless', version: '1', reader: 'slopless', count: entries.length, language: 'en', files: [{ url: 'x' }], notices: [{ licence: 'MIT', copyright: 'c', file: 'package.json' }] };
+  const { rules: { en } } = compile({ sources: [source], last: 'slopless', manual: { any: [], en: [], de: [] }, text: () => '',
+    decisions: { groups: { machine: 'Machine' }, groupOf: { slopless: 'machine' }, defaultOn: [], replaces: {}, cannotApply: {}, names: {} },
+    readers: { slopless: () => ({ entries, rules }) } });
+  return createEngine({ rules: en, groups: { machine: 'Machine' }, language: 'en' }).lines([line])[0].map(({ offset, length }) => line.slice(offset, offset + length));
+};
+
+test('slopless: the jargon phrases stand in the code, and a literal object after them is an exception', () => {
+  const files = { 'rules/phrases/jargon-faker.js': `const JARGON_FAKER_PHRASES = ["debug our", "debug your", "optimizing for", "iterating on your"];
+    const DEBUG_LITERAL_OBJECTS = new Set(["api", "code"]); const OPTIMIZE_LITERAL_TARGETS = new Set(["speed"]); const rule = oneToOneRule({ detect: (unit) => unit });` };
+  assert.deepEqual(slopFinds('jargon-faker', files, 'Debug your life, optimizing for joy, iterating on your code.'), ['Debug your', 'optimizing for', 'iterating on your']);
+  assert.deepEqual(slopFinds('jargon-faker', files, 'Debug our API, debug your code, optimizing for speed.'), []);
+});
+
+test('slopless: a comparing word and an adjective are one entry, and one rule per comparing word finds them', () => {
+  const files = { 'rules/phrases/data/uncomparables.json': JSON.stringify({ comparators: ['kind of', 'more'], fancyComparators: ['least'], adjectives: ['perfect', 'possible', 'unique'], exceptions: [['more', 'perfect'], ['more', 'possible']] }) };
+  const { entries, rules } = slopless({ 'presets/everything.js': 'export const everything = { rules: { uncomparables: true } };', ...files });
+  assert.deepEqual(entries.map(({ id }) => id.slice(23)), ['kind of perfect', 'kind of possible', 'kind of unique', 'more unique', 'least perfect', 'least unique']);
+  assert.equal(rules.length, 3);
+  assert.deepEqual(slopFinds('uncomparables', files, 'Kind of unique, more unique, the least perfect one.'), ['Kind of unique', 'more unique', 'least perfect']);
+  assert.deepEqual(slopFinds('uncomparables', files, 'More perfect, more possible, the least possible, at least unique.'), []);
+});
+
+test('slopless: some words of an assistant count only at the start of a sentence, also after "however," or "but"', () => {
+  const files = { 'rules/phrases/data/llm-disclaimer-expansions.json': '{ "startsWith": ["as an ai", "up to my last training"], "contains": ["up to my last training"] }',
+    'rules/phrases/llm-disclaimer.js': 'const START_PATTERNS = ["i don\'t have real-time"]; const CONTAINS_PATTERNS = ["i am a language model"]; const PREFIXES = ["however, ", "but "]; const ALL = [...START_PATTERNS];' };
+  const { entries } = slopless({ 'presets/everything.js': 'export const everything = { rules: { "llm-disclaimer": true } };', ...files });
+  assert.equal(entries.length, 5, 'a phrase in two lists is two entries');
+  const found = (line) => slopFinds('llm-disclaimer', files, line);
+  assert.deepEqual(found("As an AI, I help. But as an AI I stop. However, I don't have real-time data."), ['As an AI', 'But as an AI', "However, I don't have real-time"]);
+  assert.deepEqual(found('She works as an AI engineer.'), []);
+  assert.deepEqual(found('Note that I am a language model, up to my last training.'), ['I am a language model', 'up to my last training']);
+});
+
+test('slopless: a template fits each listed value and no mixture of two', () => {
+  const values = ['part', 'light', 'the light', 'the shade', 'a shade', 'full view'];
+  const templates = [{ id: 'x', slots: { noun: values, end: ['us', 'them all'] }, templates: ['in {noun} of {end}', "we don't care"] }];
+  const files = { 'rules/academic-slop/data/academic-formula-frames.json': JSON.stringify(templates) };
+  const found = (line) => slopFinds('academic-formula-frames', files, line);
+  for (const noun of values) for (const end of ['us', 'them all']) assert.deepEqual(found(`We stand in ${noun} of ${end}.`), [`in ${noun} of ${end}`]);
+  for (const text of ['in a light of us', 'in full light of us', 'in the view of us', 'in part of them', 'in of us', 'in light of all']) assert.deepEqual(found(`We stand ${text}.`), [], text);
+  const { entries, rules } = slopless({ 'presets/everything.js': 'export const everything = { rules: { "academic-formula-frames": true } };', ...files });
+  assert.deepEqual(entries.map(({ id }) => id), ['slopless:academic-formula-frames:in {noun} of {end}', "slopless:academic-formula-frames:we don't care"]);
+  assert.deepEqual(found('Now we don’t care.'), ['we don’t care']);
+  assert.equal(rules.length, 4 * 2 + 1, 'values that differ in one word share a rule');
+});
+
+test('slopless: two corporate phrases have their usual sense beside some words of the sentence', () => {
+  const files = { 'rules/phrases/corporate-speak.js': 'const LITERAL_DOUBLE_CLICK_CONTEXT = new Set(["icon"]); const LEGAL_ENTITY_CONTEXT = new Set(["company"]);',
+    'rules/phrases/data/corporate-speak.json': '["double-click on", "next-generation growth", "move the needle"]',
+    'rules/phrases/data/corporate-abstraction-patterns.json': '[{ "slots": { "a": ["key", "vital"] }, "templates": ["plays a {a} role"] }]' };
+  const found = (line) => slopFinds('corporate-speak', files, line);
+  assert.deepEqual(found('Double-click on trust, move the needle: it plays a vital role in next-generation growth.'), ['Double-click on', 'move the needle', 'plays a vital role', 'next-generation growth']);
+  assert.deepEqual(found('To open it, double-click on the icon. The company promises next-generation growth here.'), []);
+  assert.deepEqual(found('Move the icon. Now double-click on trust.'), ['double-click on']);
+  const { rules } = slopless({ 'presets/everything.js': 'export const everything = { rules: { "corporate-speak": true } };', ...files });
+  assert.equal(rules[0].line, '\\bdouble-click on\\b', 'the list of rules shows this expression without "\\b"');
+});
+
+test('slopless: a prohibited word counts in no sentence about the word, and in none about its own field', () => {
+  const files = { 'rules/words/data/prohibited-words.json': '["robust", "delve"]',
+    'rules/words/private/vocabulary-context.js': 'const META_CONTEXT_WORDS = new Set(["word", "banned", "enum"]); const STRONG_META_CONTEXT_WORDS = new Set(["enum"]); const DOMAIN_CONTEXT_BY_WORD = new Map([["robust", new Set(["antibiotic"])]]);' };
+  const found = (line) => slopFinds('prohibited-words', files, line);
+  assert.deepEqual(found('We delve into a robust word. A robust plan.'), ['delve', 'robust', 'robust']);
+  assert.deepEqual(found('The banned word is robust. Robust is an enum value. The robust antibiotic helps.'), []);
+  assert.deepEqual(found('We delve into an antibiotic.'), ['delve']);
+});
+
+test('slopless: the other lists, each from its own file', () => {
+  const data = { 'academic-boilerplate': 'academic-slop/data/academic-boilerplate', 'tortured-phrases': 'academic-slop/data/tortured-phrases', 'genre-cliches': 'phrases/data/genre-cliches', 'prohibited-phrases': 'phrases/data/prohibited-phrases',
+    redundancy: 'phrases/data/redundancy-patterns', 'self-help-cliches': 'phrases/data/self-help-cliches', 'seo-filler': 'phrases/data/seo-filler', 'skunked-terms': 'phrases/data/skunked-terms', 'weasel-attribution': 'phrases/data/weasel-attribution', wordiness: 'phrases/data/wordiness-patterns' };
+  for (const [name, path] of Object.entries(data)) assert.deepEqual(slopFinds(name, { [`rules/${path}.json`]: `["some ${name}"]` }, `Here is some ${name}.`), [`some ${name}`]);
+  assert.deepEqual(slopFinds('humble-bragger', { 'rules/phrases/humble-bragger.js': 'const HUMBLE_BRAGGER_PHRASES = ["as someone who has"];' }, 'As someone who has been there.'), ['As someone who has']);
+  const templates = { 'rules/narrative-slop/data/narrative-cliches.json': '[{ "slots": { "whose": ["his", "her"] }, "templates": ["down {whose} spine"] }]', 'rules/phrases/data/cliche-templates.json': '[{ "slots": { "whose": ["my"] }, "templates": ["blow {whose} own horn"] }]' };
+  assert.deepEqual(slopFinds('narrative-cliches', templates, 'It ran down her spine.'), ['down her spine']);
+  assert.deepEqual(slopFinds('cliches', templates, 'I blow my own horn.'), ['blow my own horn']);
+});
+
+// The word lists of the frames, shortened. The frames themselves are in the reader.
+const LEAD_INS = 'rules/syntactic-patterns/lead-ins';
+const FRAMES = {
+  [`${LEAD_INS}/generic-signposting.js`]: `const TRANSITION_PATTERNS = ["that being said"]; const CONSULTATION_PATTERNS = ["it's best to consult"]; const NOTE_PATTERNS = ["please note that", "please note"];
+    const QUESTION_PATTERNS = ["wrong level of question"]; const ANSWER_PATTERNS = ["the short answer is"]; const FRAME_PATTERNS = ["the short version"]; const SEQUENCE_PATTERNS = ["a simple rule works well"];
+    const EMPTY_ADVANTAGE_WORDS = ["edge"]; const CONDITIONAL_ABSTRACTIONS = ["impact"]; const PROFOUND_TAILS = ["small change"]; const WHAT_FRAME_TAIL_STARTERS = ["simple"]; const WHAT_MATTERS_CLAUSE_STARTERS = ["how"]; const POINT_NOUNS = ["goal"];`,
+  [`${LEAD_INS}/private/abstract-cost-frame.js`]: 'const HEADS = ["cost", "trade-off"]; const PAYOFFS = ["time"]; const PATTERN = { slots: { determiner: ["the"], head: HEADS, modifier: ["real"], link: ["is"] } };',
+  [`${LEAD_INS}/private/discourse-evaluation.js`]: `const DEICTIC_EVALUATIVE_ADJECTIVES = new Set(["interesting"]); const DEICTIC_DISCOURSE_NOUNS = new Set(["part"]); const VAGUE_FRAME_VERBS = new Set(["starts"]); const VAGUE_FRAME_LOCATIONS = new Set(["here"]);
+    const EVALUATION_TAILS = new Set(["clear"]); const ABSTRACT_FRAME_VERBS = ["is", "are"];`,
+  [`${LEAD_INS}/private/discourse-vocabulary.js`]: 'export const FRAME_ADJECTIVES = new Set(["real", "useful"]); export const FRAME_NOUNS = new Set(["question", "test"]); export const DISCOURSE_SUBJECT_HEADS = new Set(["lesson"]);',
+  [`${LEAD_INS}/private/evaluative-frame.js`]: `const FRAME_DETERMINERS = new Set(["a", "the"]); const FRAME_LOCATORS = [["here"], ["for", "us"]]; const FRAME_LINKING_VERBS = new Set(["is", "are", "isn't"]);`,
+  [`${LEAD_INS}/private/reaction-frame.js`]: 'const REACTION_NOUNS = new Set(["part"]);',
+  [`${LEAD_INS}/private/relative-discourse-frame.js`]: `const DETERMINERS = new Set(["the"]); const RELATIVE_FRAME_MODIFIERS = new Set(["main"]); const RELATIVE_HELPER_VERBS = new Set(["helps"]);
+    const RELATIVE_USEFULNESS_ADJECTIVES = new Set(["useful"]); const RELATIVE_EVALUATIONS = new Set(["simple"]); const RELATIVE_FRAME_HEADS = new Set(["rule"]);`,
+  [`${LEAD_INS}/private/evaluative-colon-frame.js`]: `const SUBJECT_HEADS = new Set(["plan"]); const EVALUATIVE_ADJECTIVES = new Set(["simple"]); const EVALUATIVE_LINKS = new Set(["is"]); const DISCOURSE_PREFIX_ADJECTIVES = new Set(["useful"]);
+    const DISCOURSE_PREFIX_NOUNS = new Set(["lesson"]); const QUANTITY_WORDS = new Set(["two"]); const MONTHS_AND_TIMES = new Set(["june"]);`,
+  'shared/matchers/concrete-evidence.js': `const LOCATION_PASSIVES = new Set(["listed"]); const LOCATION_LINKS = new Set(["in"]); const MEDICAL_PLACE_TOKENS = new Set(["nurse"]); const IMPLEMENTATION_SUMMARY_TOKENS = new Set(["database"]);
+    const AUTHORITY_CONCRETE_TOKENS = new Set(["pricing"]); const SUMMARY_CONNECTORS = new Set(["because"]);`,
+};
+const signposts = (line) => slopFinds('generic-signposting', FRAMES, line);
+
+test('slopless: the fixed phrases of generic-signposting, also inside a sentence', () => {
+  for (const text of ['That being said', 'it’s best to consult', 'please note that', 'please note', 'wrong level of question', 'the short answer is', 'the short version', 'a simple rule works well']) {
+    assert.deepEqual(signposts(`Now ${text} many things.`), [text]);
+  }
+});
+
+test('slopless: a sentence with concrete details keeps some frames, but not the others', () => {
+  for (const rest of ['listed in the plan', 'for the nurse', 'in the database', '30 days', 'low pricing, because it sells']) {
+    assert.deepEqual(signposts(`The short answer is ${rest}.`), [], rest);
+    assert.deepEqual(signposts(`Please note ${rest}.`), ['Please note'], rest);
+  }
+  assert.deepEqual(signposts('There are 30 days. The short answer is pricing.'), ['The short answer is']);
+});
+
+/** Whether a frame marks these sentences, and none of the others. */
+const frame = (bad, good) => {
+  for (const text of bad) assert.equal(signposts(text).length, 1, text);
+  for (const text of good) assert.deepEqual(signposts(text), [], text);
+};
+
+test('slopless: frames with an evaluated noun, at the start of a sentence', () => {
+  frame(['The real question is who pays.', 'However, a useful question here is who pays.', 'The real tests for us are ahead.', 'It rains. The useful test isn’t here.', 'The useful question worth paying attention to rains.', 'The test worth noticing rains.', 'The real test starts here.', 'The useful alternatives are few.'],
+    ['We ask what the real question is.', 'The real question rains.', 'The real test starts here today.', 'The red question is open.', 'The real question is in the database.']);
+});
+
+test('slopless: short judgements, "the goal is to", "what works is" and a reaction', () => {
+  frame(['This is clear.', 'It really is clear.', 'The first lesson, we think, is clear.', 'The goal is to win.', 'What works is simple habits.', 'What matters most is trust.', 'What changed more?', 'Here’s the part that surprised me.', 'Here is the part that stuck with us.'],
+    ['It isn’t clear.', 'The water is clear.', 'This is one of the many things that nobody finds clear.', 'This is clear to me.', 'What works is a hammer.', 'What changed more than that?', 'Here is the part that got me a job.', 'The goal is to fix 3 bugs.', 'They say this is clear.']);
+});
+
+test('slopless: ready-made formulas', () => {
+  frame(['In a world where data becomes your edge.', 'If we want real impact, we need trust.', 'This is a small change with reach.', 'This is the moment to choose growth over fear.', 'The fun part is: nobody knows.', 'Each piece has a source, a reveal and a next move.'],
+    ['In a world where edge cases matter.', 'If we want impact, we act.', 'This is a change.', 'This is the moment to choose.', 'Each piece has a source.', 'This is a small change to the database.']);
+  frame(['Each invoice has a source, a reveal and 3 buyers, and a buyer.'], []);
+});
+
+test('slopless: "the rule that helps:", "here is the interesting part", and "what matters is"', () => {
+  frame(['The rule that helps: sleep.', 'The main rule that helps: 8 hours.', 'The rule that makes each day a useful is simple.', 'Here’s the interesting part: 3 days.', 'That was an interesting part.', 'What matters is trust in the database.'],
+    ['The rule that helps us: sleep.', 'The rule that makes useful is simple.', 'Here is the interesting part of it.', 'What matters is how you sleep.', 'What matters is.']);
+});
+
+test('slopless: a judgement before a colon, and an abstract cost', () => {
+  frame(['The most useful lesson: rest.', 'The useful lesson is simple: rest for 2 days.', 'Our plan is simple: rest and wait.', 'We think the real trade-off is lost time.', 'The cost’s time, of course.', 'The real cost is a loss of time!'],
+    ['The useful lesson is: rest.', 'Our plan is simple: rest.', 'Our plan is simple: two days off.', 'Our plan is simple: "rest and wait".', 'Our plan is simple: use x = 3.', 'Our plan is simple: a: b c.', 'We say our own good plan is simple: rest and wait.', 'The real cost is time spent.', 'The real cost is money.']);
 });

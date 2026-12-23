@@ -11,12 +11,13 @@ import { read as diction } from './readers/diction.js';
 import { read as german } from './readers/german.js';
 import { read as lists } from './readers/lists.js';
 import { read as proselint } from './readers/proselint.js';
+import { read as slopless } from './readers/slopless.js';
 import { read as vale } from './readers/vale.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'klartext';
-const READERS = { diction, german, lists, proselint, vale };
+export const LAST = 'slopless';
+const READERS = { diction, german, lists, proselint, slopless, vale };
 
 /** @typedef {import('../src/engine.js').Position} Position */
 /** @typedef {{ url: string, paths?: string[] }} SourceFile */

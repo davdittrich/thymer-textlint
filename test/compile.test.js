@@ -346,13 +346,13 @@ test('each German replacement of GNU Diction fits the same place in three senten
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'klartext');
+  assert.equal(LAST, 'slopless');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725], ['text-cli', 30], ['remove-slop-skill-de', 48], ['remove-slop-skill-en', 31], ['humanizer-de', 72], ['klartext', 36]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534], ['vale-microsoft', 1067], ['vale-google', 397], ['vale-redhat', 1524 + 30], ['vale-elastic', 398], ['vale-joblint', 142], ['vale-openly', 133], ['vale-plainlanguage', 725], ['text-cli', 30], ['remove-slop-skill-de', 48], ['remove-slop-skill-en', 31], ['humanizer-de', 72], ['klartext', 36], ['slopless', 1893]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
@@ -367,7 +367,13 @@ test('the committed files hold each entry of the included sources once', () => {
     ['vale-redhat:EmDash', 1], ['vale-redhat:GitLinks', 2], ['vale-redhat:MergeConflictMarkers', 3], ['vale-redhat:SessionId', 1], ['vale-redhat:Spelling', 1], ['vale-redhat:UserReplacedValues', 2], ['vale-redhat:Using', 1],
     ['vale-elastic:ConflictMarkers', 3], ['vale-elastic:MappedPages', 1], ['vale-elastic:MenuArrowsBold', 2], ['vale-elastic:PluralAbbreviations', 1], ['vale-elastic:Spelling', 1],
     ['vale-openly:Link', 1], ['vale-openly:Spelling', 1], ['vale-plainlanguage:LinkText', 1], ['vale-plainlanguage:NounStack', 1], ['vale-plainlanguage:PDFLinks', 3]]);
-  assert.deepEqual(reasons.filter((id) => !id.startsWith('vale-')).sort(), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000',
+  // The code rules of slopless that later tickets build are those of the table, with the one rule that has only a part to build.
+  const table = readFileSync(new URL('../docs/research-sources-decisions.md', import.meta.url), 'utf8').match(/^### Code rules, first half[^]*?(?=^### Readability)/m)?.[0] ?? '';
+  const code = [...table.matchAll(/^\| `([\w-]+)` \| code \|/gm)].map(([, name]) => `slopless:check:${name}`);
+  assert.equal(code.length, 51);
+  assert.deepEqual(coverage.filter(([, e]) => e.reason?.startsWith('Not built yet')).map(([id]) => id).sort(), code.sort());
+  assert.deepEqual(reasons.filter((id) => id.startsWith('slopless:') && !code.includes(id)).sort(), ['flat-action-cadence', 'quietly-filler', 'silently-filler'].map((name) => `slopless:check:${name}`));
+  assert.deepEqual(reasons.filter((id) => !id.startsWith('vale-') && !id.startsWith('slopless:')).sort(), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000',
     ...['synonym-karussell', 'wiederkehrendes-bild', 'nachklapp', 'raeuspern', 'ein-punkt-verwaesserung'].map((form) => `remove-slop-skill-de:${form}`),
     // The 18 headings that need understanding, or that do not apply to a note.
     ...[14, 23, 25, 26, 30, 42, 44, 47, 51, 60, 62, 63, 69, 70].map((n) => `humanizer-de:heading:${n}`), ...[15, 18, 25, 33].map((n) => `klartext:heading:${n}`)].sort());
@@ -382,7 +388,7 @@ test('the committed files hold each entry of the included sources once', () => {
     ['en.readability', 'line', 'length', false, false], ['en.sentence-marks', 'line', 'signs', false, true],
     ['en.consistent-spelling-lt', 'note', 'terms', false, true], ['en.consistent-spelling', 'note', 'terms', false, false], ['en.consistent-spacing', 'note', 'signs', false, false], ['en.exclamation-marks', 'note', 'signs', false, false], ['en.straight-quotes', 'line', 'signs', false, false],
     ['en.sentence-length', 'line', 'length', false, false], ['en.acronyms', 'note', 'length', false, false], ['en.heading-capitals', 'note', 'length', false, false], ['en.heading-end', 'note', 'length', false, false], ['en.heading-wording', 'note', 'length', false, false],
-    ['en.paragraph-length', 'line', 'length', false, false], ['en.mixed-quotes', 'note', 'signs', false, false], ['en.readability-note', 'note', 'length', false, false],
+    ['en.paragraph-length', 'line', 'length', false, false], ['en.mixed-quotes', 'note', 'signs', false, false], ['en.readability-note', 'note', 'length', false, false], ['en.readability-slopless', 'note', 'length', false, false],
     ['de.passive', 'line', 'passive', true, false], ['de.noun-style', 'note', 'wordy', false, false], ['de.hedges', 'note', 'weak', false, false], ['de.noun-heavy-sentence', 'line', 'machine', false, false],
     ...['connector-pile', 'condition-pile', 'search-address'].map((id) => [`de.${id}`, 'line', 'machine', false, false]),
     ...['abstract-nouns', 'marker-words', 'instead-of-is', 'many-bold', 'dash-cluster', 'cut-off', 'mixed-list-end', 'colon-headings', 'rhythm', 'heading-steps', 'even-paragraphs'].map((id) => [`de.${id}`, 'note', 'machine', false, false]),
@@ -391,7 +397,7 @@ test('the committed files hold each entry of the included sources once', () => {
   const rule = (id) => en.find((r) => r.id === id);
   assert.deepEqual(rule('en.in-order-to'), {
     id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to', 'plainlanguage:list:in order to', 'diction-en:list:in order to', 'stop-words:list:in order to', 'rousseau:simplicity:in order to',
-      'vale-microsoft:Wordiness:(?:in order to|as a means to)', 'vale-microsoft:Wordiness:in order to', 'vale-google:WordListCase:in order to', 'vale-redhat:TermsWarnings:in order to', 'vale-elastic:Wordiness:(?:in order to|as a means to)', 'vale-elastic:Wordiness:in order to', 'vale-plainlanguage:SimpleWords:in order to'], on: true, fix: ['to'],
+      'vale-microsoft:Wordiness:(?:in order to|as a means to)', 'vale-microsoft:Wordiness:in order to', 'vale-google:WordListCase:in order to', 'vale-redhat:TermsWarnings:in order to', 'vale-elastic:Wordiness:(?:in order to|as a means to)', 'vale-elastic:Wordiness:in order to', 'vale-plainlanguage:SimpleWords:in order to', 'slopless:wordiness:in order to'], on: true, fix: ['to'],
   });
   assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
   assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
@@ -428,7 +434,7 @@ test('the committed files hold each entry of the included sources once', () => {
   // An English entry of GNU Diction alone turns nothing on, and "said" gets no "the".
   assert.deepEqual(en.filter((r) => r.on && r.from.every((id) => id.startsWith('diction-en:'))), []);
   assert.deepEqual(['en.said', 'en.some', 'en.such', 'en.subject', 'en.this-command'].filter((id) => rule(id).on), []);
-  assert.deepEqual([rule('en.which-diction').not.length, en.filter((r) => r.line).length], [17, 315]);
+  assert.deepEqual([rule('en.which-diction').not.length, en.filter((r) => r.line).length], [17, 328]);
   // proselint: two correct spellings, a phrase that needs its rest, and a list without a wish to replace stay advice. Its two different replacements stay two.
   assert.deepEqual(['en.resume', 'en.oversized', 'en.dates-back', 'en.group-of-bats', 'en.high-school-student'].map((id) => [rule(id).on, 'fix' in rule(id)]), Array(5).fill([false, false]));
   assert.deepEqual(['en.discomforture', 'en.crained', 'en.gps-system', 'en.accidently'].map((id) => rule(id).fix), [['discomfort', 'discomfiture'], ['craned'], ['GPS'], ['accidentally']]);
@@ -457,6 +463,13 @@ test('the committed files hold each entry of the included sources once', () => {
   const headings = de.filter((r) => r.from.some((id) => /^(?:humanizer-de|klartext):/.test(id)));
   assert.deepEqual([headings.filter((r) => r.line).length, headings.filter((r) => r.on || r.group !== 'machine').map((r) => r.id)], [52, ['de.passive']]);
   assert.match(readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8'), /under GPL version 3 only[^]*## humanizer-de[^]*CC-BY-SA-4\.0[^]*Attribution-ShareAlike 4\.0/);
+  // slopless: none of its own rules is on or has a replacement. Its templates and frames work with the words of the source.
+  const slopless = en.filter((r) => r.from.every((id) => id.startsWith('slopless:')));
+  assert.deepEqual([slopless.length, slopless.filter((r) => r.line).length, slopless.filter((r) => r.on || r.fix)], [696, 13, []]);
+  for (const [text, found] of [
+    ['It plays a pivotal role in the plan.', ['plays a pivotal role']], ['She released a breath she didn’t know she was holding.', ['released a breath she didn’t know she was holding']], ['As an AI, I cannot say.', ['As an AI']],
+    ['The real question is who pays.', ['The real question is']], ['The real question is in the database.', []], ['The hidden cost is lost time.', ['The hidden cost is lost time']], ['Debug our code at least once.', []],
+  ]) assert.deepEqual(createEngine({ rules: slopless, groups: {}, language: 'en' }).lines([text])[0].map((m) => text.slice(m.offset, m.offset + m.length)), found, text);
   // remove-slop-skill: each expression is a rule, and a form with a check in code keeps its expressions.
   const slop = [...json('built/any.json'), ...en, ...de].filter((r) => r.from.some((id) => id.startsWith('remove-slop-skill-')));
   assert.deepEqual([de, en].map((list) => list.filter((r) => slop.includes(r) && r.line).length), [276, 170]);

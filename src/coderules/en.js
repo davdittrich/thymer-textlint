@@ -47,16 +47,27 @@ export function readability(text, { readabilityWords, readabilityScore }, langua
 /** About how many syllables a word has: its groups of vowels, without an "e", "es" or "ed" that nobody says. @param {string} word */
 const syllables = (word) => Math.max(word.toLowerCase().replace(/(?<=[^aeiouyl])e$|(?<=[^aeiouylsxzcgh])es$|(?<=[^aeiouytd])ed$/, '').match(/[aeiouy]+/g)?.length ?? 0, 1);
 
-/** The Flesch reading ease and the Flesch-Kincaid grade of all sentences. @param {import('./any.js').NoteLine[]} lines */
-export function readabilityNote(lines) {
+/**
+ * A rule for the first word of a note whose sentences are hard to read. A link or an address does not count.
+ * @param {(perSentence: number, perWord: number, words: string[], sentences: number) => boolean} hard perWord: syllables
+ */
+const hardNote = (hard) => (/** @type {import('./any.js').NoteLine[]} */ lines) => {
   const read = beginning(lines).flatMap(({ id, text }) => sentences(text ?? '', 'en').map(({ words }) => ({ id, words: words.filter((w) => isWord(w) && !isLink(w)) }))).filter(({ words }) => words.length);
   if (!read.length) return [];
   const words = read.flatMap((sentence) => sentence.words);
-  const perSentence = words.length / read.length;
   const perWord = words.reduce((sum, w) => sum + syllables(w.text), 0) / words.length;
-  const [ease, grade] = [206.835 - 1.015 * perSentence - 84.6 * perWord, 0.39 * perSentence + 11.8 * perWord - 15.59];
-  return ease < 70 || grade > 9 ? whole(words[0]).map((found) => ({ id: read[0].id, ...found })) : [];
-}
+  return hard(words.length / read.length, perWord, words.map((w) => w.text), read.length) ? whole(words[0]).map((found) => ({ id: read[0].id, ...found })) : [];
+};
+/** The Flesch reading ease. @param {number} perSentence @param {number} perWord */
+const ease = (perSentence, perWord) => 206.835 - 1.015 * perSentence - 84.6 * perWord;
+
+/** The reading ease and the Flesch-Kincaid grade. */
+export const readabilityNote = hardNote((perSentence, perWord) => ease(perSentence, perWord) < 70 || 0.39 * perSentence + 11.8 * perWord - 15.59 > 9);
+
+/** The reading ease, the Coleman-Liau index and the Gunning fog, as text-readability 1.1.1 counts them. It counts a long word once, however often it stands in the text. */
+export const readabilitySlopless = hardNote((perSentence, perWord, words, count) => ease(perSentence, perWord) < 61
+  || (5.8 * words.join('').replace(/[^\p{L}\p{N}]/gu, '').length - 29.6 * count) / words.length - 15.8 > 12
+  || 0.4 * (perSentence + 100 * new Set(words.map((w) => w.toLowerCase()).filter((w) => syllables(w) > 2)).size / words.length) > 12);
 
 /** Two sentences without a space between them. A single capital can be an initial, but not "A" or "I". */
 const JOINED = /(?<![\p{L}\p{N}_/.@:'’-])\p{L}[\p{L}'’-]*\p{Ll}[.!?]+["”’)]*(?:[AI]|\p{Lu}[\p{L}'’-]*\p{Ll})(?![\p{L}\p{N}_])/gu;
