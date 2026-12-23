@@ -94,6 +94,50 @@ test('a rule that throws is reported once and not used again, and the other rule
 const offers = (pattern, fix, text, language = 'en') => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: pattern.split(' '), fix: [].concat(fix) }], groups, language })
   .lines([text])[0].map((m) => m.replacements.map((r) => r.value));
 
+test('a replacement can take the words of the match, change them with "find" and "put", and set their letters', () => {
+  const change = (fix, texts, pattern = [{ word: ['front-end', 'front-ends'] }]) => texts.map((text) => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern, fix: [fix] }], groups, language: 'en' })
+    .lines([`We like ${text} here.`])[0].map((m) => m.replacements.map((r) => r.value).join('|')).join());
+  const part = { n: 1, find: 'front-end(.*)', put: 'frontend$1' };
+  // The replacement copies the form of the match, and "startupper" needs a capital in any case.
+  assert.deepEqual(change([part], ['front-ends', 'Front-ends', 'FRONT-ENDS']), ['frontends', 'Frontends', 'FRONTENDS']);
+  assert.deepEqual(change([{ ...part, letters: 'startupper' }], ['front-ends']), ['Frontends']);
+  // Several parts, one of them the second word.
+  assert.deepEqual(change(['front', { n: 2, letters: 'alllower' }], ['front ends', 'Front Ends', 'FRONT ENDS'], ['front', { word: ['end', 'ends'] }]), ['frontends', 'Frontends', 'FRONTENDS']);
+  // With "case", the letters must be the same, and the text keeps them. Without it, the text is in lower case.
+  const names = [{ word: ['macosx', 'x'] }];
+  assert.deepEqual(change([{ n: 1, find: 'OSX', put: 'OS', case: true }], ['macOSX', 'macosx'], names), ['macOS', '']);
+  assert.deepEqual(change(['Mac', { n: 1, find: '^MAC', put: '' }], ['macOSX'], names), ['Macosx']);
+  for (const [letters, value] of Object.entries({ startupper: 'BIg', startlower: 'bIg', alllower: 'big', allupper: 'BIG', firstupper: 'Big', preserve: 'BIg' })) {
+    assert.deepEqual(change(['x ', { n: 1, letters }], ['BIg'], ['big']).map((v) => v.slice(2)), [value], letters);
+  }
+});
+
+test('a rule about a name writes its letters, and never changes the letters of another name', () => {
+  const fix = (pattern, value, text, more) => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern, fix: [value], ...more }], groups, language: 'en' }).lines([text])[0].map((m) => m.replacements.map((r) => r.value).join());
+  for (const [text, found] of [['The iphone rings.', ['iPhone']], ['Iphone and IPHONE.', ['iPhone', 'iPhone']], ['An iPhone.', []], ["The iphone's case.", ['iPhone']], ['See src/iphone here.', ['']]]) assert.deepEqual(fix(['iphone'], 'iPhone', text), found, text);
+  // It only lowers a capital, also inside a word.
+  assert.deepEqual(['We use Webpack.', 'We use WEBPACK, WebPack and webpack.'].map((t) => fix(['webpack'], 'webpack', t)), [['webpack'], ['webpack', 'webpack']]);
+  // A capital inside a word marks a name, so a rule about other words says nothing.
+  assert.deepEqual(['A DoubleClick banner.', 'A doubleclick.', 'A DOUBLECLICK.'].map((t) => fix(['doubleclick'], 'double-click', t)), [[], ['double-click'], ['DOUBLE-CLICK']]);
+  // Another name may take its place.
+  assert.deepEqual([fix(['nodejs'], 'Node.js', 'Use NodeJS or nodejs.'), fix(['javascript'], 'JavaScript', 'A JavaScripT.')], [['Node.js', 'Node.js'], ['JavaScript']]);
+});
+
+test('an acronym at the start of the match gives no capital inside a sentence', () => {
+  const fix = [['cli', 'tool'], 'command-line tool'];
+  assert.deepEqual(['We use a CLI tool.', 'CLI tool or not.', 'A CLI TOOL.', 'A Cli tool.'].map((t) => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: fix[0], fix: [fix[1]] }], groups, language: 'en' }).lines([t])[0][0].replacements[0].value),
+    ['command-line tool', 'Command-line tool', 'COMMAND-LINE TOOL', 'Command-line tool']);
+});
+
+test('an expression can want the same letters', () => {
+  const rule = { pattern: ['internet'], not: [['internet', { word: [{ re: '\\p{Lu}.*', case: true }] }]] };
+  assert.deepEqual(find(rule, 'The Internet Archive, the internet archive.'), ['internet']);
+});
+
+test('a dot of an abbreviation inside a sentence gives no replacement', () => {
+  assert.deepEqual(['Pears, etc.', 'Pears (etc.).', 'Pears, etc. are good.', 'Pears, etc., are good.', 'Pears, etc. We go.'].map((t) => offers('etc', 'and so on', t)), [[['and so on']], [['and so on']], [[]], [[]], [['and so on']]]);
+});
+
 test('a finding with a replacement names both texts, and one that deletes says so', () => {
   const rules = [{ id: 'en.utilize', group: 'wordy', pattern: ['utilize'], fix: ['use', 'apply'] }, { id: 'en.literally', group: 'wordy', pattern: ['literally'], fix: ['', 'indeed'] }];
   const [found] = createEngine({ rules, groups, language: 'en' }).lines(['We utilize it literally now.']);
@@ -126,7 +170,7 @@ test('a replacement with its own capital keeps its letters, and so does the matc
 
 test('a replacement that changes nothing gives no finding, or is left out beside others', () => {
   assert.deepEqual(offers('iphone', 'iPhone', 'My iPhone'), []);
-  assert.deepEqual(offers('iphone', ['iPhone', 'phone'], 'My iPhone'), [['phone']]);
+  assert.deepEqual(offers('utilise', ['utilise', 'use'], 'We utilise it'), [['use']]);
   assert.deepEqual(offers('utilise', ['use', 'Use'], 'Utilise it'), [['Use']]);
 });
 

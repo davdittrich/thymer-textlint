@@ -6,9 +6,11 @@ import { FIRST } from './limits.js';
 import { expression, phrase } from './own.js';
 import { isLink, latin, sentences } from './words.js';
 
-/** @typedef {string | { at: 'start' } | { re: string } | { is: string[] }} Test a word in any case, the start of the sentence, an expression for the whole word, or words with exactly these letters */
+/** @typedef {string | { at: 'start' } | { re: string, case?: true } | { is: string[] }} Test a word in any case, the start of the sentence, an expression for the whole word, or words with exactly these letters. case: upper and lower case matter */
 /** @typedef {string | { word: Test[] }} Position */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: string[], message?: string }} WordRule fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
+/** @typedef {{ n: number, find?: string, put?: string, case?: true, letters?: keyof typeof LETTERS }} Part the word of position n, counted from 1. find, put: all hits of an expression become another text, and without `case` the word is in lower case first */
+/** @typedef {string | (string | Part)[]} Fix a text, or the parts of one */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: Fix[], message?: string }} WordRule fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
 /** @typedef {{ id: string, group: string, code: string, scope: 'line' | 'note', message: string }} CodeRule code: the name of a function in src/coderules/ */
 /** @typedef {{ id: string, group: string, line: string, not?: string[], message?: string }} LineRule line: an expression that searches anywhere in the line, in any case. not: a match that touches a hit of one of these gives no finding */
 /** @typedef {WordRule | LineRule | CodeRule} Rule */
@@ -22,17 +24,18 @@ const CODE = { ...any, ...en };
 
 const START = '\n';
 /** What fits a position: a set of keys, or a test if it has an expression. No word of a note holds a line break, so START fits only the sentence start.
- * exact: a second test for the word with its own letters, if the position has `is`. @param {Position} p @returns {(Set<string> | { has(key: string): boolean }) & { exact?: (word: string) => boolean }} */
+ * exact: a second test for the word with its own letters, if the position has `is` or `case`. @param {Position} p @returns {(Set<string> | { has(key: string): boolean }) & { exact?: (word: string) => boolean }} */
 function keys(p) {
   const tests = typeof p === 'string' ? [p] : p.word;
   const words = new Set(tests.flatMap((t) => (typeof t === 'string' ? t.toLowerCase() : 'at' in t ? START : [])));
   const all = tests.flatMap((t) => (typeof t === 'object' && 're' in t ? new RegExp(`^(?:${latin(t.re)})$`, 'iu') : []));
   const base = all.length ? { has: (/** @type {string} */ key) => words.has(key) || all.some((re) => re.test(key)) } : words;
   const is = tests.flatMap((t) => (typeof t === 'object' && 'is' in t ? t.is : []));
-  if (!is.length) return base;
-  const others = keys({ word: tests.filter((t) => typeof t === 'string' || !('is' in t)) });
+  const cased = tests.flatMap((t) => (typeof t === 'object' && 're' in t && t.case ? new RegExp(`^(?:${latin(t.re)})$`, 'u') : []));
+  if (!is.length && !cased.length) return base;
+  const others = keys({ word: tests.filter((t) => typeof t === 'string' || !('is' in t || ('re' in t && t.case))) });
   is.forEach((word) => words.add(word.toLowerCase()));
-  return Object.assign(base, { exact: (/** @type {string} */ word) => is.includes(word) || others.has(word.toLowerCase()) });
+  return Object.assign(base, { exact: (/** @type {string} */ word) => is.includes(word) || cased.some((re) => re.test(word)) || others.has(word.toLowerCase()) });
 }
 
 /** @param {ReturnType<typeof keys>[]} pattern @param {string[]} text in lower case @param {string[]} own the same words with their letters @param {number} i */
@@ -41,15 +44,44 @@ const fits = (pattern, text, own, i) => i >= 0 && i + pattern.length <= text.len
 /** @param {string} s */
 const upperFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /**
- * `fix` with the capitals of the match. In German, a capital inside a sentence marks a noun and is not copied.
- * @param {string} old @param {string} fix @param {boolean} germanInside inside a German sentence
+ * `fix` with the capitals of the match. Inside a sentence, the capital of a German noun or of an acronym, as in "CLI tool", is not copied.
+ * @param {string} old @param {string} fix @param {boolean} [inside] not at the start of the sentence @param {boolean} [german]
  */
-function like(old, fix, germanInside) {
+function like(old, fix, inside = false, german = false) {
   const [word] = fix.split(' ');
   if (word !== word.toLowerCase() || fix === old.toLowerCase()) return fix;
   if (/\p{L}.*\p{L}/u.test(old) && old === old.toUpperCase()) return fix.toUpperCase();
-  return /^\p{Lu}/u.test(old) && !germanInside ? upperFirst(fix) : fix;
+  return /^\p{Lu}/u.test(old) && !(inside && (german || /^\p{Lu}{2,}(?!\p{L})/u.test(old))) ? upperFirst(fix) : fix;
 }
+
+/** What `letters` of a part does with the text, and the word of the match for `preserve`. @type {Record<'startupper' | 'startlower' | 'alllower' | 'allupper' | 'firstupper' | 'preserve', (text: string, old: string) => string>} */
+const LETTERS = {
+  startupper: upperFirst,
+  startlower: (s) => s.charAt(0).toLowerCase() + s.slice(1),
+  alllower: (s) => s.toLowerCase(),
+  allupper: (s) => s.toUpperCase(),
+  firstupper: (s) => upperFirst(s.toLowerCase()),
+  preserve: (s, old) => like(old, s),
+};
+
+/** A replacement as a function of the words of the match. @param {Fix} fix @returns {(word: (n: number) => string) => string} */
+function template(fix) {
+  if (typeof fix === 'string') return () => fix;
+  const parts = fix.map((part) => {
+    if (typeof part === 'string') return () => part;
+    const { n, find, put = '', letters } = part;
+    const re = find === undefined ? undefined : new RegExp(latin(find), part.case ? 'gu' : 'giu');
+    return (/** @type {(n: number) => string} */ word) => {
+      const old = word(n);
+      const text = re ? (part.case ? old : old.toLowerCase()).replace(re, put) : old;
+      return letters ? LETTERS[letters](text, old) : text;
+    };
+  });
+  return (word) => parts.map((part) => part(word)).join('');
+}
+
+/** Whether a replacement would change the letters of a name with a capital inside, such as "DoubleClick" to "double-click". It may lower its capitals, or be a name itself, such as "Node.js" for "NodeJS". @param {string} old @param {string} fix as the rule gives it */
+const spoilsName = (old, fix) => /\p{Ll}\p{Lu}/u.test(old) && fix !== '' && fix === fix.toLowerCase() && fix !== old.toLowerCase();
 
 const WORD = /^[\p{L}\p{N}\p{M}_]/u;
 /** @param {import('./words.js').Word | undefined} w a link or an address counts as a word */
@@ -87,8 +119,11 @@ function droppable(words, first, last) {
  */
 function safe(fix, words, first, last, language) {
   const [before, after] = [words[first - 1], words[last + 1]];
-  // The rest of a contraction: "There is" in "There isn't".
-  if (after && !after.space && /^n?['’]\p{L}/iu.test(after.text)) return false;
+  // The rest of a contraction: "There is" in "There isn't". The right letters of a name fit there, as in "GitHub's".
+  const sameLetters = words.slice(first, last + 1).map((w) => w.text).join(' ').toLowerCase() === fix.toLowerCase();
+  if (after && !after.space && /^n?['’]\p{L}/iu.test(after.text) && !sameLetters) return false;
+  // The dot of an abbreviation: "etc." inside a sentence.
+  if (after?.text === '.' && !after.space && words.slice(last + 2).some((w) => isWord(w) || /^[,;:]$/.test(w.text))) return false;
   // "src/interface" can be a path. "and/or" is none, so the finding stays.
   if ((before?.text === '/' && !words[first].space) || (after?.text === '/' && !after.space)) return false;
   if (!fix && !droppable(words, first, last)) return false;
@@ -184,7 +219,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
     const pattern = rule.pattern.map(keys);
     const costs = pattern.map((p) => (!(p instanceof Set) || p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0)));
     const at = costs.indexOf(Math.min(...costs));
-    const compiled = { rule, order, at, pattern, not: (rule.not ?? []).map((n) => n.map(keys)) };
+    const compiled = { rule, order, at, pattern, fix: rule.fix?.map(template), not: (rule.not ?? []).map((n) => n.map(keys)) };
     const words = pattern[at];
     if (!(words instanceof Set)) wild.push(compiled);
     else for (const word of words) index.set(word, [...(index.get(word) ?? []), compiled]);
@@ -210,7 +245,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
   const wordMatches = (line) => sentences(line, language).flatMap(({ start, words }) => {
     const own = [START, ...words.map((w) => w.key)];
     const text = own.map((word) => word.toLowerCase());
-    return text.flatMap((word, i) => candidates(word).flatMap(({ rule, order, at, pattern, not }) => attempt(rule, () => {
+    return text.flatMap((word, i) => candidates(word).flatMap(({ rule, order, at, pattern, fix, not }) => attempt(rule, () => {
       const first = i - at;
       if (!fits(pattern, text, own, first)) return [];
       const last = first + pattern.length - 1;
@@ -225,9 +260,10 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
       const { end } = words[last - 1];
       const old = line.slice(offset, end);
       const name = groups[rule.group];
-      const germanInside = language === 'de' && /[\p{L}\p{N}]/u.test(line.slice(start, offset));
-      const fixes = [...new Set(/** @type {string[]} */ (rule.fix ?? []).map((f) => like(old, f, germanInside)))].filter((f) => f !== old);
-      if (rule.fix && !fixes.length && rule.group !== 'own') return [];
+      const inside = /[\p{L}\p{N}]/u.test(line.slice(start, offset));
+      const wordAt = (/** @type {number} */ n) => words[first + n - 2]?.text ?? '';
+      const fixes = [...new Set(/** @type {ReturnType<typeof template>[]} */ (fix ?? []).map((f) => f(wordAt)).filter((f) => !spoilsName(old, f)).map((f) => like(old, f, inside, language === 'de')))].filter((f) => f !== old);
+      if (fix && !fixes.length && rule.group !== 'own') return [];
       const replacements = fixes.filter((f) => safe(f, words, from, last - 1, language)).map((value) => ({ value }));
       return [{ order, match: {
         offset, length: end - offset, message: (rule.group === 'own' ? rule.message : rule.message?.replace('{text}', () => old)) || messageOf(old, replacements[0]?.value, name), replacements,

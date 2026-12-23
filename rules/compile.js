@@ -11,7 +11,7 @@ import { read as lists } from './readers/lists.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'diction-de';
+export const LAST = 'stop-words';
 const READERS = { diction, lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -20,9 +20,9 @@ const READERS = { diction, lists };
  *   notices: { licence: string, copyright: string, file: string, archive?: string, note?: string }[] }} Source */
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
- *   slow?: Record<string, string> }} Decisions slow: why a rule that needs over 100 ms may stay */
+ *   corrected?: Record<string, string>, slow?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay */
 /** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: string[], message?: string }} WordRule */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: import('../src/engine.js').Fix[], message?: string }} WordRule */
 /** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, fix?: undefined }} LineRule */
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
 /** @typedef {import('./readers/lists.js').Examples} Examples */

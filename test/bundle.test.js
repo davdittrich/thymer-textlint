@@ -22,7 +22,8 @@ test('the bundle registers no name of LT and has one call that uses the network,
   assert.doesNotMatch(withoutNotice, /languagetool-panel|thymer-lt:/);
   // LT's own code for the underlines and the card holds these names. plugin.test.js shows that the page gets ours instead.
   assert.deepEqual([...new Set(withoutNotice.match(/\blt-[\w-]+/g))].sort(), ['lt-card', 'lt-issue']);
-  assert.deepEqual(withoutNotice.match(/\bfetch\s*\(.*/g), ['fetch(NEWEST, { referrerPolicy: "no-referrer" });']);
+  // "pre[- ]fetch(ing|ed)?" is the expression of a rule.
+  assert.deepEqual(withoutNotice.match(/(?<!\[- \])\bfetch\s*\(.*/g), ['fetch(NEWEST, { referrerPolicy: "no-referrer" });']);
   assert.doesNotMatch(withoutNotice, /XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts/);
 });
 

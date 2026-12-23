@@ -1,6 +1,7 @@
 // @ts-check
 // Word lists of all sources that are plain lists. It parses a source and never runs it.
 import { parse, parseExpressionAt } from 'acorn';
+import { sentences } from '../../src/words.js';
 
 /**
  * The texts of the array that the variable `name` holds.
@@ -57,7 +58,7 @@ export function fixes(alternatives) {
 }
 
 /** @typedef {import('../../src/engine.js').Position} Position */
-/** @typedef {{ from: string[], pattern?: string | Position[], line?: string, not?: (string | Position[])[], fix?: string[], message?: string }} SourceRule a text is a phrase, also inside a list of positions. line: an expression in place of the pattern, and then each text in `not` is one too */
+/** @typedef {{ from: string[], pattern?: string | Position[], line?: string, not?: (string | Position[])[], fix?: import('../../src/engine.js').Fix[], message?: string }} SourceRule a text is a phrase, also inside a list of positions. line: an expression in place of the pattern, and then each text in `not` is one too */
 /** @typedef {{ bad: { text: string, start?: number, end?: number, fixes?: string[] }[], good?: string[] }} Examples start and end: the marked part of a wrong text */
 /** reason: why this entry has no rule. examples: by entry ID. @typedef {{ entries: { id: string, reason?: string }[], rules: SourceRule[], examples?: Record<string, Examples> }} Read */
 
@@ -132,6 +133,139 @@ const CORRECTED = {
   'this activity, command': ['this activity, this command', 'us, we'],
 };
 
+/**
+ * All texts that a short expression fits. It knows letters, sets such as "[- ]", groups, "|" and "?".
+ * @param {string} source
+ */
+function expand(source) {
+  let i = 0;
+  /** @returns {string[]} */
+  const group = () => {
+    /** @type {string[]} */
+    const done = [];
+    let texts = [''];
+    while (i < source.length && source[i] !== ')') {
+      const sign = source[i++];
+      if (sign === '|') {
+        done.push(...texts);
+        texts = [''];
+        continue;
+      }
+      let next = [sign];
+      if (sign === '\\') next = [source[i++]];
+      if (sign === '[') {
+        const end = source.indexOf(']', i);
+        next = [...source.slice(i, end)];
+        i = end + 1;
+      }
+      if (sign === '(') {
+        if (source.startsWith('?:', i)) i += 2;
+        next = group();
+        i++;
+      }
+      if (source[i] === '?') {
+        i++;
+        next.unshift('');
+      }
+      texts = texts.flatMap((text) => next.map((end) => text + end));
+    }
+    return [...done, ...texts];
+  };
+  return group();
+}
+
+/** Pairs of terminology that make no word, such as "colocatee", or that fit no word, such as "code basees". */
+const CORRECTED_TERMS = /** @type {Record<string, [string, string]>} */ ({
+  'co[- ]locat(ion|ing|e|ed)': ['co[- ]locat(ion|ing|e|ed)', 'colocat$1'],
+  'code[- ]base(es)?': ['code[- ]base(s)?', 'codebase$1'],
+  'copy[- ]past(e|ed|ing)?': ['copy[- ]past(e|ed|ing)', 'copypast$1'],
+  'open-?source(ed?)': ['open-?source(d)', 'open source$1'],
+});
+
+/** Names that are also a word, a first name or a command. In small letters they are only advice. */
+const ALSO_WORDS = new Set(`Android Ansible AVA AWK Azure Bash cURL Docker DOM Electron Git GNU Homebrew ID IDE Java Jest LaTeX Markdown McConnell McKenzie MIME RESTful Sass Slack Yarn ZIP Zsh`.split(' '));
+
+/** Phrases of terminology that often have another meaning or another place in a sentence: "a house built in 1990", "tests change logs". They are only advice. */
+const OFTEN_OTHER = new RegExp(`^(?:${[
+  '(?:front|back) ends?', 'end to end', 'built ins?', 'by products?', '(?:client|server) side', 'higher order', 'key value', 'off by one', 'trade offs?', '3rd party', 'change logs?', 'check box(?:es)?',
+  'lock files?', 'touch screens?', 'over engineer(?:ing|ed)', 'local[ -]storage', 'styled components', 'common\\.js', 'react\\.js', 'angular.?js', 'salesforces?', 'saleforces', 'os x', 'mac os', "(?:api|id|url)['’]s",
+  'he or she', 'he/she', '\\(s\\)he', 'indexes', 'function arguments?',
+].join('|')})$`, 'i');
+
+/** Other names with the letters of an entry of terminology or stop-words: the trademark UNIX, Cisco IOS, Uri Geller, an IDS, the Amazon Appstore, a file README. A rule never reports them. @type {Record<string, string[]>} */
+const OTHER_NAMES = {
+  Unix: ['UNIX'], iOS: ['IOS'], GUI: ['Gui'], URI: ['Uri'], URIs: ['Uris'], "API['’]?s": ['Apis'], tilda: ['Tilda'], e2e: ['E2E'], "id['’]?s": ['IDS'], 'to-?do(s)?(?=[ ,.])': ['TODO', 'TODOS'], 'readme(s)?': ['README', 'READMEs'], AppStore: ['Appstore'],
+  weblog: ['Weblog'],
+  grok: ['Grok'], ie: ['IE'], 'ie.': ['IE'], eg: ['EG'], 'eg.': ['EG'],
+};
+/** Phrases around an entry that have another meaning. @type {Record<string, (string | Position[])[]>} */
+const OTHER_PHRASES = {
+  '\\bHTTP(?!:)': ['http:'], '\\bHTTPS(?!:)': ['https:'], 'V[ -]?S[ -]?Code': [[{ word: [{ is: ['vs', 'Vs'] }] }, 'code']],
+  'outside of': ['the outside of'], furthermore: [[{ word: [{ re: '[\\p{L}\\p{N}].*' }] }, 'furthermore']],
+};
+/** What gives no finding of an entry. @param {string} entry @returns {(string | Position[])[]} */
+const exceptions = (entry) => [...(OTHER_NAMES[entry] ? [[{ word: [{ is: OTHER_NAMES[entry] }] }]] : []), ...(OTHER_PHRASES[entry] ?? [])];
+
+/** Where a rule that only lowers a capital says nothing: after the start of the sentence or a sign, and beside a word with a capital, because "Internet Archive" and "Alexa Internet" are names. @param {string} word @returns {(string | Position[])[]} */
+function notLowered(word) {
+  /** @param {string} re @returns {Position} */
+  const cased = (re) => ({ word: [{ re, case: true }] });
+  return [[cased('[^\\p{L}\\p{N}]+'), word], [cased('(?!(?:The|An?)$)\\p{Lu}.*'), word], [word, cased('\\p{Lu}.*')], [word, '&'], `${word} explorer`];
+}
+
+/** An entry of terminology: a name, or an expression with its replacement. @param {import('acorn').Expression | import('acorn').SpreadElement | null} node */
+function term(node) {
+  const [source, put] = node?.type === 'ArrayExpression' ? texts(node, 'terms') : [text(node, 'terms'), undefined];
+  // In JSON, "\b" is a control character, and two entries hold it by mistake.
+  const entry = source.replaceAll('\b', '\\b');
+  const not = exceptions(entry);
+  /** @param {string} fix */
+  const advice = (fix) => `Consider "${fix}" instead of "{text}" if it means the same here.`;
+  if (put === undefined) {
+    const rule = ALSO_WORDS.has(entry) ? { pattern: [{ word: [{ is: [entry.toLowerCase()] }] }], message: advice(entry) } : { pattern: entry, fix: [entry] };
+    return { list: 'list', entry, rules: [{ ...rule, ...(not.length && { not }) }] };
+  }
+  const [expression, better] = CORRECTED_TERMS[entry] ?? [entry, put];
+  // Whole words need no "\b", and no look at what stands beside them. notLowered and OTHER_PHRASES have the rest.
+  const find = expression.replace(/^\(\?<=.* \)/, '').replace(/\\b|\(\?[=!][^)]*\)/g, '');
+  /** @type {Omit<SourceRule, 'from'>[]} */
+  const rules = [];
+  /** The texts with a fix, by the words before the last one. @type {Map<string, { last: string, fix: string }[]>} */
+  const groups = new Map();
+  for (const form of expand(find.replace('(\\w*)', '(s)?'))) {
+    const fix = form.replace(new RegExp(find, 'i'), better);
+    const words = sentences(form, 'en')[0].words.map((w) => w.key.toLowerCase());
+    const last = /** @type {string} */ (words.pop());
+    if (fix === form.toLowerCase()) {
+      if (!words.length) rules.push({ pattern: form, not: [...not, ...notLowered(form)], fix: [fix] });
+    } else if (OFTEN_OTHER.test(form)) rules.push({ pattern: [...words, last].map((word) => one([word])), message: advice(fix) });
+    else {
+      const key = JSON.stringify(words);
+      const group = groups.get(key) ?? groups.set(key, []).get(key);
+      if (!group?.some((item) => item.last === last)) group?.push({ last, fix });
+    }
+  }
+  for (const [key, items] of groups) {
+    const words = JSON.parse(key);
+    /** @param {{ last: string }[]} some @param {import('../../src/engine.js').Fix} fix @param {Position} [position] */
+    const add = (some, fix, position = one(some.map((item) => item.last))) => rules.push({ pattern: [...words.map((/** @type {string} */ word) => one([word])), position], ...(not.length && { not }), fix: [fix] });
+    const [{ last, fix }] = items;
+    const start = fix.slice(0, -last.length);
+    if (items.every((item) => item.fix === fix)) add(items, fix);
+    // The last word stays: "web sites" to "sites".
+    else if (words.length && items.every((item) => item.fix === start + item.last)) add(items, [...(start && [start]), { n: words.length + 1, letters: 'alllower' }]);
+    else if (words.length) for (const item of items) add([item], item.fix);
+    else {
+      const more = find.includes('(\\w*)') ? [{ re: `${last}\\w+` }] : [];
+      add(items, [{ n: 1, find, put: better }], { word: [...items.map((item) => item.last), ...more] });
+    }
+  }
+  return { list: 'list', entry, rules: [...new Map(rules.map((rule) => [JSON.stringify(rule), rule])).values()] };
+}
+
+/** A position for these words. A word with a hyphen is a list, because "life-cycle" and "life cycle" would get the same ID, and so is "'s", because the compiler would cut it in two. @param {string[]} words @returns {Position} */
+const one = (words) => (words.length > 1 || /['-]/.test(words[0]) ? { word: words } : words[0]);
+
 /** rules: if the entry has more than one. @type {Record<string, (files: Record<string, string>) => (Partial<Omit<SourceRule, 'from'>> & { list: string, entry: string, rules?: Omit<SourceRule, 'from'>[] })[]>} */
 const SOURCES = {
   'write-good': (files) => {
@@ -185,6 +319,14 @@ const SOURCES = {
     const fix = fixes(better.split(', ').map((text) => (text === '(omit)' ? 'remove' : text)));
     // Such a phrase is no plain words, and decisions.json has its reason.
     return { list: 'list', entry, rules: /[/_]/.test(entry) ? [] : phrases.split(', ').map((pattern) => ({ pattern, ...(fix && { fix }) })) };
+  }),
+  terminology: (files) => items(parseExpressionAt(Object.values(files)[0], 0, { ecmaVersion: 'latest' }), 'terms').map(term),
+  'stop-words': (files) => Object.values(files)[0].split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
+    // The source knows only ">", so its line "typically -> usually" never matches there.
+    const [entry, better] = line.split(/\s*-?>\s*/);
+    const [not, fix] = [exceptions(entry), better && fixes([better])];
+    // The source takes "bur(y|ied) the hatchet" as a text.
+    return { list: 'list', entry, rules: (entry.includes('|') ? expand(entry) : [entry]).map((pattern) => ({ pattern, ...(not.length && { not }), ...(fix && { fix }) })) };
   }),
   'weasel-words-german': (files) => weasels(files['package/weasel.js'], 'list', 'zu'),
 };

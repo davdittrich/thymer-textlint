@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { compile } from '../rules/compile.js';
 import { read as diction } from '../rules/readers/diction.js';
 import { read } from '../rules/readers/lists.js';
+import { createEngine } from '../src/engine.js';
 
 // Short samples in the form of the seven packages. The words are made up.
 const FILES = {
@@ -101,6 +103,64 @@ this activity, command | us, we
     ['notwithstanding', ['in spite of', 'still']], ['minimize', ['decrease']], ['this activity', ['us', 'we']], ['this command', ['us', 'we']],
   ]);
   assert.deepEqual(rules[3].from, ['plainlanguage:list:assist, assistance']);
+});
+
+/** What the engine offers with the rules of terminology or stop-words, all of them on. */
+const offersOf = (name, file, text) => {
+  const { rules, entries } = read({ file }, { name });
+  const built = compile({ sources: [{ name, version: '1', reader: 'lists', language: 'en', count: entries.length, files: [{ url: 'https://example.test/x.tgz', paths: ['file'] }], notices: [{ licence: 'MIT', copyright: 'c', file: 'LICENSE' }] }], last: name,
+    decisions: { groups: { g: 'G' }, groupOf: { [name]: 'g' }, defaultOn: [], replaces: { [name]: true }, cannotApply: {}, names: {} }, manual: { any: [], en: [], de: [] }, text: () => 'text', readers: { lists: () => ({ rules, entries }) } }).rules.en;
+  return createEngine({ rules: built, groups: { g: 'G' }, language: 'en' }).lines([text])[0].map((m) => `${text.slice(m.offset, m.offset + m.length)}: ${m.replacements.map((r) => r.value).join('|')}`);
+};
+
+test('terminology: one entry per name or pair, and the fix writes the name with its letters', () => {
+  const file = String.raw`[
+  // Brands
+  "GitHub", "SaaS", "SaaS", "iPhone", "I/O", "Unix",
+  ["Java[ -]?Script", "JavaScript"], ["front[- ]end(\\w*)", "frontend$1"], ["file[- ]name(s)?", "filename$1"], ["web[- ]?site(s)?", "site$1"], ["lint(?:er|ing)?[ -]?error(s)?", "linting error$1"],
+  ["CLI tool(s)?", "command-line tool$1"], ["id['’]?s", "IDs"], ["(?<=(?:\\w+[^.?!])? )internet\\b(?! explorer)", "internet"], ["readme(s)?", "readme$1"], ["e2e", "end-to-end"]
+]`;
+  const { entries } = read({ file }, { name: 'terminology' });
+  assert.equal(entries.length, 16);
+  assert.deepEqual(entries.slice(5, 8).map((e) => e.id), ['terminology:list:Unix', 'terminology:list:Java[ -]?Script', 'terminology:list:front[- ]end(\\w*)']);
+  for (const [text, found] of Object.entries({
+    'Github, github and GitHub on an iphone, i/o.': ['Github: GitHub', 'github: GitHub', 'iphone: iPhone', 'i/o: I/O'],
+    'Java Script, java-script and Javascript.': ['Java Script: JavaScript', 'java-script: JavaScript', 'Javascript: JavaScript'],
+    'Front-ends and front-ends and FRONT-END, a front-ender.': ['Front-ends: Frontends', 'front-ends: frontends', 'FRONT-END: FRONTEND', 'front-ender: frontender'],
+    'The File Names, a file-name, web sites and websites.': ['File Names: Filenames', 'file-name: filename', 'web sites: sites', 'websites: sites'],
+    'Linter errors, a linterror. Linting errors.': ['Linter errors: Linting errors', 'linterror: linting error'],
+    'Use CLI tools. CLI tools are good.': ['CLI tools: command-line tools', 'CLI tools: Command-line tools'],
+    // A rule that only lowers a capital leaves the start of a sentence and names alone.
+    'The Internet is old. Internet is old. (Internet) Use Internet Explorer, the Internet Archive or Acme Internet. Acme Internet and a Center for Internet & Society.': ['Internet: internet'],
+    'Readme files. The Readme, a README and the Readmes.': ['Readme: readme', 'Readmes: readmes'],
+    // Other names with these letters.
+    'UNIX and unix, an IDS and ids, E2E and e2e, a WebSite.': ['unix: Unix', 'ids: IDs', 'e2e: end-to-end'],
+  })) assert.deepEqual(offersOf('terminology', file, text), found, text);
+});
+
+test('terminology: two entries with a wrong sign, and entries whose replacement would be no word, are corrected', () => {
+  // In JSON, "\\b" with one backslash is a control character, so the source never finds these two.
+  const file = String.raw`[["\bHTTP(?!:)", "HTTP"], ["co[- ]locat(ion|ing|e|ed)", "colocate$1"], ["code[- ]base(es)?", "codebase$1"], ["copy[- ]past(e|ed|ing)?", "copypast$1"], ["open-?source(ed?)", "open source$1"]]`;
+  assert.equal(read({ file }, { name: 'terminology' }).entries[0].id, 'terminology:list:\\bHTTP(?!:)');
+  assert.deepEqual(offersOf('terminology', file, 'We co-locate http and Http: a co-location, code bases, copy past, copy-pasted and open-sourced open-source.'),
+    ['co-locate: colocate', 'http: HTTP', 'co-location: colocation', 'code bases: codebases', 'copy-pasted: copypasted', 'open-sourced: open sourced']);
+});
+
+test('terminology: a phrase that often means something else is only advice', () => {
+  const file = String.raw`["Slack", "RESTful", ["built ?in(s)?", "built-in$1"], ["V[ -]?S[ -]?Code", "Visual Studio Code"], ["front[- ]end(\\w*)", "frontend$1"], ["he or she", "they"], ["Mac ?OS", "macOS"], ["API['’]?s", "APIs"], ["tilda", "tilde"], "URIs", ["React[ .]?js", "React"]]`;
+  assert.deepEqual(offersOf('terminology', file, 'Cut me some slack on Slack, a restful sleep, a house built in 1990, builtin. Tests vs code in VS Code. He or she likes the front end of the car, Mac OS 9, MacOS, my API’s name, apis, Tilda and tilda, Leon Uris, uris, react.js, ReactJS.'), [
+    'slack: ', 'restful: ', 'built in: ', 'builtin: built-in', 'VS Code: Visual Studio Code', 'He or she: ', 'front end: ', 'Mac OS: ', 'MacOS: macOS', 'API’s: ', 'apis: APIs', 'tilda: tilde', 'uris: URIs', 'react.js: ', 'ReactJS: React']);
+  const [slack] = read({ file }, { name: 'terminology' }).rules;
+  assert.equal(slack.message, 'Consider "Slack" instead of "{text}" if it means the same here.');
+});
+
+test('stop-words: one entry per line, a replacement after ">", and two corrected lines', () => {
+  const file = 'abundantly\n\nin order to > to\ntypically -> usually\nbur(y|ied) the hatchet\nweb 2.0\netc > and so on\nfrequently > often\noutside of > outside\ngrok > understand\nie > that is\nfurthermore > what’s more\n';
+  const { entries, rules } = read({ file }, { name: 'stop-words' });
+  assert.deepEqual(entries.map((e) => e.id.replace('stop-words:list:', '')), ['abundantly', 'in order to', 'typically', 'bur(y|ied) the hatchet', 'web 2.0', 'etc', 'frequently', 'outside of', 'grok', 'ie', 'furthermore']);
+  assert.deepEqual(rules.slice(0, 6).map((r) => [r.pattern, r.fix]), [['abundantly', undefined], ['in order to', ['to']], ['typically', ['usually']], ['bury the hatchet', undefined], ['buried the hatchet', undefined], ['web 2.0', undefined]]);
+  assert.deepEqual(offersOf('stop-words', file, 'Typically they buried the hatchet of Web 2.0, etc. frequently, ie often. The outside of a box is outside of it: Grok, grok and IE, etc. Furthermore, it is furthermore old.'),
+    ['Typically: Usually', 'buried the hatchet: ', 'Web 2.0: ', 'etc: ', 'frequently: often', 'ie: that is', 'outside of: outside', 'grok: understand', 'etc: and so on', 'Furthermore: What’s more']);
 });
 
 /** What the reader makes of lines of GNU Diction, without the ID of the only list. */

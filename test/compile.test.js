@@ -297,13 +297,13 @@ test('each German replacement of GNU Diction fits the same place in three senten
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'diction-de');
+  assert.equal(LAST, 'stop-words');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
@@ -317,7 +317,7 @@ test('the committed files hold each entry of the included sources once', () => {
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
   assert.deepEqual(rule('en.in-order-to'), {
-    id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to', 'plainlanguage:list:in order to', 'diction-en:list:in order to'], on: true, fix: ['to'],
+    id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to', 'plainlanguage:list:in order to', 'diction-en:list:in order to', 'stop-words:list:in order to'], on: true, fix: ['to'],
   });
   assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
   assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
@@ -328,7 +328,12 @@ test('the committed files hold each entry of the included sources once', () => {
   const listed = (list) => coverage.filter(([id]) => id.startsWith(`alex:${list}:`));
   assert.deepEqual(['equality', 'cuss', 'cuss-mild'].map((list) => listed(list).length), [425, 1540, 255]);
   assert.deepEqual(listed('cuss-mild').filter(([, e]) => rule(e.rules[0]).group !== 'mild-words').map(([id]) => id), ['alex:cuss-mild:bi', 'alex:cuss-mild:desire']);
-  assert.deepEqual(en.filter((r) => r.fix && ['considerate', 'mild-words'].includes(r.group)), [], 'all of it is advice');
+  assert.deepEqual(en.filter((r) => r.fix && ['considerate', 'mild-words'].includes(r.group)).map((r) => [r.id, r.fix]), [['en.white-space', ['whitespace']]], 'all of it is advice, but terminology has a replacement for one phrase');
+  // Each corrected entry has a rule, and "->" is no part of a phrase.
+  for (const entry of Object.keys(json('decisions.json').corrected)) assert.ok(coverage.find(([id]) => id === entry)?.[1].rules, entry);
+  assert.deepEqual(['en.typically', 'en.github', 'en.http'].map((id) => rule(id).fix), [['usually'], ['GitHub'], ['HTTP']]);
+  // Each phrase that would break a sentence is advice in the end.
+  assert.deepEqual(Object.entries(json('decisions.json').replaces).filter(([id, yes]) => id.startsWith('stop-words:') && !yes).flatMap(([id]) => coverage.find(([key]) => key === id)[1].rules).filter((id) => rule(id).on), ['en.during-the-period', 'en.for-the-purpose-of']);
   // An English entry of GNU Diction alone turns nothing on, and "said" gets no "the".
   assert.deepEqual(en.filter((r) => r.on && r.from.every((id) => id.startsWith('diction-en:'))), []);
   assert.deepEqual(['en.said', 'en.some', 'en.such', 'en.subject', 'en.this-command'].filter((id) => rule(id).on), []);

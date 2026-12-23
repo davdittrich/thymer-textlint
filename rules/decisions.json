@@ -4,6 +4,7 @@
     "weak": "Weak and vague words",
     "cliche": "Clichés and jargon",
     "usage": "Word choice",
+    "terms": "Names and spelling",
     "considerate": "Considerate language",
     "mild-words": "Words that are rarely offensive",
     "passive": "Passive voice",
@@ -30,7 +31,9 @@
     "fillers": "weak",
     "plainlanguage": "wordy",
     "diction-en": "wordy",
-    "diction-de": "wordy"
+    "diction-de": "wordy",
+    "terminology": "terms",
+    "stop-words": "weak"
   },
   "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {
@@ -46,7 +49,24 @@
     "diction-de:list:größer wie": true,
     "diction-de:list:macht Sinn": true,
     "diction-de:list:würde Sinn machen": true,
-    "diction-de:list:würde keinen Sinn machen": true
+    "diction-de:list:würde keinen Sinn machen": true,
+    "terminology": true,
+    "stop-words": true,
+    "stop-words:list:as of this date": false,
+    "stop-words:list:at the moment": false,
+    "stop-words:list:during the period": false,
+    "stop-words:list:during which time": false,
+    "stop-words:list:each and every one": false,
+    "stop-words:list:for the purpose of": false,
+    "stop-words:list:if you need to": false,
+    "stop-words:list:if you want to": false,
+    "stop-words:list:if you wish to": false,
+    "stop-words:list:if you would like to": false,
+    "stop-words:list:in addition to": false,
+    "stop-words:list:in the course of": false,
+    "stop-words:list:in the neighborhood of": false,
+    "stop-words:list:no more than": false,
+    "stop-words:list:so as to": false
   },
   "cannotApply": {
     "plainlanguage:list:a and/or b": "The letters stand for any two words. The rule for \"and/or\" reports it",
@@ -63,7 +83,22 @@
     "alex:cuss:babe": "en.babe-cuss",
     "alex:cuss-mild:girls": "en.girls-cuss",
     "diction-en:list:so": "en.so-diction",
-    "diction-en:list:which": "en.which-diction"
+    "diction-en:list:which": "en.which-diction",
+    "stop-words:list:outside of": "en.outside-of-fix",
+    "stop-words:list:sisterhood": "en.sisterhood-alone",
+    "stop-words:list:low-hanging fruit": "en.low-hanging-fruit-hyphen",
+    "stop-words:list:game-changing": "en.game-changing-hyphen",
+    "stop-words:list:game-changer": "en.game-changer-hyphen"
+  },
+  "corrected": {
+    "terminology:list:\\bHTTP(?!:)": "In the source, \"\\b\" is a control character, so the entry never matches there",
+    "terminology:list:\\bHTTPS(?!:)": "The same control character as in the entry for HTTP",
+    "terminology:list:co[- ]locat(ion|ing|e|ed)": "The replacement wrote \"colocatee\" and \"colocateion\"",
+    "terminology:list:code[- ]base(es)?": "It fitted \"code basees\", and not \"code bases\"",
+    "terminology:list:copy[- ]past(e|ed|ing)?": "It also fitted \"copy past\", and wrote \"copypast\"",
+    "terminology:list:open-?source(ed?)": "It fitted only \"open-sourcee\" and \"open-sourceed\", and not \"open-sourced\"",
+    "stop-words:list:typically": "The line has the sign \"->\" in place of \">\", so it never matches in the source",
+    "stop-words:list:bur(y|ied) the hatchet": "The source takes the expression as a text, so it never matches there. It is two phrases"
   },
   "slow": {}
 }

@@ -1169,3 +1169,61 @@ The five German replacements gave no finding in these texts.
 - The German advice in real notes. Words such as "auch", "so" and "sehr" report in each use, so the group "Wordy phrases" is noisy in German with all rules on.
 - That a German replacement fits each sentence. Three sentences for each entry are a sample.
 - The web client did not run, because it needs the owner's browser.
+
+## Terminology and stop-words (ttl-zjn.22, 2026-12-23)
+
+Before the change, "We use github." gave no finding, and a fix was always one fixed text.
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| `textlint-rule-terminology` 5.2.16 | 343 | MIT, Artem Sapegin and contributors | 502 | 425 | 498 |
+| `textlint-rule-stop-words` 5.2.0 | 2,015 | MIT, Artem Sapegin and contributors | 2,014 | 182 | 1,069 |
+
+- `npm run rules` counts each entry and gave the same files twice. No ID disappeared, and no ID has another pattern. English now has 6,301 rules (4,732 before), and 782 with a replacement are on (329 before).
+- Each entry has a rule. Eight entries hold a mistake and are corrected, each with a note in `corrected` of `rules/decisions.json`.
+- A part of a fix can now use `n`, `find`, `put`, `letters` and `case`. No entry needs a fix in a `line` rule, so the engine does not have that part yet.
+- A check outside the repository put each entry of both sources into a sentence. Each phrase of `stop-words` gives one finding on exactly the phrase, except "furthermore" inside a sentence, which gives none on purpose. Each replacement of `terminology` is that of the source, except the corrected ones, the advice, and the names that no rule reports.
+- The old rules with the old and the new engine gave the same findings in all texts below, with one exception. One of 30,894 findings lost its two buttons: "interface" at the end of a sentence, before "macOS". The engine takes "macOS" for the middle of a sentence, and there a word before a dot now gets no replacement.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions. This copy has 4,793 lines (2,349 English, 2,444 German), so the rates differ from the older sections. These texts have few names of programs. So 12 articles of the English Wikipedia about software were added, in the revisions of 2026-12-23, with 3,621 lines (CC BY-SA 4.0). They are JavaScript, GitHub, Internet, Unix and MacOS. The others are Frontend and backend, Slack, Android, HTTP, Continuous integration, Email and Visual Studio Code. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| 14 texts, start settings | 2,751, 57.4 per 100 lines | 2,816, 58.8 per 100 lines |
+| 14 texts, all rules on | 21,342, 445.3 per 100 lines | 21,497, 448.5 per 100 lines |
+| 12 articles about software, start settings | 2,346, 64.8 per 100 lines | 2,780, 76.8 per 100 lines |
+| 12 articles about software, all rules on | 10,390, 286.9 per 100 lines | 11,214, 309.7 per 100 lines |
+
+The agent that wrote the change listed each different pair of old and new text, and read up to four places of each. It did not read all 499 places. The first version had these wrong ones, and the rules no longer give them:
+
+- "in the course of time" to "during time", and "raise no more than he ate" to "raise at most he ate".
+- "are furthermore associated" to "are what’s more associated".
+- "Internet Archive" to "internet Archive", the Amazon "Appstore" to "App Store", and a file "README" to "readme".
+
+In the articles about software, "smartphone" to "mobile phone" and "website" to "site" give 172 of 434 new findings, and "Internet" to "internet" gives 75.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 550 findings | All groups on, 2,405 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 731 ms | 734 ms |
+| B, both: LT | 736 ms | 751 ms |
+| B, both: Prose, first and last finding | 330 and 365 ms | 345 and 439 ms |
+| C, Prose alone, first and last finding | 324 and 361 ms | 334 and 422 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 4 and 4 ms | 13 and 17 ms |
+| C: the same at a quarter of the processor speed | 18 and 23 ms | 19 and 35 ms |
+
+**Size.** The plugin has 1,193,516 of 5,242,880 bytes (1,024,951 before).
+
+**Live.** `npm run test:live` passed all 11 test files in the desktop app, on the hidden screen.
+
+**Not proven:**
+
+- That a replacement fits each sentence. In the title of a book, such as "Inventing the Internet", the button still offers a small letter.
+- The noise in real notes. Public articles are a sample.
+- The web client did not run, because it needs the owner's browser.
