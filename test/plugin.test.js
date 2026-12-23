@@ -564,6 +564,7 @@ test('the first code rules report in the panel, and an embedded note is the cont
     ['l1', 'The cat was chased by the the dog (and we saw it.'], ['l2', 'We saw a cat, a dog, a fish, a bird, a cow, and a pig.'],
     ['h4', 'Embedded', heading(1)], ['x', '', { type: 'transclusion' }], ['y', 'They saw the the end.', { parent_guid: 'x' }, 'n2'],
   ] } }, { rules: ({ any, ...more }) => ({ ...more, any: any.replaceAll('"on":false', '"on":true') }) });
+  thymer.plugin.setRule('en.passive', true);
   await thymer.plugin.open();
   await thymer.check();
   const [, count, ...rest] = thymer.shows().split(' | ');

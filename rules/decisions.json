@@ -103,7 +103,7 @@
     "languagetool-en-grammar": "lt-grammar",
     "languagetool-en-style": "lt-style"
   },
-  "defaultOn": ["passive", "repeat", "pairs", "sections"],
+  "defaultOn": ["repeat", "pairs", "sections"],
   "replaces": {
     "retext-simplify": true,
     "alex:equality": false,
@@ -1276,5 +1276,9 @@
   "slow": {
     "lt.en.GERMAN_QUOTES.3": "110 to 120 ms, and only on a line of 5,000 opening quotation marks",
     "lt.en.UNIT_SPACE.3": "100 to 110 ms, and only on a line of 5,000 digits. LanguageTool has it off, so it is off here too"
+  },
+  "noisy": {
+    "en.it-is": "8.5 per 100 lines",
+    "lt.en.EN_ELLIPSIS.2": "7.0 per 100 lines. It wants \" . . .\" for three dots after a word"
   }
 }

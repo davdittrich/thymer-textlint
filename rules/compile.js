@@ -26,7 +26,7 @@ const READERS = { diction, german, languagetool, lists, proselint, slopless, val
  *   notices: { licence: string, copyright: string, file: string, archive?: string, note?: string }[] }} Source */
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
- *   corrected?: Record<string, string>, slow?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay */
+ *   corrected?: Record<string, string>, slow?: Record<string, string>, noisy?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay. noisy: the findings per 100 lines of a rule that is off because of them */
 /** @typedef {(import('../src/engine.js').CodeRule | (import('../src/engine.js').LineRule & { scope?: undefined })) & { from: string[], lt?: boolean, beside?: string[] }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries. beside: entries that also keep the rules of the reader */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], from: string[], on: boolean, lt?: boolean, fix?: import('../src/engine.js').Fix[], message?: import('../src/engine.js').Fix }} WordRule */
 /** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, lt?: boolean }} LineRule */
@@ -171,6 +171,11 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
         coverage[name].rules = [...new Set([...(coverage[name].rules ?? []), rule.id])];
       }
     }
+  }
+  for (const id of Object.keys(decisions.noisy ?? {})) {
+    const rule = Object.values(rules).flat().find((r) => r.id === id);
+    if (!rule?.on) throw new Error(`"${id}" in "noisy" of decisions.json has no effect: no rule with this ID is on`);
+    rule.on = false;
   }
   const found = Object.keys(coverage);
   for (const [entry, id] of [...Object.entries(covered), ...beside]) if (!found.some((name) => name === entry || name.startsWith(`${entry}:`))) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);

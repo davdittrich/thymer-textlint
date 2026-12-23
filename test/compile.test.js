@@ -40,6 +40,16 @@ test('a phrase becomes the words of src/words.js, an ID, a group and a default s
   ] });
 });
 
+test('a rule above the noise limit stays in the plugin and is off', () => {
+  const entries = [['long', 'very'], ['long', 'so', { pattern: 'so', fix: ['thus'] }]];
+  const check = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: [] };
+  const on = (noisy) => Object.values(run(entries, { manual: { any: [check] }, decisions: { replaces: { one: true }, noisy } }).rules).flat().map((r) => [r.id, r.on]);
+  assert.deepEqual(on({}), [['any.check', true], ['en.very', true], ['en.so', true]]);
+  assert.deepEqual(on({ 'any.check': '9', 'en.so': '8' }), [['any.check', false], ['en.very', true], ['en.so', false]]);
+  assert.throws(() => on({ 'en.lost': '9' }), /"en\.lost" in "noisy" of decisions\.json/);
+  assert.throws(() => run([['words', 'very']], { decisions: { noisy: { 'en.very': '9' } } }), /"en\.very" in "noisy"/);
+});
+
 test('a pattern with other signs or positions gets an ID with the hash of its entry', () => {
   const { rules: { en } } = run([['long', 'no pain, no gain'], ['long', 'so', { pattern: [{ word: [{ at: 'start' }] }, 'so'], not: ['so far'] }]]);
   // printf 'no pain, no gain' | sha256sum, and the same for "so"
@@ -413,23 +423,25 @@ test('the committed files hold each entry of the included sources once', () => {
     // The 18 headings that need understanding, or that do not apply to a note.
     ...[14, 23, 25, 26, 30, 42, 44, 47, 51, 60, 62, 63, 69, 70].map((n) => `humanizer-de:heading:${n}`), ...[15, 18, 25, 33].map((n) => `klartext:heading:${n}`)].sort());
   assert.deepEqual(['write-good:passive:passive', 'write-good:illusion:illusion', 'max-comma:list:max-comma'].map((id) => coverage.find(([key]) => key === id)[1].rules), [['en.passive'], ['any.repeated-word'], ['any.comma-count']]);
-  // Advice is on only in the groups of "defaultOn". Many commas are in the group "length", which is not among them.
+  // Advice is on only in the groups of "defaultOn". Passive voice was above the noise limit, so it is not among them.
   assert.deepEqual([...json('built/any.json'), ...json('built/en.json'), ...json('built/de.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
     ['any.unmatched-pair', 'line', 'pairs', true, true], ['any.repeated-word', 'line', 'repeat', true, true], ['any.comma-count', 'line', 'length', false, false],
     ['any.empty-section', 'note', 'sections', true, false],
     ...['any.three-items', 'any.dash', 'any.question-answer', 'any.short-sentences', 'any.negation-run', 'any.stacked-hedges', 'any.hedge-in-brackets', 'any.brand-parade', 'any.artifact'].map((id) => [id, 'line', id === 'any.dash' ? 'signs' : 'machine', false, false]),
     ...['any.short-lead-in', 'any.same-start', 'any.even-rhythm', 'any.connector-start', 'any.even-list', 'any.decoration', 'any.dramatic-fragment'].map((id) => [id, 'note', 'machine', false, id === 'any.same-start']),
-    ['en.passive', 'line', 'passive', true, false],
+    ['en.passive', 'line', 'passive', false, false],
     ['en.readability', 'line', 'length', false, false], ['en.sentence-marks', 'line', 'signs', false, true],
     ['en.consistent-spelling-lt', 'note', 'terms', false, true], ['en.consistent-spelling', 'note', 'terms', false, false], ['en.consistent-spacing', 'note', 'signs', false, true], ['en.exclamation-marks', 'note', 'signs', false, false], ['en.straight-quotes', 'line', 'signs', false, false],
     ['en.sentence-length', 'line', 'length', false, false], ['en.acronyms', 'note', 'length', false, false], ['en.heading-capitals', 'note', 'length', false, false], ['en.heading-end', 'note', 'length', false, false], ['en.heading-wording', 'note', 'length', false, false],
     ['en.paragraph-length', 'line', 'length', false, false], ['en.mixed-quotes', 'note', 'signs', false, false], ['en.readability-note', 'note', 'length', false, false], ['en.readability-slopless', 'note', 'length', false, false],
     ['en.em-dashes', 'line', 'signs', false, false], ['en.exclamation-density', 'line', 'signs', false, false], ['en.hidden-unicode-controls', 'line', 'signs', false, false], ['en.smart-quotes', 'line', 'machine', false, false], ['en.paragraph-sentences', 'line', 'length', false, false], ['en.word-repetition', 'line', 'machine', false, false], ['en.sentence-case', 'note', 'length', false, false], ['en.colon-dramatic', 'line', 'machine', false, false], ['en.fake-timestamps', 'line', 'machine', false, false], ['en.artifact-placeholders', 'line', 'machine', false, false], ['en.actually-overuse', 'note', 'machine', false, false], ['en.quietly-overuse', 'note', 'machine', false, false], ['en.hedge-stacking', 'line', 'machine', false, false], ['en.llm-vocabulary', 'line', 'machine', false, false], ['en.llm-vocabulary-density', 'line', 'machine', false, false], ['en.simplicity', 'line', 'wordy', false, false], ['en.response-wrapper', 'line', 'machine', false, false], ['en.summative-closer', 'line', 'machine', false, false], ['en.formulaic-challenges', 'line', 'machine', false, false], ['en.false-question', 'note', 'machine', false, false], ['en.affirmation-closers', 'note', 'machine', false, false], ['en.boilerplate-conclusion', 'note', 'machine', false, false], ['en.blame-reframe', 'line', 'machine', false, false], ['en.contrastive-aphorism', 'note', 'machine', false, false], ['en.negation-reframe', 'note', 'machine', false, false], ['en.component-assignment', 'line', 'machine', false, false],
     ...[['semantic-thinness', 'line'], ['superficial-analysis', 'line'], ['authority-padding', 'line'], ['uncited-authority', 'line'], ['softening-language', 'line'], ['universalizing-claims', 'line'], ['boilerplate-framing', 'line'], ['formal-transition-density', 'line'], ['lesson-framing', 'line'], ['llm-openers', 'note'], ['observer-guidance', 'line'], ['significance-density', 'note'], ['demonstrative-emphasis', 'note'], ['empty-emphasis', 'line'], ['repeated-predicate-end', 'note'], ['repeated-sentence-starts', 'line'], ['triple-sentence-repeat', 'line'], ['triple-word-repeat', 'line'], ['required-terms', 'note', 'terms'], ['recommended-terms', 'note', 'terms'], ['body-action-density', 'line'], ['emotion-telling', 'line'], ['empty-beat', 'line'], ['low-information-beat-density', 'line'], ['perception-verb-density', 'line'], ['fragment-stacking', 'line']].map(([id, scope, group = 'machine']) => [`en.${id}`, scope, group, false, ['repeated-sentence-starts', 'triple-sentence-repeat'].includes(id)]),
-    ['de.passive', 'line', 'passive', true, false], ['de.noun-style', 'note', 'wordy', false, false], ['de.hedges', 'note', 'weak', false, false], ['de.noun-heavy-sentence', 'line', 'machine', false, false],
+    ['de.passive', 'line', 'passive', false, false], ['de.noun-style', 'note', 'wordy', false, false], ['de.hedges', 'note', 'weak', false, false], ['de.noun-heavy-sentence', 'line', 'machine', false, false],
     ...['connector-pile', 'condition-pile', 'search-address'].map((id) => [`de.${id}`, 'line', 'machine', false, false]),
     ...['abstract-nouns', 'marker-words', 'instead-of-is', 'many-bold', 'dash-cluster', 'cut-off', 'mixed-list-end', 'colon-headings', 'rhythm', 'heading-steps', 'even-paragraphs'].map((id) => [`de.${id}`, 'note', 'machine', false, false]),
   ]);
+  // The noise limit: above it a rule is off, and stays in the plugin.
+  assert.deepEqual([...json('built/any.json'), ...json('built/en.json'), ...json('built/de.json')].filter((r) => ['en.it-is', 'lt.en.EN_ELLIPSIS.2', 'en.very', 'en.there-is'].includes(r.id)).map((r) => [r.id, r.on]).sort(), [['en.it-is', false], ['en.there-is', true], ['en.very', true], ['lt.en.EN_ELLIPSIS.2', false]]);
   // Each rule of LanguageTool passes its own examples, or its entry has a reason.
   assert.deepEqual(['de', 'en-grammar', 'en-style'].map((name) => coverage.filter(([id, e]) => id.startsWith(`languagetool-${name}:`) && e.rules).length), [2645, 1649, 271]);
   assert.deepEqual([...json('built/de.json'), ...json('built/en.json')].filter((r) => r.from.every((id) => id.startsWith('languagetool-')) && r.on && !r.lt).map((r) => r.id), [], 'what LanguageTool has off stays off');
@@ -444,7 +456,7 @@ test('the committed files hold each entry of the included sources once', () => {
   // The rest are advice: only a replacement turns a rule of these lists on.
   const company = (/** @type {string} */ id) => /^vale-(?:microsoft|google|redhat|elastic):/.test(id);
   // A replacement that LanguageTool has off joins the rule and turns nothing on.
-  assert.deepEqual(en.filter((r) => !r.code && r.on !== Boolean(r.fix) && !r.from.some((id) => company(id) || (!r.on && id.startsWith('languagetool-')))), []);
+  assert.deepEqual(en.filter((r) => !r.code && !json('decisions.json').noisy[r.id] && r.on !== Boolean(r.fix) && !r.from.some((id) => company(id) || (!r.on && id.startsWith('languagetool-')))), []);
   // A company turns no rule on, and its own rules have their own group.
   assert.deepEqual(en.filter((r) => !r.code && r.from.every(company) && (r.on || r.group !== 'company')), []);
   assert.deepEqual(en.filter((r) => r.group === 'company' && !r.from.every(company)), []);

@@ -25,7 +25,7 @@ test('prints no text and no file name of a note, also not the text of a finding'
   });
   assert.equal(status, 0, out);
   // The findings hold the secret word, so the rules below prove that they were made.
-  for (const id of ['any.repeated-word', 'any.unmatched-pair', 'en.passive', 'en.utilize', 'en.in-order-to', 'en.there-is']) assert.match(out, new RegExp(`^${id.replaceAll('.', '\\.')} `, 'm'));
+  for (const id of ['any.repeated-word', 'any.unmatched-pair', 'en.utilize', 'en.in-order-to', 'en.there-is']) assert.match(out, new RegExp(`^${id.replaceAll('.', '\\.')} `, 'm'));
   assert.doesNotMatch(out, new RegExp(SECRET, 'i'));
 });
 
@@ -41,7 +41,7 @@ const RULES = {
 };
 const report = async (more) => (await import('../rules/report.js')).report({
   rules: RULES, coverage: { 'a:illusion:x': {}, 'a:list:utilize': {}, 'b:list:utilize': {}, 'b:list:really': {}, 'b:list:very': {}, 'b:list:e.g.': {}, 'c:list:y': {} },
-  examples: {}, groups: { repeat: 'Repeated', wordy: 'Wordy', weak: 'Weak' }, notes: ['The'], ...more,
+  examples: {}, groups: { repeat: 'Repeated', wordy: 'Wordy', weak: 'Weak' }, notes: ['The'], correct: { en: [], de: [] }, ...more,
 });
 
 test('counts the findings per 100 lines with text, and those of a language only against its own lines', async () => {
@@ -58,6 +58,12 @@ test('counts the findings per 100 lines with text, and those of a language only 
     'any.repeated-word 2, 25.0 per 100 lines',
   ]);
   assert.ok(lines.includes('weak 1, 12.5 per 100 lines'), out);
+});
+
+test('lists the hits of the rules that are on in the correct sentences of LanguageTool, by rule', async () => {
+  const lines = (await report({ correct: { en: ['We utilize it.', 'They utilize the the tool.', 'It is very good.'], de: ['Das ist auch auch gut.'] } })).split('\n');
+  const at = lines.indexOf('== Correct sentences of LanguageTool: 4, with 4 findings in 3 of them');
+  assert.deepEqual(lines.slice(at + 1, at + 4), ['en.utilize 2', 'any.repeated-word 2', '']);
 });
 
 test('lists for each source its rules, those that are on, and those that only it has', async () => {

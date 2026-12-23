@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { MAX_LENGTH } from '../src/checker.js';
 import { createEngine } from '../src/engine.js';
 import { detect } from '../src/language.js';
+import { readCached } from './fetch.js';
+import { correctExamples } from './readers/languagetool.js';
 import { wordOf } from './stress.js';
 
 /** @typedef {import('./compile.js').BuiltRule} BuiltRule */
 /** @typedef {'any' | 'en' | 'de'} File */
-/** @typedef {{ rules: Record<File, BuiltRule[]>, coverage: Record<string, unknown>, examples: Record<string, { bad: { text: string }[] }>, groups: Record<string, string>, notes: string[] }} Input notes: their texts */
+/** @typedef {{ rules: Record<File, BuiltRule[]>, coverage: Record<string, unknown>, examples: Record<string, { bad: { text: string }[] }>, groups: Record<string, string>, notes: string[], correct: Record<'en' | 'de', string[]> }} Input notes: their texts. correct: the correct example sentences of LanguageTool */
 
 const PAIRS = 3;
 const FILES = /** @type {const} */ (['any', 'en', 'de']);
@@ -75,6 +77,18 @@ function pairs(rule, file, { examples, groups }) {
   return found.slice(0, PAIRS).map((pair) => `${rule.id} ${pair}`);
 }
 
+/** The findings of the rules that are on in the correct sentences of LanguageTool. @param {Input} input */
+function hits({ rules, groups, correct }) {
+  const found = (/** @type {const} */ (['en', 'de'])).flatMap((language) => createEngine({ rules: [...rules[language], ...rules.any].filter((rule) => rule.on), groups, language }).lines(correct[language]));
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const { rule } of found.flat()) counts.set(rule.id, (counts.get(rule.id) ?? 0) + 1);
+  return [
+    `== Correct sentences of LanguageTool: ${found.length}, with ${found.flat().length} findings in ${found.filter((list) => list.length).length} of them`,
+    ...[...counts].sort(([, a], [, b]) => b - a).map(([id, n]) => `${id} ${n}`),
+  ];
+}
+
 /** @param {Input} input */
 export function report(input) {
   const start = findings(input, (rule) => rule.on, (rule) => rule.id);
@@ -89,6 +103,7 @@ export function report(input) {
     ...start.counts.map(([id, { n, language }]) => `${id} ${per100(n, lines[language])}`), '',
     `== All rules on, by group: ${total(all)}`,
     ...all.counts.map(([id, { n }]) => `${id} ${per100(n, lines.any)}`), '',
+    ...hits(input), '',
     '== Text before and after',
     ...FILES.flatMap((file) => input.rules[file].flatMap((rule) => ('fix' in rule ? pairs(rule, file, input) : []))),
   ].join('\n');
@@ -110,8 +125,11 @@ if (import.meta.main) {
     console.error('no text in the .txt files of the folder');
     process.exit(1);
   }
+  /** Needs the files of `npm run rules`. @param {'en' | 'de'} language */
+  const correct = (language) => json('sources.json').filter((/** @type {import('./compile.js').Source} */ s) => s.reader === 'languagetool' && s.language === language)
+    .flatMap((/** @type {import('./compile.js').Source} */ s) => s.files.flatMap(({ url, paths = [] }) => paths.flatMap((path) => correctExamples(readCached(url, path)))));
   console.log(report({
     rules: { any: json('built/any.json'), en: json('built/en.json'), de: json('built/de.json') },
-    coverage: json('built/coverage.json'), examples: json('built/examples.json'), groups: json('decisions.json').groups, notes,
+    coverage: json('built/coverage.json'), examples: json('built/examples.json'), groups: json('decisions.json').groups, notes, correct: { en: [...new Set(correct('en'))], de: [...new Set(correct('de'))] },
   }));
 }

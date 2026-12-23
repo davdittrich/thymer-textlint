@@ -2071,3 +2071,92 @@ One finding is wrong: "larger than Plato and than St. Augustine" gets "then". Th
 | The same at a quarter of the processor speed | 18 and 29 ms | 30 and 44 ms |
 
 At 2bc807e, one run with all groups on had tasks of 348 ms (both) and 311 ms (Prose alone), and Prose ended after LT alone (768 and 734 ms). The cause was not the new rules. The panel removed list items one by one (ttl-zjn.66), and each removal made the browser update about 2,400 underline ranges.
+
+## The full trial with all sources (ttl-zjn.38, 2026-12-23)
+
+There is one workspace, and no note collection was named. So the live numbers come from the desktop app with this workspace, and the noise numbers from public texts. No note of the owner was read. The web client was `NOT TESTED`.
+
+### Noise limit (G13)
+
+`node rules/report.js` ran on 26 public texts with 7,810 lines (5,358 English, 2,452 German) and about 314,000 words. A line is a paragraph, a list item or a heading. The texts were deleted after the run.
+
+- The 12 articles of Wikipedia and Wikivoyage of ttl-zjn.11, in the same revisions.
+- The 12 articles about software of ttl-zjn.22, in the revisions of 2026-12-23.
+- "Walden" and "Die Verwandlung", complete.
+
+**The limit is 5 findings per 100 lines of the language, over all texts together.** Four rules were above it. They are off at first, and stay in the plugin. No other rule changed.
+
+| Rule | Findings | Per 100 lines | Without the two books |
+| --- | --- | --- | --- |
+| `en.passive` | 2,524 | 47.1 | 32.1 |
+| `de.passive` | 535 | 21.8 | 20.7 |
+| `en.it-is` | 458 | 8.5 | 2.7 |
+| `lt.en.EN_ELLIPSIS.2` | 374 | 7.0 | 0.1 |
+| `en.very`, stays on | 179 | 3.3 | 1.1 |
+| `en.however`, stays on | 145 | 2.7 | 2.2 |
+| `en.there-is`, stays on | 132 | 2.5 | 1.2 |
+
+The lines are shorter than in ttl-zjn.11, so `en.very`, `en.there-is` and `en.there-are` are now below the limit. In "Walden" alone they give 21.9, 12.8 and 7.7.
+
+| Measure | Before the limit | After |
+| --- | --- | --- |
+| Start settings | 7,330, 93.9 per 100 lines | 3,439, 44.0 per 100 lines |
+| All rules on | 68,689, 879.5 per 100 lines | The same |
+| Findings in the correct sentences of LanguageTool | 4,780, in 3,857 of 18,145 | 2,453, in 2,116 of 18,145 |
+
+### Correct example sentences of LanguageTool
+
+`rules/report.js` now also runs the rules that are on over all correct example sentences of the three LanguageTool files, 18,145 different ones, and lists the hits by rule. 477 rules have hits. 151 of them are LanguageTool rules, with 266 hits: each one passes its own examples, but not those of all other rules. The rest is advice on style, which does not claim a mistake. The most frequent rules:
+
+| Rule | Hits |
+| --- | --- |
+| `en.very` | 182 |
+| `en.there-are` | 159 |
+| `en.there-is` | 115 |
+| `any.unmatched-pair` | 97 |
+| `en.however`, `en.forward` | 73 each |
+| `any.repeated-word` | 62 |
+| `lt.en.EN_ELLIPSIS.1` | 55 |
+| `en.currently`, `en.type`, `en.provide` | 32 each |
+
+Each other rule has at most 31. The command above prints the whole list.
+
+### Size and speed
+
+- **Size (G10).** The plugin has 4,412,505 of 5,242,880 bytes.
+- **Speed (G4).** All goals hold at commit 1d3c608, with the start settings (500 findings) and with all groups on (2,396 findings), also at a quarter of the processor speed. The numbers stand in the section above. The rules did not change after it, except for this limit, which only takes findings away.
+- **Panel and underlines with all groups on.** The same run measures them inside Thymer, because its panel is open and it draws the underlines: at most 12 ms, and 30 ms at a quarter of the speed, as medians. `settings.live.js` measures the list of all rules in the settings.
+
+### Each goal and each journey
+
+"Live" is the full run of `npm run test:live` in the desktop app at commit d3e6b11: all 11 files passed. "Node" is `npm test` after this change. The limit changes the findings in the notes of `panel.live.js`, `speed.live.js`, `writer.live.js` and `two-plugins.live.js`, so these four need one more run.
+
+| Goal or journey | Test | Result |
+| --- | --- | --- |
+| G1 full coverage | Node: `compile.test.js`; `npm run rules` twice | Pass. 29,319 different entries, each with a rule or a reason. No source is skipped, and both runs gave the same files |
+| G2 one finding per problem | Node: `engine.test.js` | Pass |
+| G3 no network request | Node: `plugin.test.js`, `bundle.test.js` | Pass |
+| G4 not slower than LT | Live: `speed.live.js` | Pass at 1d3c608 |
+| G5 no change without a click | Node: `plugin.test.js`; live: `panel.live.js` | Pass |
+| G6 fix all and revert | Node: `writer.test.js`; live: `writer.live.js` | Pass |
+| G7 settings | Node: `store.test.js`, `view.test.js`, `engine.test.js`; live: `settings.live.js`, `own.live.js`, `export.live.js` | Pass |
+| G8 both plugins on one word | Live: `two-plugins.live.js` | Pass |
+| G9 one language per note | Node: `checker.test.js`; live: `panel.live.js` | Pass |
+| G10 small install | Node: `bundle.test.js`; `npm run build` | Pass |
+| G11 LanguageTool rules | Node: `plugin.test.js`; live: `two-plugins.live.js` | Pass |
+| G12 independent of LT | Node: `plugin.test.js`; live: `panel.live.js` | Pass with LT in the trash. A Thymer where LT was never installed is on the decision list |
+| G13 quiet at the start | `rules/report.js` and the limit above | Pass: no rule that is on is above the limit. Not measured on notes |
+| CUJ 1 fix one finding | Node: `plugin.test.js`; live: `writer.live.js` | Pass |
+| CUJ 2 fix all of a rule, then revert | Node: `plugin.test.js`; live: `writer.live.js` | Pass |
+| CUJ 3 quiet a finding | Live: `quiet.live.js` | Pass |
+| CUJ 4 work beside LT | Live: `two-plugins.live.js` | Pass |
+| CUJ 5 a broken setting | Node: `plugin.test.js` | Pass |
+| CUJ 6 write in German | Node: `plugin.test.js`; live: `panel.live.js` | Pass |
+| CUJ 7 correct the language | Node: `plugin.test.js`; live: `panel.live.js` | Pass |
+| CUJ 8 write without LT | Node: `plugin.test.js`; live: `two-plugins.live.js` | Pass |
+
+**Not proven:**
+
+- The noise in real notes, and in a second workspace.
+- The rules for the whole note. A `.txt` file has no headings, so the report leaves them out.
+- The web client with this bundle.

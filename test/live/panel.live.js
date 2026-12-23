@@ -234,6 +234,8 @@ export default async function (session) {
     await shows(session, title, NOTHING);
     console.log(`control: ${NOTHING.join(' | ')}`);
 
+    // Passive voice is off at first.
+    await session.evaluate(() => window.proseTest.setRule('en.passive', true));
     await show(session, problems);
     await shows(session, problemsTitle, FOUND_PROBLEMS);
     // Thymer gives the lines under a heading later than all headings, so the order of the texts is left out here.

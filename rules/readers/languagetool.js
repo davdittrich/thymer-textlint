@@ -254,6 +254,12 @@ function ruleOf(e, shared) {
   return { ...rule, explains: true };
 }
 
+/** Whether an <example> holds a mistake. @param {Element} e */
+const isBad = (e) => e.hasAttribute('correction') || e.getAttribute('type') === 'triggers_error';
+
+/** The correct example sentences of a file, also those of entries without a rule here. @param {string} xml */
+export const correctExamples = (xml) => [...documentOf(xml).getElementsByTagName('example')].filter((e) => !isBad(e)).map((e) => e.textContent ?? '');
+
 /** @param {Element} e an <example> with a mistake */
 function badExample(e) {
   const text = e.textContent ?? '';
@@ -295,7 +301,6 @@ export function read(files, { name, language }) {
           try {
             if (group?.hasAttribute('min_prev_matches') || group?.hasAttribute('distance_tokens')) throw new Reason('It counts its matches in the whole text');
             const rule = ruleOf(e, group ? named(group, 'antipattern') : []);
-            const isBad = (/** @type {Element} */ x) => x.hasAttribute('correction') || x.getAttribute('type') === 'triggers_error';
             const examples = { bad: named(e, 'example').filter(isBad).map(badExample), good: named(e, 'example').filter((x) => !isBad(x)).map((x) => x.textContent ?? '') };
             if (!passes(rule, examples, spoken)) throw new Reason(FAILED);
             const on = ![category, group, e].some((part) => part && quiet(part));
