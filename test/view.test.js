@@ -114,6 +114,20 @@ test('a redraw keeps the focus on the same button, also if it moved or has anoth
   assert.equal(focus(root).textContent, 'Turn checking on');
 });
 
+test('a press after another key counts, also on the same button and at once', () => {
+  let checks = 0;
+  const check = all(draw({}, { ...none, onCheckNow: () => checks++ })).find((e) => e.textContent === 'Check this note');
+  check.click(0, 1000);
+  check.click(0, 1100);
+  assert.equal(checks, 1);
+  for (const key of ['Enter', ' ']) check.listeners.keydown({ key });
+  check.click(0, 1200);
+  assert.equal(checks, 1, 'the key that presses the button is no other key');
+  check.listeners.keydown({ key: 'Tab' });
+  check.click(0, 1300);
+  assert.equal(checks, 2);
+});
+
 test('two presses of Enter on "Replace" make one fix, and the focus never goes to another button that changes a text', () => {
   const calls = [];
   const actions = { ...none, onFix: (f) => calls.push(['fix', f]), onJump: (f) => calls.push(['jump', f]) };

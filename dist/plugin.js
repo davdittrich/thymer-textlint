@@ -6677,6 +6677,9 @@ they i`)
       if (detail === 0) Object.assign(pressed, { node, at: timeStamp });
       if (detail < 2 && !second) onClick();
     });
+    node.addEventListener("keydown", ({ key }) => {
+      if (key !== "Enter" && key !== " ") pressed.node = null;
+    });
     owners.set(node, owner);
     return node;
   }

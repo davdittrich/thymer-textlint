@@ -89,6 +89,8 @@ function button(doc, label, owner, onClick) {
     if (detail === 0) Object.assign(pressed, { node, at: timeStamp });
     if (detail < 2 && !second) onClick();
   });
+  // After another key, a press is a new one: "Add", a correction in the form, and "Add" again.
+  node.addEventListener('keydown', ({ key }) => { if (key !== 'Enter' && key !== ' ') pressed.node = null; });
   owners.set(node, owner);
   return node;
 }
