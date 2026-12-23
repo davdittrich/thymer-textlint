@@ -19,7 +19,7 @@ The tests create notes with the title "Prose scratch" and a number, and move the
 
 The runner skips a client that is not signed in and prints `NOT TESTED`. It does the same for the desktop app if the app already runs. Close it before a test. It does the same for the web if Thorium already runs: it never closes or changes a browser that it did not start. Any program with "thorium" in its command line counts as Thorium. The runner fails if it tested no client.
 
-In each workspace, the runner creates one empty plugin, "Prose helper", and enables hot reload on it. Both stay for the next run. If another plugin has hot reload, it gets it back after the run.
+In each workspace, the runner creates one empty plugin, "Prose helper", and enables hot reload on it. After the last test file it moves the plugin to the trash, also one that an earlier run left. After a killed run, the next one does it. `npm run dev` leaves the plugin there. If another plugin has hot reload, it gets it back after the run.
 
 The tests load their code into a plugin "Prose (test)". The runner empties it and moves it to the trash. After a restart of the app it creates a new one.
 

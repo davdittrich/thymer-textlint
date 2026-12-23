@@ -92,6 +92,16 @@ const giveBackHotReload = (saved) => {
   localStorage.removeItem(saved);
   return true;
 };
+/** Trashes each plugin with this name, also one that an earlier run left, and hot reload no longer points at it. Gives their number. */
+const trashHost = async (name, keys, saved) => {
+  const { data } = window.proseHelper;
+  const hosts = (await data.getAllGlobalPlugins()).filter((p) => p.getName() === name);
+  const isHost = (value) => hosts.some((p) => p.getGuid() === JSON.parse(value || '{}').guid);
+  if (isHost(JSON.parse(localStorage.getItem(saved) ?? '[]')[0]?.[1])) localStorage.removeItem(saved);
+  if (isHost(localStorage.getItem(keys[0]))) for (const key of localStorage.getItem(saved) ? [] : keys) localStorage.removeItem(key);
+  for (const host of hosts) host.trashPlugin();
+  return hosts.length;
+};
 const owned = (key) => JSON.parse(localStorage.getItem(key) ?? '[]');
 const createScratch = async (key) => {
   const collections = await window.proseHelper.data.getAllCollections();
@@ -290,7 +300,7 @@ async function withPlugin({ Runtime }, fn, ...args) {
   return result.value;
 }
 
-/** Points hot reload at the plugin "Prose helper", which it creates once. Never at a plugin of another project. */
+/** Points hot reload at the plugin "Prose helper", which it creates if it is missing. Never at a plugin of another project. */
 async function enableHotReload(client, evaluate, { timeoutMs, settleMs }) {
   if (await evaluate((key) => localStorage.getItem(key) !== null, HOT_RELOAD[0]) && await until(() => evaluate(hotReloadName), timeoutMs) === HELPER) return;
   // Thymer loads all plugins in one step. Before that step the helper would look absent, and a second one would follow.
@@ -484,7 +494,8 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
         await evaluate(savePanels, panels);
         await evaluate(saveSettings, ...settings);
       },
-      async close() {
+      /** @param {{ last?: boolean }} [options] last: no other file follows, so the helper goes too */
+      async close({ last = false } = {}) {
         const errors = [];
         for (const step of [
           // A test can stop while the page loads again.
@@ -495,6 +506,7 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
           () => restore(true),
           () => session.sweep(),
           answered,
+          async () => { if (last) console.log(`removed "${HELPER}": ${await evaluate(trashHost, HELPER, HOT_RELOAD, SAVED_HOT_RELOAD)}`); },
           async () => {
             if (!await evaluate(giveBackHotReload, SAVED_HOT_RELOAD)) return;
             await sleep(settleMs);
@@ -668,11 +680,13 @@ export async function runClients({ clients, files, env, log = console.log, ...op
         options.signal?.throwIfAborted();
         const { default: run, workspace } = await import(file);
         const session = await open({ env, workspace, connect, ...options });
+        let passes = false;
         try {
           await session.save();
           await run(session);
+          passes = true;
         } finally {
-          await session.close();
+          await session.close({ last: !passes || file === files.at(-1) });
         }
         log(`pass ${platform} ${file}`);
         passed++;

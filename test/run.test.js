@@ -187,6 +187,18 @@ test('creates "Prose helper" once and enables hot reload on it without a click',
   assert.equal(page.reloads(), 1);
 });
 
+test('trashes each "Prose helper" after the last file, also one of an earlier run, and no other plugin', async () => {
+  const page = fakePage();
+  page.plugins.push({ ...page.plugins.at(-1), guid: 'second' });
+  const files = ['1', '2'].map((n) => `data:text/javascript,export default async (session) => { await session.evaluate(() => window.proseHelper.ws + ${n}); }`);
+  const log = [];
+  await runClients({ clients: [['desktop', page.connect]], files, env: ENV, log: (line) => log.push(line), timeoutMs: 50, settleMs: 0 });
+  assert.deepEqual(page.plugins.map((p) => [p.name, p.trashed]), [['LanguageTool', false], ['Other plugin', false], ['Prose helper', true], ['Prose helper', true]]);
+  assert.equal(page.storage.has('hotreload-enabled'), false);
+  assert.equal(log.filter((line) => line.startsWith('pass')).length, 2);
+  assert.equal(page.plugins.length, 4, 'the second file uses the helper of the first one');
+});
+
 test('gives hot reload back to the plugin that had it, also after a stopped run', async () => {
   const page = fakePage({ hotReload: 'Other plugin' });
   page.storage.set('hotreload-code', 'their code');
