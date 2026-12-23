@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import vm from 'node:vm';
 import { setImmediate as flush, setTimeout as sleep } from 'node:timers/promises';
 import { closeProgram, connectOrStart, hiddenDesktop, hiddenWeb, open, runClients, startDesktop, startWeb, thymerTarget } from './live/run.js';
@@ -9,7 +12,11 @@ import { loadPlugin, reloadPage, removePlugin } from './live/plugin.js';
 import scratch from './live/scratch.live.js';
 import { addLines, findRecord } from './live/panel.live.js';
 
-const ENV = { PROSE_WORKSPACE_LT: 'Test LT', PROSE_WORKSPACE_ALONE: 'Test Alone', PROSE_DESKTOP_APP: '/opt/thymer' };
+const VARIABLES = { PROSE_WORKSPACE_LT: 'Test LT', PROSE_WORKSPACE_ALONE: 'Test Alone', PROSE_DESKTOP_APP: '/opt/thymer' };
+// The runner keeps files there. A test must never touch those of a live run.
+const STATE = mkdtempSync(join(tmpdir(), 'prose-run-test-'));
+test.after(() => rmSync(STATE, { recursive: true }));
+const ENV = { ...VARIABLES, XDG_STATE_HOME: STATE };
 
 /** A Thymer page: the globals that the runner's expressions reach, in their own realm. */
 function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restoresHotReload = true, signedOut = false, shown = ['foreign'], unsaved = 0 } = {}) {
@@ -57,15 +64,18 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
     getRecord: (guid) => (hidden-- <= 0 && records.get(guid)?.trashed === false ? records.get(guid) : null),
     // Thymer does not list a trashed plugin. It finds it by its ID until the app restarts.
     getAllGlobalPlugins: async () => plugins.filter((p) => !p.trashed).map(api),
-    getPluginByGuid: (guid) => plugins.filter((p) => p.guid === guid).map(api)[0] ?? null,
+    getPluginByGuid: (guid) => plugins.filter((p) => p.guid === guid && !p.unloaded).map(api)[0] ?? null,
     createGlobalPlugin: async () => api(plugin('New Plugin')),
   };
   // Thymer keeps the panels and their IDs when the page or the app starts again.
   const panels = [];
   let lastPanel = 0;
+  // The list of plugins in Thymer 1.0.20 loads those from the trash when the user shows them.
+  const trashButton = ({ type, subId }) => (selector) => (type === 'dialog_container' && subId === 'plugins-dialog' && selector === '[event=onShowTrashed]'
+    ? { click: () => plugins.forEach((p) => { p.unloaded = false; }) } : null);
   const panel = (rootId) => {
     let navigation = { type: 'edit_panel', rootId, subId: null, workspaceGuid: 'ws1', state: { positions: ['private'] } };
-    const p = { getId: () => `panel-${id}`, getNavigation: () => navigation, navigateTo: (to) => { navigation = to; }, getActiveRecord: () => ({ guid: navigation.rootId }) };
+    const p = { getId: () => `panel-${id}`, getNavigation: () => navigation, navigateTo: (to) => { navigation = to; }, getElement: () => ({ querySelector: trashButton(navigation) }), getActiveRecord: () => ({ guid: navigation.rootId }) };
     const id = ++lastPanel;
     return p;
   };
@@ -127,13 +137,19 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
     },
     close: async () => {},
   };
-  return { client, records, panels, plugins, storage, pushed, calls, reloads: () => reloads, hideRecords: (reads) => { hidden = reads; }, pause: (event) => paused(event), connect: async () => client };
+  /** The app ends and starts again: the page forgets its timers and its trashed plugins. */
+  const restart = () => {
+    clearTimeout(globals.proseLtTimer);
+    for (const p of plugins) p.unloaded = p.trashed;
+    delete globals.proseHelper;
+  };
+  return { restart, client, records, panels, plugins, storage, pushed, calls, reloads: () => reloads, hideRecords: (reads) => { hidden = reads; }, pause: (event) => paused(event), connect: async () => client };
 }
 
 const openOn = (page, more) => open({ env: ENV, connect: page.connect, timeoutMs: 50, settleMs: 0, ...more });
 
 test('refuses to run when a workspace variable is missing, before it connects', async () => {
-  for (const name of Object.keys(ENV)) {
+  for (const name of Object.keys(VARIABLES)) {
     let connected = false;
     await assert.rejects(open({ env: { ...ENV, [name]: '' }, connect: async () => { connected = true; } }), new RegExp(name));
     assert.equal(connected, false);
@@ -459,6 +475,24 @@ test('stops and starts LT, also after a run that left it stopped', async () => {
   assert.equal(page.plugins[0].trashed, true);
   await openOn(page, { workspace: 'LT' });
   assert.equal(page.plugins[0].trashed, false);
+});
+
+test('the next run takes the same LT out of the trash when the app ended while LT was off', async () => {
+  const page = fakePage({ shown: ['note-a'], workspace: 'Test LT' });
+  const session = await openOn(page, { workspace: 'LT' });
+  await session.setLt(false);
+  const count = page.plugins.length;
+  page.restart();
+  // Chromium writes the storage of a page to the disk some seconds later, so a killed app can lose what the runner put there.
+  page.storage.clear();
+  page.storage.set('hotreload-enabled', JSON.stringify({ wsguid: 'ws1', guid: page.plugins.find((p) => p.name === 'Prose helper').guid }));
+  await openOn(page, { workspace: 'LT' });
+  assert.deepEqual([page.plugins[0].name, page.plugins[0].trashed, page.plugins.length], ['LanguageTool', false, count]);
+  assert.deepEqual(showing(page), ['note-a']);
+  // The run is over for LT: when the owner puts it in the trash, it stays there.
+  page.plugins[0].trashed = true;
+  await openOn(page, { workspace: 'LT' });
+  assert.equal(page.plugins[0].trashed, true);
 });
 
 test('starts LT again without the runner, 30 seconds after the last stop', async (t) => {

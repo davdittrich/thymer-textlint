@@ -70,7 +70,7 @@ In each workspace, the runner creates one empty plugin, "Prose helper", and enab
 
 The tests load their code into a plugin "Prose (test)". The runner empties it and moves it to the trash. After a restart of the app it creates a new one.
 
-Some tests stop LanguageTool for a moment and start it again. If the runner stops in between, the open page starts LanguageTool after 30 seconds. Do not close the app before that: the runner cannot restore LanguageTool after a restart.
+Some tests stop LanguageTool for a moment and start it again. If the runner stops in between, the open page starts LanguageTool after 30 seconds. If the app closes before that, LanguageTool stays in the trash until the next run takes it out. For this, the runner keeps its ID in a file in `~/.local/state/thymer-prose-live`.
 
 The runner uses debugger port 9222 for the browser and 9223 for the desktop app. Any local program can control Thymer through an open debugger port. The runner closes the programs that it started, so do not start Thorium while the runner tests the web: it would open on the hidden screen. If you stop a run with Ctrl+C, the runner cleans up and closes both. This can last a minute. A second Ctrl+C ends both at once. After a `SIGKILL` of the runner, end the program `gamescope` yourself.
 

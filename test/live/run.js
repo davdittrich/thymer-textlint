@@ -1,6 +1,6 @@
 // The runner of the tests inside Thymer: node test/live/run.js [file]. See "Inside Thymer" in the design.
 import { spawn, spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync, readlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -19,6 +19,9 @@ const KEY_CODES = { Backspace: 8, Tab: 9, Enter: 13, Escape: 27, ' ': 32, End: 3
 // Thymer drops a write when the page closes right after it (thymer-jira, docs/probe-results.md, kvl7.69).
 const SETTLE_MS = 10000;
 const notTested = (reason) => Object.assign(new Error(reason), { code: 'NOT_TESTED' });
+
+/** The files that the runner keeps between two runs. @param {Record<string, string | undefined>} env */
+const stateDir = (env) => join(env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'thymer-prose-live');
 
 /** @param {{ type: string, url: string }[]} targets the first page of a Thymer account */
 export const thymerTarget = (targets) => targets.find((t) => t.type === 'page' && URL.canParse(t.url)
@@ -168,16 +171,30 @@ const savePlaceholder = (key) => {
 const removePlaceholder = (key) => {
   if (JSON.parse(localStorage.getItem(key) ?? 'null')?.username === 'placeholder') localStorage.removeItem(key);
 };
-const switchLt = async (key, on) => {
-  const { data } = window.proseHelper;
-  const guid = localStorage.getItem(key) ?? (await data.getAllGlobalPlugins()).find((p) => p.getName() === 'LanguageTool')?.getGuid();
-  const plugin = guid && data.getPluginByGuid(guid);
-  if (!plugin) throw new Error('no plugin "LanguageTool" in this workspace');
+const findLt = async () => {
+  const lt = (await window.proseHelper.data.getAllGlobalPlugins()).find((p) => p.getName() === 'LanguageTool');
+  if (!lt) throw new Error('no plugin "LanguageTool" in this workspace');
+  return lt.getGuid();
+};
+const switchLt = async (guid, on) => {
+  const { data, ui, ws } = window.proseHelper;
+  let plugin = data.getPluginByGuid(guid);
+  if (!plugin && on) {
+    // After a restart, the SDK finds a trashed plugin only when the list of plugins has shown it (read in the code of Thymer 1.0.20).
+    const panel = await ui.createPanel({ afterPanel: ui.getPanels().at(-1) });
+    panel.navigateTo({ type: 'dialog_container', rootId: null, subId: 'plugins-dialog', workspaceGuid: ws, state: {} });
+    for (let i = 0; !plugin && i < 100; i++) {
+      panel.getElement()?.querySelector('[event=onShowTrashed]')?.click();
+      plugin = data.getPluginByGuid(guid);
+      if (!plugin) await new Promise((done) => setTimeout(done, 100));
+    }
+    ui.closePanel(panel);
+  }
+  if (!plugin) throw new Error('Thymer does not find the plugin "LanguageTool", also not in the trash');
   clearTimeout(window.proseLtTimer);
   if (on) plugin.untrashPlugin();
   else {
-    localStorage.setItem(key, guid);
-    // The page starts LT itself if the runner dies: after a restart of the app, Thymer no longer finds a trashed plugin.
+    // The page starts LT itself if the runner dies.
     // shortcut: a test has 30 seconds without LT. Raise this when a test needs more.
     window.proseLtTimer = setTimeout(() => plugin.untrashPlugin(), 30000);
     plugin.trashPlugin();
@@ -186,7 +203,6 @@ const switchLt = async (key, on) => {
     if (i === 100) throw new Error(`LanguageTool did not ${on ? 'start' : 'stop'}`);
     await new Promise((done) => setTimeout(done, 100));
   }
-  if (on) localStorage.removeItem(key);
 };
 
 /** The findings of LT in a request: one for each "mistaek", a made-up word of the speed test. @param {string} [postData] */
@@ -364,7 +380,8 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
 
     const notes = `thymer-prose-live:${ws}:notes`;
     const credentials = `thymer-lt:${ws}:creds`;
-    const stoppedLt = `thymer-prose-live:${ws}:lt`;
+    // The ID of LT while it is off. A file, because Chromium writes the storage of a page to the disk some seconds later.
+    const stoppedLt = join(stateDir(env), `lt-${ws}`);
     const panels = `thymer-prose-live:${ws}:panels`;
     const restore = async (fresh) => {
       // Thymer shows a change of a panel a moment later.
@@ -425,10 +442,19 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
       publish: (version) => { net.newest = version; },
       /** The requests of the update notice, from the first one. */
       asked: () => [...net.asked],
-      setLt: (on) => evaluate(switchLt, stoppedLt, on),
+      /** Stops or starts LT. If the run is killed in between, the next `open` starts it. @param {boolean} on */
+      async setLt(on) {
+        const guid = existsSync(stoppedLt) ? readFileSync(stoppedLt, 'utf8') : await evaluate(findLt);
+        if (!on) {
+          mkdirSync(stateDir(env), { recursive: true });
+          writeFileSync(stoppedLt, guid);
+        }
+        await evaluate(switchLt, guid, on);
+        if (on) rmSync(stoppedLt, { force: true });
+      },
       /** Removes what this run or a stopped one left, except the panels. */
       async sweep() {
-        if (await evaluate((key) => localStorage.getItem(key) !== null, stoppedLt)) await session.setLt(true);
+        if (existsSync(stoppedLt)) await session.setLt(true);
         for (const guid of await evaluate(owned, notes)) await evaluate(trashScratch, notes, guid);
         await evaluate(removePlaceholder, credentials);
       },
