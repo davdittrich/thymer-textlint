@@ -26,7 +26,8 @@ const READERS = { diction, german, languagetool, lists, proselint, slopless, val
  *   notices: { licence: string, copyright: string, file: string, archive?: string, note?: string }[] }} Source */
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
- *   corrected?: Record<string, string>, slow?: Record<string, string>, off?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay. off: rules that are off at first, each with its rate or a wrong result */
+ *   corrected?: Record<string, string>, slow?: Record<string, string>, off?: Record<string, string>,
+ *   dropped?: Record<string, Record<string, string>>, except?: Record<string, string[]> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay. off: rules that are off at first, each with its rate or a wrong result. dropped: by rule, each replacement that never fits, with a wrong result. except: by rule, more phrases in which it finds nothing */
 /** @typedef {(import('../src/engine.js').CodeRule | (import('../src/engine.js').LineRule & { scope?: undefined })) & { from: string[], lt?: boolean, beside?: string[] }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries. beside: entries that also keep the rules of the reader */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], from: string[], on: boolean, lt?: boolean, fix?: import('../src/engine.js').Fix[], message?: import('../src/engine.js').Fix }} WordRule */
 /** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, lt?: boolean }} LineRule */
@@ -176,6 +177,17 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     const rule = Object.values(rules).flat().find((r) => r.id === id);
     if (!rule?.on) throw new Error(`"${id}" in "off" of decisions.json has no effect: no rule with this ID is on`);
     rule.on = false;
+  }
+  for (const [id, wrong] of Object.entries(decisions.dropped ?? {})) for (const value of Object.keys(wrong)) {
+    const rule = Object.values(rules).flat().find((r) => r.id === id);
+    const fix = rule && 'fix' in rule ? rule.fix?.filter((f) => f !== value) : undefined;
+    if (!rule || !('fix' in rule) || !fix?.length || fix.length === rule.fix?.length) throw new Error(`"${value}" of ${id} in "dropped" of decisions.json is not one of several replacements of a rule`);
+    rule.fix = fix;
+  }
+  for (const [id, phrases] of Object.entries(decisions.except ?? {})) {
+    const [language, rule] = Object.entries(rules).flatMap(([name, list]) => list.filter((r) => r.id === id).map((r) => /** @type {const} */ ([name, r])))[0] ?? [];
+    if (!rule || !('pattern' in rule)) throw new Error(`"${id}" in "except" of decisions.json is no rule with a pattern`);
+    rule.not = [...(rule.not ?? []), ...phrases.map((phrase) => positions(phrase, language))];
   }
   const found = Object.keys(coverage);
   for (const [entry, id] of [...Object.entries(covered), ...beside]) if (!found.some((name) => name === entry || name.startsWith(`${entry}:`))) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);

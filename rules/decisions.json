@@ -103,7 +103,11 @@
     "languagetool-en-grammar": "lt-grammar",
     "languagetool-en-style": "lt-style"
   },
-  "defaultOn": ["repeat", "pairs", "sections"],
+  "defaultOn": [
+    "repeat",
+    "pairs",
+    "sections"
+  ],
   "replaces": {
     "retext-simplify": true,
     "alex:equality": false,
@@ -1302,6 +1306,100 @@
     "en.in-addition": "wrong: In addition to tea, we have milk.",
     "en.retext-simplify.list.ab5cba88": "wrong: a number, i.e. a digit",
     "lt.en.EN_ELLIPSIS.1": "wrong: This is… not what I expected.",
-    "lt.en.MAC_OS.1": "wrong: classic Mac OS"
+    "lt.en.MAC_OS.1": "wrong: classic Mac OS",
+    "en.allocate": "wrong: The program divides memory for the list.",
+    "en.limited-number": "wrong: a limits of seats",
+    "en.evidenced": "wrong: as showed by the data",
+    "en.approximate": "wrong: Enter an about date.",
+    "en.attain": "wrong: She wants to meet the title.",
+    "en.with-respect-to": "wrong: Sort it on the other parts.",
+    "en.relative-to": "wrong: It moves about the wall.",
+    "en.attributable-to": "wrong: The delay is because the rain.",
+    "en.in-view-of": "wrong: Since the rain, we stayed.",
+    "en.thereof": "wrong: We paid for the use its.",
+    "en.took-advantage-of": "wrong: She preyed on the offer.",
+    "en.appreciable": "wrong: a many difference",
+    "en.in-lieu-of": "wrong: milk instead cream",
+    "en.incumbent-upon": "wrong: It is must you to pay.",
+    "en.it-is-essential": "wrong: Must that he pays.",
+    "en.in-the-amount-of": "wrong: an increase for rain",
+    "en.type": "wrong: a of tea"
+  },
+  "dropped": {
+    "en.require": {
+      "must": "These must help."
+    },
+    "en.notify": {
+      "let know": "They let know users."
+    },
+    "en.feasible": {
+      "can be done": "It is can be done."
+    },
+    "en.determine": {
+      "figure": "Figure the price."
+    },
+    "en.subsequent": {
+      "after": "the after runs",
+      "then": "a then run"
+    },
+    "en.subsequently": {
+      "after": "He was after hired."
+    },
+    "en.on-the-other-hand": {
+      "so": "Coffee is hot. So, ice is cold."
+    },
+    "en.on-the-contrary": {
+      "so": "It is not hot. So, it is cold."
+    },
+    "en.accompany": {
+      "with": "Adults with the children."
+    },
+    "en.attained": {
+      "met": "She met the title."
+    },
+    "en.attains": {
+      "meets": "She meets the title."
+    },
+    "en.attaining": {
+      "meeting": "She dreams of meeting the title."
+    },
+    "en.reflect": {
+      "say": "Mirrors say light."
+    },
+    "en.aggregate": {
+      "add": "the add cost"
+    },
+    "en.provide": {
+      "say": "They say tea."
+    },
+    "en.purchase": {
+      "sale": "I want to sale a car."
+    },
+    "en.proceed": {
+      "do": "We do with the work.",
+      "try": "We try with the work."
+    },
+    "en.due-to-the-fact-that": {
+      "due to": "due to he was late"
+    },
+    "en.in-order-that": {
+      "for": "for he can rest"
+    }
+  },
+  "except": {
+    "lt.de.AN_AM.1": [
+      "an einen",
+      "an diesen",
+      "an jenen",
+      "an jeden",
+      "an keinen",
+      "an welchen",
+      "an meinen",
+      "an deinen",
+      "an seinen",
+      "an ihren",
+      "an unseren",
+      "an euren"
+    ]
   }
 }

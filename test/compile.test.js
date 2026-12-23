@@ -50,6 +50,16 @@ test('a rule that "off" names stays in the plugin and is off', () => {
   assert.throws(() => run([['words', 'very']], { decisions: { off: { 'en.very': '9' } } }), /"en\.very" in "off"/);
 });
 
+test('"dropped" removes one replacement, and "except" adds an exception', () => {
+  const rule = (decisions) => run([['long', 'needs', { pattern: 'needs', fix: ['must', 'wants'] }]], { decisions: { replaces: { one: true }, ...decisions } }).rules.en[0];
+  assert.deepEqual(rule({ dropped: { 'en.needs': { must: 'It must help.' } } }).fix, ['wants']);
+  assert.throws(() => rule({ dropped: { 'en.needs': { has: '9' } } }), /"has" of en\.needs in "dropped"/);
+  assert.throws(() => rule({ dropped: { 'en.needs': { must: '9', wants: '9' } } }), /"wants" of en\.needs in "dropped"/);
+  assert.throws(() => rule({ dropped: { 'en.lost': { must: '9' } } }), /"must" of en\.lost in "dropped"/);
+  assert.deepEqual(rule({ except: { 'en.needs': ['he needs'] } }).not, [['he', 'needs']]);
+  assert.throws(() => rule({ except: { 'en.lost': ['he needs'] } }), /"en\.lost" in "except"/);
+});
+
 test('a pattern with other signs or positions gets an ID with the hash of its entry', () => {
   const { rules: { en } } = run([['long', 'no pain, no gain'], ['long', 'so', { pattern: [{ word: [{ at: 'start' }] }, 'so'], not: ['so far'] }]]);
   // printf 'no pain, no gain' | sha256sum, and the same for "so"
@@ -461,6 +471,10 @@ test('the committed files hold each entry of the included sources once', () => {
   });
   assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
   assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
+  // A replacement that never fits is gone, also where the rule has a second one.
+  const swaps = (language, text) => createEngine({ rules: json(`built/${language}.json`).filter((r) => r.on), groups: {}, language }).lines([text])[0].flatMap((m) => m.replacements.map((r) => r.value));
+  assert.deepEqual(['They allocate memory.', 'It moves relative to the wall.', 'a type of tea', 'milk in lieu of cream', 'These require help.', 'They notify users.', 'They provide tea.'].map((text) => swaps('en', text)), [[], [], [], [], ['need'], ['tell'], ['give', 'offer']]);
+  assert.deepEqual(['Wir denken an einen Montag.', 'Wir denken an diesen Montag.', 'Wir kommen an Montag.', 'Wir kommen an letzten Montag.'].map((text) => swaps('de', text)), [[], [], ['am'], ['am']]);
   // The rest are advice: only a replacement turns a rule of these lists on.
   const company = (/** @type {string} */ id) => /^vale-(?:microsoft|google|redhat|elastic):/.test(id);
   // A replacement that LanguageTool has off joins the rule and turns nothing on.
