@@ -698,6 +698,12 @@ test('a dismissal hides the same text of that rule in that line, and an allowed 
   assert.deepEqual([log.requests.length, log.notes.length, log.states.length], [requests, notes, states]);
 });
 
+test('an allowed word does not hide a finding that marks more than its text', async () => {
+  const lines = [line('l1', 'A plan', { type: 'heading', level: 1 }), line('l2', 'We utilize it.')];
+  const { log } = await opened({ note: { title: '', lines }, settings: { allowed: ['A', 'utilize'] }, whole: async (request) => wholeAnswer(request) });
+  assert.deepEqual(log.findings.at(-1)[1].map((f) => [f.ruleId, f.matchedText]), [['any.heading', 'A']]);
+});
+
 test('a hidden finding stays hidden in the next check, also one for the whole note', async () => {
   const lines = [line('l1', 'Plan', { type: 'heading', level: 1 }), line('l2', 'We utilize it.')];
   const settings = {};

@@ -1211,7 +1211,7 @@ createStore(storage, workspaceId, onReset)  // onReset(name): a damaged entry wa
 | `general` | `{ checking: true, languageTool: "auto", undecided: "ask", updateNotice: false }`. `languageTool` is `auto`, `on` or `off`. `undecided` is `ask`, `en` or `de` |
 | `rules` | `{ state: { "<rule or group ID>": false }, limits: { commasEn: 4 } }`. A group has `false`, `true` or no entry, a rule the same. An absent ID means "as delivered" |
 | `own` | `[{ id, text, regex, fix, message, language, off }]` |
-| `allowed` | `["word"]`: a finding on exactly this text is hidden |
+| `allowed` | `["word"]`: a finding on exactly this text is hidden, but not one on a whole sentence, section or note |
 | `dismissed` | `["<note ID>:<line ID>:<rule ID>:<text>"]`, the key that LT uses. It hides the same text of that rule in that line. At most 5,000, and the oldest goes first |
 | `languages` | `{ "<note ID>": "de" }` |
 

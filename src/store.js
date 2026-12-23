@@ -6,7 +6,7 @@ import { refusal } from './own.js';
 /**
  * languageTool: the rules that LanguageTool also reports are off while it runs, always on, or always off.
  * undecided: the language of a note that has too few common words. updateNotice: look for a newer version at each start. languages: what the user chose, by note ID.
- * state: what the user chose for a rule or a group, by its ID. An absent one is as delivered. limits: those that the user changed. allowed: a finding on exactly this text is hidden.
+ * state: what the user chose for a rule or a group, by its ID. An absent one is as delivered. limits: those that the user changed. allowed: a finding on exactly this text is hidden, but not one on a whole sentence, section or note.
  * own: the patterns of the user.
  * dismissed: the keys of hidden findings, from `dismissalKey` in checker.js.
  * @typedef {{

@@ -1,7 +1,7 @@
 // @ts-check
 // Draws the panel from its arguments alone. Each text of a note or a source goes in through textContent, never as HTML.
 import { TITLE } from 'thymer-languagetool/src/text.js';
-import { hasFix } from './checker.js';
+import { hasFix, isWhole } from './checker.js';
 import { isLimit, isList, isShare } from './limits.js';
 import { refusal } from './own.js';
 
@@ -171,11 +171,10 @@ function items(root, { id, findings }, actions) {
 
 /** The actions that quiet a finding. @param {Document} doc @param {import('./checker.js').Finding} finding @param {Omit<CardActions, 'onFix'>} actions */
 function quiet(doc, finding, actions) {
-  const { id, ruleId, shortMessage } = finding;
+  const { id, ruleId } = finding;
   return [
     button(doc, 'Ignore here', `ignore ${id}`, () => actions.onIgnore(finding)),
-    // Such a finding marks only the first word of its sentence, section or note.
-    ...(shortMessage === 'whole' ? [] : [button(doc, 'Always allow this word', `allow ${id}`, () => actions.onAllowWord(finding))]),
+    ...(isWhole(finding) ? [] : [button(doc, 'Always allow this word', `allow ${id}`, () => actions.onAllowWord(finding))]),
     button(doc, 'Turn off this rule', `rule ${id}`, () => actions.onRule(ruleId, false)),
   ];
 }

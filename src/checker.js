@@ -46,6 +46,9 @@ const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.li
 /** LT also sets `fixable` for a match without a replacement. @param {Finding} f */
 export const hasFix = (f) => f.fixable && f.replacements.length > 0;
 
+/** The finding marks only the first word of a sentence, a section or a note, so its text says nothing about it. @param {Finding} f */
+export const isWhole = (f) => f.shortMessage === 'whole';
+
 /** The key of a dismissal: the same text of the rule in the line. Copy of `ignoreKey` in LT's checker.js. @param {Finding} f */
 export const dismissalKey = (f) => `${f.recordId}:${f.lineId ?? TITLE}:${f.ruleId}:${f.matchedText}`;
 
@@ -189,7 +192,7 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
   function pass(noteId, note) {
     const { allowed, dismissed } = settings();
     const [words, keys] = [new Set(allowed), new Set(dismissed)];
-    const all = [...note.lines.values()].flatMap((l) => (skip(l) ? [] : [...l.findings, ...l.whole])).filter((f) => !words.has(f.matchedText) && !(keys.size && keys.has(dismissalKey(f))));
+    const all = [...note.lines.values()].flatMap((l) => (skip(l) ? [] : [...l.findings, ...l.whole])).filter((f) => (isWhole(f) || !words.has(f.matchedText)) && !(keys.size && keys.has(dismissalKey(f))));
     onFindings(noteId, [...all.filter(hasFix), ...all.filter((f) => !hasFix(f))]);
   }
 
