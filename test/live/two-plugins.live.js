@@ -1,4 +1,4 @@
-// T5: the underlines and the cards of Prose and LT on one word. LT is the installed plugin, and the runner answers its requests.
+// T5: the underlines and the cards of Prose and LT on one word. CUJ 8: the rules that LT also reports go while it runs. LT is the installed plugin, and the runner answers its requests.
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
@@ -231,7 +231,7 @@ export default async function (session) {
     await install(session);
     await show(session, note);
     const { code, css, conf } = await build();
-    await loadPlugin(session, { code: code + expose([], RULES), css, conf: JSON.parse(conf) });
+    await loadPlugin(session, { code: code + expose([], RULES, true), css, conf: JSON.parse(conf) });
     await until(() => session.evaluate(() => Boolean(window.proseTest)), 'the plugin starts');
     await underlined('prose-issue');
     await underlined('lt-issue');
@@ -333,6 +333,43 @@ export default async function (session) {
     await session.tap(...middle(await button()));
     await until(() => session.evaluate((id) => { const now = window.proseTest.states.get(id); return now !== window.proseCards.state && now.kind === 'done'; }, note), 'the tap on "Check this note" starts a check');
     console.log('  a tap on "Check this note" in the panel: the note is checked again');
+
+    console.log('CUJ 8: LT stops, starts late, and starts again at once');
+    await session.size(null);
+    await until(async () => String(await pageSize()) === String(size), 'the page has its old size');
+    await setLine(OTHER, 'This is an adequate enough plan.');
+    await session.evaluate(() => { window.proseTest.same = true; });
+    /** The rules that report in the line, their replacements, the underlined text, whether the rules of the test still report, and what the panel says about LT. */
+    const beside = () => session.evaluate((id, line) => {
+      const { same, findings } = window.proseTest;
+      const all = findings.get(id) ?? [];
+      document.querySelector(`.listitem[data-guid="${line}"]`)?.scrollIntoView({ block: 'center' });
+      const panel = document.querySelector('.prose-host').shadowRoot.querySelector('.prose-panel').textContent;
+      return JSON.stringify([
+        all.filter((f) => f.lineId === line).map((f) => [f.ruleId, ...f.replacements]), window.proseCards.word('prose-issue', line)?.text ?? null,
+        all.some((f) => f.ruleId === 'any.test-same'), panel.includes('Rules that LanguageTool also reports are off, because LT is active.'), /LanguageTool|LT/.test(panel), same,
+      ]);
+    }, note, ids[OTHER]);
+    const ON = JSON.stringify([[], null, true, true, true, true]);
+    const ALONE = JSON.stringify([[['en.adequate-enough', 'adequate']], 'adequate enough', true, false, false, true]);
+    const becomes = async (state, what) => {
+      let now;
+      await until(async () => { now = await beside(); return now === state; }, what).catch((error) => { throw new Error(`${error.message}. It is ${now}`); });
+      console.log(`  ${what}: ${now}`);
+    };
+    await becomes(ON, 'with LT, only our other rules report');
+    try {
+      await session.setLt(false);
+      await becomes(ALONE, 'without LT, Prose finds the mistake, and says nothing about LT');
+      await session.setLt(true);
+      await becomes(ON, 'after a late start of LT');
+      await session.setLt(false);
+    } finally {
+      await session.setLt(true);
+    }
+    // Longer than the time between two looks at LT, and a check.
+    await sleep(4000);
+    await becomes(ON, 'after LT stopped and started at once');
     assert.deepEqual(await texts(), expected, 'a plugin changed the note');
   } finally {
     await session.size(null);

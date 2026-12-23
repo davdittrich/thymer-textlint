@@ -6,6 +6,9 @@ import { isLimit, isList, isShare } from './limits.js';
 import { refusal } from './own.js';
 
 const LANGUAGES = { en: 'English', de: 'German' };
+/** The setting for the rules that LanguageTool also reports, and its choices. */
+const LT_LABEL = 'Rules that LanguageTool also reports';
+const LT_CHOICES = { auto: 'Automatic', on: 'Always on', off: 'Always off' };
 /** A list shows so many findings or rules, and so many more after each click. A long list blocks the page. */
 const STEP = 100;
 /** No export has so many bytes, because a browser stores less than that. */
@@ -18,7 +21,7 @@ const ownForm = (own) => [own?.regex ? 'regex' : 'phrase', own?.text ?? '', own?
 /** @typedef {'auto' | 'en' | 'de'} Choice */
 /** all: each rule of the group. recommended: each one as delivered. @typedef {'off' | 'recommended' | 'all'} GroupState */
 /** @typedef {{ id: string, title: string, state: GroupState, findings: import('./checker.js').Finding[] }} Group */
-/** on: the worker uses it. @typedef {{ id: string, title: string, on: boolean }} Rule */
+/** on: the worker uses it. ltOff: it is off because LanguageTool also reports it. @typedef {{ id: string, title: string, on: boolean, ltOff?: boolean }} Rule */
 /** @typedef {{ id: string, title: string, state: GroupState, rules: Rule[] }} RuleGroup */
 /** An entry of the list "Turned off". group: it is a group. groupOff: the group of the rule is off too. @typedef {{ id: string, title: string, group: boolean, groupOff?: boolean }} Off */
 /**
@@ -214,9 +217,9 @@ function turnedOff(doc, off, actions) {
 }
 
 /** @param {Document} doc @param {Rule} rule @param {boolean} groupOff @param {Actions} actions */
-function ruleItem(doc, { id, title, on }, groupOff, actions) {
-  const node = button(doc, groupOff ? 'Group is off' : on ? 'Turn off' : 'Turn on', `on ${id}`, () => actions.onRule(id, !on));
-  node.disabled = groupOff;
+function ruleItem(doc, { id, title, on, ltOff }, groupOff, actions) {
+  const node = button(doc, groupOff ? 'Group is off' : ltOff ? 'Off beside LanguageTool' : on ? 'Turn off' : 'Turn on', `on ${id}`, () => actions.onRule(id, !on));
+  node.disabled = groupOff || Boolean(ltOff);
   return el(doc, 'li', '', [el(doc, 'p', title), node]);
 }
 
@@ -236,6 +239,13 @@ function languages(doc, choice, actions) {
   node.value = choice;
   node.addEventListener('change', () => actions.onLanguage(/** @type {Choice} */ (node.value)));
   owners.set(node, 'language');
+  return node;
+}
+
+/** The setting for the rules that LanguageTool also reports. @param {Document} doc @param {Actions} actions */
+function ltChoice(doc, actions) {
+  const node = select(doc, LT_CHOICES);
+  node.addEventListener('change', () => actions.onGeneral({ languageTool: /** @type {keyof typeof LT_CHOICES} */ (node.value) }));
   return node;
 }
 
@@ -310,12 +320,13 @@ function status({ kind, language, detail }, groups) {
 /**
  * @param {HTMLElement} root the <div class="prose-panel"> in the shadow root
  * @param {{ title: string, state?: import('./checker.js').State, languageChoice: Choice, notices: string[], notice: string,
- *   waiting: boolean, undoTitle: string | null, groups: Group[], off: Off[] }} model
+ *   waiting: boolean, undoTitle: string | null, groups: Group[], off: Off[], ltOff: boolean }} model
  *   title: of the shown note. notices: what happened to the settings. notice: the counts of the last action. waiting: an action waits or writes.
- *   undoTitle: the title of the note that a revert would change, or null. off: the groups and rules that the user turned off
+ *   undoTitle: the title of the note that a revert would change, or null. off: the groups and rules that the user turned off.
+ *   ltOff: the rules that LanguageTool also reports are off because it runs
  * @param {Actions} actions
  */
-export function renderPanel(root, { title, state, languageChoice, notices, notice, waiting, undoTitle, groups, off: list }, actions) {
+export function renderPanel(root, { title, state, languageChoice, notices, notice, waiting, undoTitle, groups, off: list, ltOff }, actions) {
   const doc = root.ownerDocument;
   const messages = notices.map((text) => el(doc, 'p', text));
   const action = waiting || notice ? [el(doc, 'p', waiting ? 'Waiting for a pause in typing.' : notice)] : [];
@@ -337,6 +348,16 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
       const revert = button(doc, `Revert last change${undoTitle === null ? '' : ` in "${undoTitle}"`}`, 'revert', () => actions.onRevert());
       revert.disabled = undoTitle === null;
       return [revert];
+    }),
+    ...part('languagetool', ltOff, () => {
+      if (!ltOff) return [];
+      const choice = ltChoice(doc, actions);
+      choice.ariaLabel = LT_LABEL;
+      // Only "Automatic" follows LanguageTool.
+      choice.value = 'auto';
+      // Another choice removes this element, and the focus then goes to the button "Settings".
+      owners.set(choice, 'tab');
+      return [el(doc, 'p', `${LT_LABEL} are off, because LT is active.`), choice];
     }),
     ...settings,
   ];
@@ -365,7 +386,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 /**
  * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''.
  * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number | string[] }[],
- *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
+ *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
  */
 
 /**
@@ -458,6 +479,7 @@ export function renderSettings(root, model, actions) {
     input.addEventListener('change', () => actions.onGeneral({ undecided: /** @type {'ask' | 'en' | 'de'} */ (input.value) }));
     return input;
   });
+  const languageTool = field(LT_LABEL, model.general.languageTool, () => ltChoice(doc, actions));
   const update = field('Look for a newer version at each start', model.general.updateNotice ? 'on' : 'off', () => {
     const input = select(doc, { off: 'Off', on: 'On' });
     input.addEventListener('change', () => actions.onGeneral({ updateNotice: input.value === 'on' }));
@@ -512,6 +534,11 @@ export function renderSettings(root, model, actions) {
     ...limits,
     ...part('language', '', () => [el(doc, 'h3', 'Language')]),
     undecided.label,
+    ...part('languagetool', '', () => [
+      el(doc, 'h3', 'LanguageTool'),
+      el(doc, 'p', 'With "Automatic", Prose turns these rules off while the plugin LanguageTool runs, and on again when it stops.'),
+    ]),
+    languageTool.label,
     ...part('update', '', () => [
       el(doc, 'h3', 'Updates'),
       el(doc, 'p', 'If this is on, Prose asks GitHub for the number of the newest version at each start, and a message says if it is newer than yours. The request holds nothing from your notes or settings.'),

@@ -8,11 +8,12 @@ const PLAIN = 'We do this to win.';
 const GERMAN = 'Das ist sehr gut, und wir tun es in order to win.';
 // Thymer drops a write when the page closes right after it.
 const SETTLE_MS = 10000;
-/** Code after the bundle: the SDK cannot run a command, so a test reaches the instance. It also turns on all rules of these files, as "en", and adds the rules `more`. @param {string[]} files @param {object[]} [more] */
-export const expose = (files, more = []) => `
+/** Code after the bundle: the SDK cannot run a command, so a test reaches the instance. It also turns on all rules of these files, as "en", and adds the rules `more`. Without `beside`, LT counts as not active, so the tests find the same in each workspace. @param {string[]} files @param {object[]} [more] @param {boolean} [beside] */
+export const expose = (files, more = [], beside = false) => `
 plugins = { Plugin: class Plugin extends plugins.Plugin {
   onLoad() { super.onLoad(); window.proseTest = this; }
   onUnload() { super.onUnload(); delete window.proseTest; }
+  ${beside ? '' : 'watchLt() {}'}
   configure() {
     const { configure } = this.client;
     const on = (rules) => rules.replaceAll('"on":false', '"on":true');

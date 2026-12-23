@@ -1032,7 +1032,7 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `en.mixed-quotes` | `note` | `signs` | | `Openly/QuoteType` | Straight and curly marks in one note |
 | `en.sentence-marks` | `line` | `signs` | Yes | The three sentence checks of `rousseau`, `Microsoft/SentenceCase`, `Google/ListCapitalization`, and the missing space of the `Spacing` files of Microsoft, Google and Red Hat | No space before the start, a space before the full stop, and a small first letter. Each problem has its own message |
 | `en.consistent-spelling`, `en.consistent-spelling-lt` | `note` | `terms` | Only the second | The 14 pairs of proselint | Both spellings of a word in one note. The second rule has the 6 pairs that LanguageTool also reports |
-| `en.consistent-spacing` | `note` | `signs` | | `typography.punctuation.spacing` of proselint | One space after some sentences and two after others |
+| `en.consistent-spacing` | `note` | `signs` | Yes | `typography.punctuation.spacing` of proselint | One space after some sentences and two after others |
 | `en.exclamation-marks` | `note` | `signs` | | `typography.punctuation.exclamation` of proselint | The first exclamation mark above 30 in a million characters. One is always allowed |
 | `en.straight-quotes` | `line` | `signs` | | `typography.symbols.curly_quotes` of proselint | Straight quotation marks around words |
 | `en.readability` | `line` | `length` | | `rousseau` | The score of `rousseau` for a sentence |
@@ -1079,8 +1079,8 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `en.demonstrative-emphasis` | `note` | `machine` | | `demonstrative-emphasis` of `slopless` | Three short sentences such as "That is the point." |
 | `en.empty-emphasis` | `line` | `machine` | | `empty-emphasis` of `slopless` | "That part matters." |
 | `en.repeated-predicate-end` | `note` | `machine` | | `repeated-predicate-end` of `slopless` | Three sentences near each other with an ending such as "is enough" |
-| `en.repeated-sentence-starts` | `line` | `machine` | | `repeated-sentence-starts` of `slopless` | Three sentences near each other with the same first two words |
-| `en.triple-sentence-repeat` | `line` | `machine` | | `triple-sentence-repeat` of `slopless` | Sentences in a row with the same uncommon first word or the same frame |
+| `en.repeated-sentence-starts` | `line` | `machine` | Yes | `repeated-sentence-starts` of `slopless` | Three sentences near each other with the same first two words |
+| `en.triple-sentence-repeat` | `line` | `machine` | Yes | `triple-sentence-repeat` of `slopless` | Sentences in a row with the same uncommon first word or the same frame |
 | `en.triple-word-repeat` | `line` | `machine` | | `triple-word-repeat` of `slopless` | "bold, clear, and simple" after a word such as "platform" |
 | `en.required-terms` | `note` | `terms` | | `required-terms` of `slopless` | A term of `requiredTerms` is missing |
 | `en.recommended-terms` | `note` | `terms` | | `recommended-terms` of `slopless` | Fewer than `recommendedCount` terms of `recommendedTerms` |
@@ -1091,7 +1091,7 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `en.perception-verb-density` | `line` | `machine` | | `perception-verb-density` of `slopless` | Three verbs of looking near each other |
 | `en.fragment-stacking` | `line` | `machine` | | `fragment-stacking` of `slopless` | Two or more sentences without a verb in a row |
 
-- **The mark `lt`** follows [part 7 of the decisions file](../research-sources-decisions.md#7-which-code-rules-does-languagetool-also-report-by-default). LanguageTool also reports repeated beginnings of sentences. So stage 6 compares each code rule with its default rules once more, also those of `remove-slop-skill`, `slopless`, `humanizer-de` and `klartext`.
+- **The mark `lt`** follows [part 7 of the decisions file](../research-sources-decisions.md#7-which-code-rules-does-languagetool-also-report-by-default). Stage 6 compared each code rule with the default rules of LanguageTool once more. This gave the mark to four more rules: `any.same-start`, `en.repeated-sentence-starts`, `en.triple-sentence-repeat` and `en.consistent-spacing`.
 - **`so` at the start of a sentence** is a word pattern, not code. It joins `write-good`, `rousseau` and `Openly/So`. "so that", "so on" and "so as to" are exceptions.
 - **German words that can stand twice** are exactly the pairs in [the table of the decisions file](../research-sources-decisions.md#german-words-that-stand-twice-in-correct-german), for example "die die", "sie sie" and "teils teils". They come from `GermanWordRepeatRule.java` of LanguageTool. Many of its conditions need word classes. This plugin allows each pair everywhere, so it misses some errors.
 - **Quotation marks:** proselint wants curly marks in English. `slopless` and `RedHat/SmartQuotes` want straight ones. The three rules stay separate. They are in the groups `signs`, `machine` and `company`, and all are off by default.
@@ -1138,7 +1138,7 @@ The engine runs each user expression once over a batch, between `onRun(id)` and 
 | To the worker | `{ n, language, lines: [{ id, text }] }`, or `{ n, language, note: [{ id, type, level, depth, text, bold }] }`. `language` is `en`, `de` or null. `type` is the Thymer line type, `level` the heading size or 0, and `depth` the number of its parents in the note. `bold` lists start and end of each bold part |
 | To the worker | `{ n, list: true }`, for the list "Turned off" from stage 3 on, and for the settings tab |
 | From the worker | `{ n, matches: { "<line ID>": [...] }, failed: ["<rule ID>"] }` |
-| From the worker | `{ n, rules: [{ id, group, title, message, on }] }`, the answer to `list`. `title` is the words of the pattern in quotation marks. For other rules, it is the message without its variable parts |
+| From the worker | `{ n, rules: [{ id, group, title, message, on, ltOff }] }`, the answer to `list`. `ltOff` is true if the rule is off because of its mark `lt`. The settings then show "Off beside LanguageTool" in place of a button that would do nothing. `title` is the words of the pattern in quotation marks. For other rules, it is the message without its variable parts |
 | From the worker | `{ running: "<own pattern ID>" }`, and `{ running: null }` |
 
 A rule is on if three conditions hold:
@@ -1242,7 +1242,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | --- | --- | --- |
 | `renderPanel` | `title` of the shown note. `state`: `{ kind, language, detail }` from `onState`. `languageChoice`: `en`, `de` or `auto`, as the user chose. `groups`: `[{ id, title, findings }]`, sorted by the number of findings | 1 |
 | `renderPanel` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
-| `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. `languageTool`: the setting beside this notice | 6 |
+| `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. The setting beside this notice then always stands on "Automatic" | 6 |
 | `renderCard` | The finding | 2 |
 | `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |
 

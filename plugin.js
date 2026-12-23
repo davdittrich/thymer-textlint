@@ -23,6 +23,8 @@ const KEPT = 20;
 /** The revert button stays off this long after a revert, so a double-click reverts one action. */
 const DOUBLE_CLICK_MS = 500;
 const SDK_TIMEOUT_MS = 15000;
+/** So often Prose looks whether LT runs. */
+const LOOK_MS = 2000;
 /** The public file that names the newest version. */
 const NEWEST = 'https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json';
 /** What the notices call the entries of the store. */
@@ -199,6 +201,8 @@ export class Plugin extends AppPlugin {
   /** Each rule by its ID, for the settings and the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
   /** Whether the worker was asked for the rules. */ asking = false;
   /** Whether `rules` belong to the present configuration, or the answer that comes will. */ listed = false;
+  /** Whether LT ran at the last look. */ ltActive = false;
+  /** The next look. @type {any} */ look = null;
   /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
 
   /** What the panel and the card can do with a finding. @type {import('./src/view.js').CardActions} */
@@ -235,6 +239,7 @@ export class Plugin extends AppPlugin {
     const store = this.store = createStore(localStorage, this.getWorkspaceGuid(), (name) => this.reset.add(name));
     this.workerUrl = URL.createObjectURL(new Blob([PROSE_WORKER], { type: 'text/javascript' }));
     this.client = createWorkerClient({ start: () => new Worker(/** @type {string} */ (this.workerUrl)), clock: globalThis, onOff: (id, reason) => this.stopOwn(id, reason) });
+    this.watchLt();
     this.configure();
     if (globalThis.CSS?.highlights) this.underlines = createUnderlines(this.actions);
     this.checker = createChecker({
@@ -305,6 +310,7 @@ export class Plugin extends AppPlugin {
     window.removeEventListener('keydown', this.onKey, true);
     this.writer?.stop();
     clearTimeout(this.cooling);
+    clearTimeout(this.look);
     for (const id of this.handlers) this.events.off(id);
     for (const command of this.commands) command.remove();
     this.checker?.stop();
@@ -329,10 +335,27 @@ export class Plugin extends AppPlugin {
     if (isNewer(version, PROSE_VERSION)) this.toast(`Version ${version} of Prose exists. You have ${PROSE_VERSION}. "Plugins → Check for updates" in Thymer installs it.`);
   }
 
+  /** Looks now and again whether LT runs: it has this highlight from its start to its stop. */
+  watchLt() {
+    // In such a browser, LT has no highlight either.
+    if (!globalThis.CSS?.highlights) return;
+    const before = this.ltOff();
+    this.ltActive = CSS.highlights.has('lt-issue');
+    // At the start of Prose there is no checker, and `onLoad` calls `configure` itself.
+    if (this.checker && this.ltOff() !== before) this.checkNow();
+    this.look = setTimeout(() => this.watchLt(), LOOK_MS);
+  }
+
+  /** Whether the rules that LT also reports are off. */
+  ltOff() {
+    const { languageTool } = this.store?.get('general') ?? {};
+    return languageTool === 'off' || (languageTool === 'auto' && this.ltActive);
+  }
+
   /** Gives the worker its settings. This ends it, and the next request starts a new one. */
   configure() {
     const { state = {}, limits } = this.store?.get('rules') ?? {};
-    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits, own: this.store?.get('own') ?? [] });
+    this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits, own: this.store?.get('own') ?? [], ltOff: this.ltOff() });
     this.listed = false;
     if (this.tab === 'settings') this.askRules();
   }
@@ -355,9 +378,8 @@ export class Plugin extends AppPlugin {
   general(change) {
     this.save('general', (old) => ({ ...old, ...change }));
     if ('undecided' in change) this.checker?.refresh();
-    if (!('checking' in change)) return;
-    this.toast(`Checking is ${change.checking ? 'on' : 'off'} in this browser.`);
-    this.checkNow();
+    if ('checking' in change) this.toast(`Checking is ${change.checking ? 'on' : 'off'} in this browser.`);
+    if ('checking' in change || 'languageTool' in change) this.checkNow();
   }
 
   /** Saves the language of a note. "auto" removes it. @param {string} noteId @param {import('./src/view.js').Choice} choice */
@@ -792,6 +814,7 @@ export class Plugin extends AppPlugin {
       undoTitle: undoId ? this.data.getRecord(undoId)?.getName() ?? '' : null,
       groups: [...groups.values()].sort((a, b) => b.findings.length - a.findings.length),
       off,
+      ltOff: this.ltActive && this.store?.get('general').languageTool === 'auto',
     }, this.panelActions);
   }
 }
