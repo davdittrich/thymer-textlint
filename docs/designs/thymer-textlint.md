@@ -613,7 +613,7 @@ Each stage, also each part of stage 5, can be checked alone in the test workspac
 ### Ground rules
 
 - **Tools:** plain JavaScript modules with type comments, as in LT. Node 24.3 or later.
-- **Bundled dependency:** `thymer-languagetool`, needed only for the build, as `git+https://github.com/davdittrich/thymer-languagetool.git#v0.2.0`.
+- **Bundled dependency:** `thymer-languagetool`, needed only for the build, as `git+https://github.com/davdittrich/thymer-languagetool.git#v0.2.1`.
 - **Build and test dependencies:** `esbuild`, `typescript`, `@types/node`, `chrome-remote-interface`, `@xmldom/xmldom` (LanguageTool XML), `yaml` (Vale), and `acorn` (JavaScript and JSON sources). `rules/readers/lists.js` lists the words of short expressions for the index. Exact versions, in the lockfile.
 - **Prototype code:** `docs/trial/` held a converter, engine, worker client, checker loop, completion of a fix, language check and card placement. They passed 78 cases in Node and 41 checks in Chromium. It is the starting point for `languagetool.js`, `engine.js`, `worker-client.js`, `checker.js`, `language.js` and `plugin.js`. The implementer writes the real files new, with tests first. `stress.mjs` is the starting point for the stress test, `undo.mjs` and `write.mjs` for the revert lists and the writer, and `template.mjs` for the templates of `slopless`.
 - **Tests first:** each stage starts with the failing tests of its row below.

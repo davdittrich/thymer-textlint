@@ -526,7 +526,7 @@ test('underlines only the findings near the window, also after a scroll and a re
   const words = ['one', 'two', 'three', 'four'];
   const thymer = startOnPage({ n1: { title: 'My note', lines: words.map((word, i) => [`l${i + 1}`, `We utilize ${word}.`]) } }, { places });
   const { doc, highlights } = thymer.dom;
-  const lines = () => { thymer.marked(); return [...highlights.get('prose-issue')].map((range) => Object.keys(places).find((id) => places[id] === range.getBoundingClientRect())).sort(); };
+  const lines = () => { thymer.marked(); return [...highlights.get('prose-issue')].map((range) => Object.keys(places).find((id) => places[id] === range.startContainer.rects[0])).sort(); };
   await thymer.check();
   assert.deepEqual(lines(), ['l2', 'l3']);
   for (const place of Object.values(places)) { place.top += 100; place.bottom += 100; }
@@ -539,6 +539,16 @@ test('underlines only the findings near the window, also after a scroll and a re
   doc.documentElement.clientHeight = 100;
   doc.fire('scroll');
   assert.deepEqual(lines(), []);
+});
+
+test('measures a line once for all its findings, because each measurement costs time at each key press', async () => {
+  const thymer = startOnPage({ n1: { title: 'My note', lines: [['l1', 'We utilize one and utilize two and utilize three.'], ['l2', 'We utilize four.']] } });
+  await thymer.check();
+  thymer.marked();
+  thymer.measured.length = 0;
+  thymer.dom.doc.fire('scroll');
+  assert.equal(thymer.marked().length, 4);
+  assert.deepEqual(thymer.measured, ['l1', 'l2']);
 });
 
 test('without CSS.highlights the panel works alone, and without popovers there are underlines but no card', async () => {

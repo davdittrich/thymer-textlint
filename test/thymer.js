@@ -152,17 +152,20 @@ export function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}
   doc.querySelector = (selector) => body.children.find((c) => `.${c.className}` === selector) ?? null;
   const style = new Map();
   doc.documentElement.style = { setProperty: (name, value) => style.set(name, value), removeProperty: (name) => style.delete(name) };
-  const { createElement, createRange } = doc;
-  doc.createRange = () => Object.assign(createRange(), { getBoundingClientRect() { return this.getClientRects()[0]; } });
+  const { createElement } = doc;
   doc.createElement = (tag) => {
     const el = createElement(tag);
     el.getBoundingClientRect = () => ({ top: parseFloat(el.style.top), bottom: parseFloat(el.style.top) + el.offsetHeight });
     return el;
   };
   const lines = new Map();
+  /** The line of each measurement of a place. */
+  const measured = [];
   const draw = (id, content) => {
     const line = dom.line(id, [['lineitem-text', content]]);
-    line.children[0].children[0].children[0].rects = [places[id] ?? place];
+    const [span] = line.children[0].children;
+    Object.assign(span.children[0], { rects: [places[id] ?? place], parentElement: span });
+    span.getBoundingClientRect = () => { measured.push(id); return places[id] ?? place; };
     lines.set(id, line);
     return line;
   };
@@ -191,7 +194,7 @@ export function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}
   const words = (id) => lines.get(id).children[0].children[0];
   doc.documentElement.dispatchEvent = (event) => doc.fire(event.type, { target: doc.documentElement, ...event });
   const page = {
-    dom, place, drawNote, drawLine,
+    dom, place, drawNote, drawLine, measured,
     /** The colour that the page gives to the underlines, or undefined. */
     colour: () => style.get('--prose-underline'),
     /** The underlined texts of a highlight. */

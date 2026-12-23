@@ -80,7 +80,7 @@ function createUnderlines(actions) {
   /** The ranges of all findings, from LT's code. The browser does not get them. @type {Highlight} */
   let all;
   /** Those near the window, which the browser draws. In each frame after a change of the page, it spends time on every range, also on one that nobody sees. */
-  const near = /** @type {Highlight & Set<Range>} */ (new Highlight());
+  const near = /** @type {Highlight & Set<StaticRange>} */ (new Highlight());
   /** The next frame, if it is asked for. */
   let frame = 0;
   const later = () => {
@@ -88,12 +88,17 @@ function createUnderlines(actions) {
       frame = 0;
       const height = document.documentElement.clientHeight;
       for (const range of near) if (!all.has(range)) near.delete(range);
-      for (const range of /** @type {Set<Range>} */ (/** @type {unknown} */ (all))) {
-        const { top, bottom } = range.getBoundingClientRect();
-        // As much room as the window has, above and below it, so a quick scroll shows no line without its underline.
-        const inside = bottom > -height && top < 2 * height;
-        if (inside && !near.has(range)) near.add(range);
-        else if (!inside) near.delete(range);
+      /** Whether an element of a line is near the window. Its findings share the answer, as each question costs time. @type {Map<Element, boolean>} */
+      const inside = new Map();
+      for (const range of /** @type {Set<StaticRange>} */ (/** @type {unknown} */ (all))) {
+        const el = /** @type {Element} */ (range.startContainer.parentElement);
+        if (!inside.has(el)) {
+          const { top, bottom } = el.getBoundingClientRect();
+          // As much room as the window has, above and below it, so a quick scroll shows no line without its underline.
+          inside.set(el, bottom > -height && top < 2 * height);
+        }
+        if (!inside.get(el)) near.delete(range);
+        else if (!near.has(range)) near.add(range);
       }
     });
   };

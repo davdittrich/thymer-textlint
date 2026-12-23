@@ -2,10 +2,10 @@
   {
     "name": "thymer-languagetool",
     "stage": "1",
-    "version": "v0.2.0 (38e48033fc1b3253fa9c88b18a6f1140181d2cf7)",
+    "version": "v0.2.1 (248a3551f07af68a1b76ca4e85df398d79687de2)",
     "files": [
       {
-        "url": "https://raw.githubusercontent.com/davdittrich/thymer-languagetool/38e48033fc1b3253fa9c88b18a6f1140181d2cf7/LICENSE",
+        "url": "https://raw.githubusercontent.com/davdittrich/thymer-languagetool/248a3551f07af68a1b76ca4e85df398d79687de2/LICENSE",
         "sha256": "5f5a573f863732c0804cc2b2467f907e13dee593aa55c800642d110d77eb38fa"
       }
     ],

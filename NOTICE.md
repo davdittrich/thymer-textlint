@@ -4,7 +4,7 @@ The own code of Prose is under GPL-3.0-or-later. The bundle also holds data and 
 
 ## thymer-languagetool
 
-Version: v0.2.0 (38e48033fc1b3253fa9c88b18a6f1140181d2cf7)
+Version: v0.2.1 (248a3551f07af68a1b76ca4e85df398d79687de2)
 
 Copyright (c) 2026 davdittrich
 Licence: MIT

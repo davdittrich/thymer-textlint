@@ -24,10 +24,18 @@ const [ROOM, EDGE] = [120, 8];
 /** The functions of the page. They read only the lines whose IDs they get. */
 export const install = (session) => session.evaluate(() => {
   const box = (rect) => rect && { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom };
+  /** The plugins draw static ranges, and only a live one has a place and a text. */
+  const live = (found) => {
+    const made = document.createRange();
+    made.setStart(found.startContainer, found.startOffset);
+    made.setEnd(found.endContainer, found.endOffset);
+    return made;
+  };
   // More than one panel can show the note. The tests use the first one.
   const range = (name, id) => {
     const line = document.querySelector(`.listitem[data-guid="${id}"]`);
-    return [...CSS.highlights.get(name) ?? []].find((r) => line?.contains(r.startContainer));
+    const found = [...CSS.highlights.get(name) ?? []].find((r) => line?.contains(r.startContainer));
+    return found && live(found);
   };
   const off = new AbortController();
   /** The last movement of the mouse, with the line under it, and the events after it that can close a card or stop one that is to open. */
@@ -50,7 +58,7 @@ export const install = (session) => session.evaluate(() => {
       const { x, y, line, at, events } = last;
       const now = document.elementFromPoint(x, y)?.closest('.line-div');
       const marked = (name) => [...CSS.highlights.get(name) ?? []].some((r) => now?.contains(r.startContainer)
-        && [...r.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom));
+        && [...live(r).getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom));
       return JSON.stringify({
         ms: Math.round(performance.now() - at), onLine: Boolean(line), sameLine: now === line, lt: marked('lt-issue'), ours: marked('prose-issue'),
         cards: ['.lt-card', '.prose-card'].filter((c) => document.querySelector(c)), focus: document.hasFocus(), events: events.slice(0, 10),

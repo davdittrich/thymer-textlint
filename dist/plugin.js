@@ -7,7 +7,7 @@ The own code of Prose is under GPL-3.0-or-later. The bundle also holds data and 
 
 ## thymer-languagetool
 
-Version: v0.2.0 (38e48033fc1b3253fa9c88b18a6f1140181d2cf7)
+Version: v0.2.1 (248a3551f07af68a1b76ca4e85df398d79687de2)
 
 Copyright (c) 2026 davdittrich
 Licence: MIT
@@ -5797,22 +5797,21 @@ var plugins = (() => {
   var SHOW_TEXT = 4;
   function textRange(doc, root, start, length) {
     const walker = doc.createTreeWalker(root, SHOW_TEXT);
-    const range = doc.createRange();
+    const { StaticRange } = (
+      /** @type {Window & typeof globalThis} */
+      doc.defaultView
+    );
+    let from = null;
     let at = 0;
-    let open = false;
     for (let node = (
       /** @type {Text | null} */
       walker.nextNode()
     ); node; node = /** @type {Text | null} */
     walker.nextNode()) {
       const end = at + node.data.length;
-      if (!open && start < end) {
-        range.setStart(node, start - at);
-        open = true;
-      }
-      if (open && start + length <= end) {
-        range.setEnd(node, start + length - at);
-        return range;
+      if (!from && start < end) from = [node, start - at];
+      if (from && start + length <= end) {
+        return new StaticRange({ startContainer: from[0], startOffset: from[1], endContainer: node, endOffset: start + length - at });
       }
       at = end;
     }
@@ -5912,7 +5911,10 @@ var plugins = (() => {
         let best = null;
         for (const { issue, range } of drawn2) {
           if (best && issue.matchedText.length >= best.issue.matchedText.length) continue;
-          const rect = [...range.getClientRects()].find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
+          const live = doc.createRange();
+          live.setStart(range.startContainer, range.startOffset);
+          live.setEnd(range.endContainer, range.endOffset);
+          const rect = [...live.getClientRects()].find((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
           if (rect) best = { issue, rect, line };
         }
         return best;
@@ -7396,7 +7398,7 @@ they i`)
     }, "refresh");
     let all;
     const near = (
-      /** @type {Highlight & Set<Range>} */
+      /** @type {Highlight & Set<StaticRange>} */
       new Highlight()
     );
     let frame = 0;
@@ -7405,16 +7407,23 @@ they i`)
         frame = 0;
         const height = document.documentElement.clientHeight;
         for (const range of near) if (!all.has(range)) near.delete(range);
+        const inside = /* @__PURE__ */ new Map();
         for (
           const range of
-          /** @type {Set<Range>} */
+          /** @type {Set<StaticRange>} */
           /** @type {unknown} */
           all
         ) {
-          const { top, bottom } = range.getBoundingClientRect();
-          const inside = bottom > -height && top < 2 * height;
-          if (inside && !near.has(range)) near.add(range);
-          else if (!inside) near.delete(range);
+          const el2 = (
+            /** @type {Element} */
+            range.startContainer.parentElement
+          );
+          if (!inside.has(el2)) {
+            const { top, bottom } = el2.getBoundingClientRect();
+            inside.set(el2, bottom > -height && top < 2 * height);
+          }
+          if (!inside.get(el2)) near.delete(range);
+          else if (!near.has(range)) near.add(range);
         }
       });
     }, "later");
