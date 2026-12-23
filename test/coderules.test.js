@@ -865,3 +865,113 @@ test('slopless generic-signposting: a role and a component side by side', () => 
   for (const text of ['We go. The writer is the editor. The input is the draft.', 'The agent is the author; the source is research.', 'The output is a report, the model is the writer.']) assert.equal(found(text).length, 1, text);
   for (const text of ['The writer is the editor. The boat is old.', 'The writer is the editor.', 'The model is the agent. The input is a tensor.', 'The model is the writer. The input is a json file.', 'The writer is the editor. The input is a draft from the team.', 'The writer is the editor (2). The input is the draft.']) assert.deepEqual(found(text), [], text);
 });
+
+/** For each rule: a text with a finding, the marks of this text, and texts without a finding. */
+const SECOND_HALF = {
+  authorityPadding: ['We go. The research clearly shows a gain in trust.', ['The'], ['The research shows a gain in rain.', 'The evidence is clear on pricing.', 'We read the research.']],
+  uncitedAuthority: ['We go. Many recent studies show that tea helps.', ['Many'], ['Studies show that 40 people sleep.', 'Studies show that.', 'Studies show that tea helps (Smith et al.).', 'Studies show that tea helps, says the CDC.', 'Studies show that tea helps, see [link](https://a.example/b).', 'Our studies show that tea helps.']],
+  softeningLanguage: ['We go. This may usually work.', ['This'], ['This may work.', 'This usually works.', 'In some cases it works.', 'The word "may" is usually short.']],
+  universalizingClaims: ['We go. Everyone wants a quiet room.', ['Everyone'], ['Everyone in the room at the lake here wants tea.', 'Does everyone want a room?', 'Everyone wants 2 rooms.', 'The team wants a room.']],
+  boilerplateFraming: ['We go. When it comes to tea, we wait.', ['When'], ['It comes to tea when we wait.', 'One reason was rain.', 'I keep coming back to Rome.', 'I keep coming back to this because it rains.', 'The fact is old.']],
+  formalTransitionDensity: ['However, we go. Moreover, we wait. Thus, we sleep.', ['However'], ['However, we go. Moreover, we wait. We sleep.', 'We go, however. We wait, moreover. We sleep, thus.']],
+  lessonFraming: ['We go. The main lesson here is simple.', ['The'], ['The main lesson here is simple because we wait.', 'The main lesson is in the cache and simple.', 'The lesson was about rain.', 'The lesson is simple in 3 steps.']],
+  observerGuidance: ['We go. That is where most teams get stuck.', ['That'], ['That is where the boat sleeps.', 'Teams get stuck where that is.', 'That is where most teams get the token.']],
+  emptyEmphasis: ['We go. That last part really matters.', ['That'], ['That last part really matters to us.', 'That boat matters.', 'That is rain.']],
+  repeatedSentenceStarts: ['The boat is old. The boat is red. We wait. The boat is wet.', ['The'], ['The boat is old. The boat is red. We wait. The boat sinks.', 'The boat is old. The boat is red.']],
+  tripleSentenceRepeat: ['We go. Water falls. Water runs. Water stops.', ['Water'], ['We go. We run. We stop.', 'Water falls. Water runs. Rain stops.', 'Step one. Step two. Step six.', 'The answer is rain. The goal is sun.', 'Tea can still help. Rain can still fall. Sun may still shine.']],
+  tripleWordRepeat: ['We go. The platform is bold, clear, and simple.', ['is'], ['The platform is bold, red, and simple.', 'The boat is bold, clear, and simple.', 'The platform is bold, clear, simple.', 'The platform is old, bold, clear, and simple.']],
+  bodyActionDensity: ['She stepped in. He turned. They sat up.', ['stepped'], ['She stepped in. He turned. They slept.', 'She stepped in. He turned to her hand.']],
+  emotionTelling: ['We go. Anna was very sad about it.', ['Anna'], ['Anna was very tall.', 'Something was sad.', 'Anna was sad, so she left.', 'The sad woman left.', '"Anna was sad."', 'Anna was sad 3 times.']],
+  emptyBeat: ['We go. She paused for a moment.', ['She'], ['She paused for a moment because it rained.', 'The boat paused for a week.', 'It rained for a moment.']],
+  lowInformationBeatDensity: ['He blinked. She looked at the floor. Her stomach was empty.', ['blinked'], ['He blinked. She looked at the floor.', 'He blinked. She looked at the floor. Her stomach was empty. The nurse left.']],
+  perceptionVerbDensity: ['She watched him. He stared back. They glanced away.', ['watched'], ['She watched him.', 'She looked for him. He looked up. They looked into it.']],
+  superficialAnalysis: ['The bridge opened in May, highlighting its lasting impact on the region.', ['highlighting its lasting impact on the region'], ['The bridge opened in May, highlighting its red paint.', 'We like highlighting the lasting impact.', 'The bridge opened, and it reflects light.', 'The bridge opened and reflects its lasting impact in 1990.']],
+  semanticThinness: ['We go. The event marks a significant milestone.', ['The'], ['Figure 2 reflects a wider debate.', 'The event marks a street.', '"It marks a significant milestone" is a quote.']],
+  fragmentStacking: ['We go. No tea. No rain.', ['No'], ['No tea. We wait.', 'We go. We wait. We sleep.', 'The boat drives home. The boat stops here. The boat sinks fast.']],
+};
+
+test('slopless, second half: a finding and texts without one for each rule for lines', () => {
+  for (const [rule, [text, found, clean]] of Object.entries(SECOND_HALF)) {
+    assert.deepEqual(inLine(slopless[rule])(text), found, `${rule}: ${text}`);
+    for (const other of clean) assert.deepEqual(inLine(slopless[rule])(other), [], `${rule}: ${other}`);
+  }
+});
+
+const hits = (rule, ...texts) => { for (const text of texts) assert.equal(inLine(slopless[rule])(text).length, 1, `${rule}: ${text}`); };
+
+test('slopless: the other forms of authority and broad claims', () => {
+  hits('authorityPadding', 'The evidence is clear.', "But Mary's work is famous for a reason.", 'Researchers keep finding this in teams.', 'The strongest recent evidence points north.');
+  hits('uncitedAuthority', 'However, it is well known that tea helps.', 'The science is clear on tea.', "It's no secret that tea helps.");
+  hits('softeningLanguage', 'It is believed that some people sleep.', 'Results vary from person to person and might change.', 'Generally, many parents wait here.');
+  hits('universalizingClaims', 'Many of the best ideas in life come from failure.', 'Most people keep asking.', 'For most parents, we know rain.', 'In the end, every customer needs tea.', 'None of us really knows.');
+  hits('boilerplateFraming', 'The following sections will explore tea.', 'There are certain types of tea.', 'Common reasons include rain.', 'One reason is rain.', "Here's the thing: it rains.", 'The reality is that it rains.', 'To be brutally honest, it rains.', 'On some days, I keep coming back to tea.');
+});
+
+test('slopless: the other forms of empty lines', () => {
+  hits('observerGuidance', 'You can see it everywhere now.', 'Watch how it goes.', 'And this is where the real magic happens.');
+  hits('lessonFraming', 'The lesson here is patience.', 'So the takeaway is not complicated.');
+  hits('emptyEmphasis', 'And this one change helped a lot.', 'That is telling us something.', 'This is discipline.', 'That is how the cycle weakens.', 'What helps is not brilliant.', 'This is still real change.');
+  hits('superficialAnalysis', 'The bridge opened in May and reflects a growing culture.', 'It opened; underscoring its importance.');
+  hits('emptyBeat', 'She stood near him.', 'They kept pace with him.', 'He ran, his ears flattened.');
+  hits('emotionTelling', "And she's so happy.", 'He felt a little ashamed again.');
+  hits('tripleWordRepeat', 'The team builds trust, clarity, and growth.', 'Our strategy drives growth, builds trust, and shapes culture.');
+  hits('tripleSentenceRepeat', 'What matters is rain. What matters is sun.', 'Tea can still help. Rain can still fall. Sun can still shine.');
+});
+
+test('slopless: a cluster of words needs its number of hits in a short span', () => {
+  const far = `We go ${'and go '.repeat(60)}home. `;
+  assert.deepEqual(inLine(slopless.perceptionVerbDensity)(`${far}She watched him. He stared back.`), ['watched'], 'two in some sentences');
+  assert.deepEqual(inLine(slopless.perceptionVerbDensity)(`She watched him. ${far}He stared back. We go.`), []);
+  assert.deepEqual(inLine(slopless.bodyActionDensity)('His jaw tightened. Her hands shook. He took a deep breath.'), ['jaw'], 'the body');
+  assert.deepEqual(inLine(slopless.bodyActionDensity)('His tail flicked. She stepped in. He turned.'), [], 'one phrase is no movement too');
+  assert.deepEqual(inLine(slopless.formalTransitionDensity)(`However, ${far}Moreover, we wait. Thus, we sleep.`), []);
+  assert.deepEqual(inLine(slopless.repeatedSentenceStarts)(`${far}${'We wait here. '.repeat(3)}`), ['We'], 'after a long sentence');
+});
+
+test('slopless semantic-thinness: templates, and what excuses a sentence', () => {
+  hits('semanticThinness', 'The gate stands as a lasting symbol of hope.', 'It remains a focal point for us.', 'The club is deeply rooted in tradition.', 'The answer for most of us is boring.', 'Everything got harder.', 'But everything got harder.', 'The deal sets the stage for a new era.');
+  for (const text of ['Everything got harder because it rained.', 'Everything got harder in the parser.', 'Everything got harder at a.example.', 'Everything got harder and we left.', 'The answer for the last 3 days is boring.']) assert.deepEqual(inLine(slopless.semanticThinness)(text), [], text);
+});
+
+test('slopless fragment-stacking: fragments, a last sentence, and a sentence that goes on', () => {
+  hits('fragmentStacking', 'Too loud. Too late. Too bright.', 'Old bread. Cold tea. Then a long walk home.', 'She crossed the room. Slowly now. Past the red door.');
+  for (const text of ['Old bread. Cold tea.', 'She crossed the room. Slowly now.', 'She crossed the room. We waited here. Past the door.', 'Old bread! We have tea. Cold tea.', 'Open the door. Close the window. Leave the house.', 'Red patch. Blue patch. Small patch.']) assert.deepEqual(inLine(slopless.fragmentStacking)(text), [], text);
+});
+
+test('slopless llm-openers: the first sentence of each section', () => {
+  const found = (...texts) => placesIn(slopless.llmOpeners, ...texts);
+  assert.deepEqual(found("In today's digital age, we wait.", '# A', 'I used to think it was rain, but it was sun.', '# B', 'I used to read like a normal person.'), [['l0', 'In'], ['l2', 'I'], ['l4', 'I']]);
+  assert.deepEqual(found("We go. In today's digital age, we wait.", "In today's digital age, we wait.", '# A', 'I used to think the parser was wrong.', '# B', 'I used to think of rain.'), []);
+});
+
+test('slopless significance-density: three signposts, and three in 1,000 words', () => {
+  const texts = ['We go. Notably, it rains.', "It's worth noting that we wait.", 'It is important to note the sun.'];
+  assert.deepEqual(placesIn(slopless.significanceDensity, ...texts), [['l0', 'Notably']]);
+  for (const other of [texts.slice(1), [...texts, 'rain '.repeat(1000)]]) assert.deepEqual(placesIn(slopless.significanceDensity, ...other), []);
+});
+
+test('slopless demonstrative-emphasis: three short lines of emphasis in a note', () => {
+  const found = (...texts) => placesIn(slopless.demonstrativeEmphasis, ...texts).map(([id]) => id);
+  assert.deepEqual(found('That is why we wait.', 'We go.', 'This looks good.', 'But that is hard work.', 'The point is the rain.', 'That part is not red.', 'This part matters.'), ['l0', 'l2', 'l3', 'l4', 'l5', 'l6']);
+  assert.deepEqual(found('That is why we wait.', 'This looks good.'), [], 'two are fine');
+  assert.deepEqual(found('That is a boat.', 'This looks good in the cache.', 'The boat is red.', 'The boat in May is the Anna.', 'That is why we wait for the long rain to end at the old gate.', 'This works.'), []);
+});
+
+test('slopless repeated-predicate-end: three near sentences with the same end', () => {
+  const found = (...texts) => placesIn(slopless.repeatedPredicateEnd, ...texts);
+  assert.deepEqual(found('Rain is enough. We go.', 'Sun is enough.', 'Tea is enough.'), [['l0', 'is enough']]);
+  for (const texts of [['Rain is enough.', 'Sun is enough.', 'Tea helps.'], ['This rule matters.', 'That test matters.', 'The dose matters.'], ['Rain matters.', 'rain '.repeat(90), 'Sun matters.', 'Tea matters.']]) assert.deepEqual(found(...texts), []);
+});
+
+test('slopless: the lists of terms are empty at first, and one finding names what a note lacks', () => {
+  const lines = note('# Tea', 'We drink milk and Green Tea.', 'We go.');
+  const run = (rule, limits) => rule(lines, { ...FIRST, ...limits }, 'en');
+  assert.deepEqual([run(slopless.requiredTerms), run(slopless.recommendedTerms)], [[], []]);
+  assert.deepEqual(run(slopless.requiredTerms, { requiredTerms: ['tea', 'green tea', 'MILK', '!'] }), []);
+  const [missing, ...more] = run(slopless.requiredTerms, { requiredTerms: ['milk', 'coffee', 'milk tea'] });
+  assert.deepEqual([missing.id, missing.offset, missing.length, more], ['l0', 0, 3, []]);
+  assert.match(missing.message, /"coffee", "milk tea"/);
+  const recommended = (count) => run(slopless.recommendedTerms, { recommendedTerms: ['milk', 'coffee'], recommendedCount: count }).map((f) => f.message);
+  assert.deepEqual([recommended(0), recommended(1)], [[], []]);
+  assert.match(recommended(2)[0], /1 .*2/);
+});

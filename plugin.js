@@ -439,7 +439,7 @@ export class Plugin extends AppPlugin {
     this.checkNow();
   }
 
-  /** @param {string} name of a limit in src/limits.js @param {number} value */
+  /** @param {string} name of a limit in src/limits.js @param {number | string[]} value */
   setLimit(name, value) {
     this.save('rules', ({ limits, ...more }) => ({ ...more, limits: { ...limits, [name]: value } }));
     this.checkNow();

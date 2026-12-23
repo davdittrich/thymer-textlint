@@ -1879,3 +1879,48 @@ The web tests now start Thorium with a profile of its own. A throwaway home dire
 | Without the own profile, as before (control) | Changed |
 
 **Not proven:** the web tests with the new profile, because nobody has signed in to Thymer there yet. The runner then prints `NOT TESTED web`.
+## slopless: code rules, second half (ttl-zjn.34, 2026-12-23)
+
+`src/coderules/slopless.js` has 26 more code rules, 52 in all. No temporary reason is left. Of `slopless`, only the three entries that need word classes have a reason.
+
+- `npm run rules` counts 17,982 different entries, as before, and gave the same files twice. No ID disappeared, and no ID has another pattern. The English rules grew from 13,571 to 13,597. No rule failed the stress test.
+- All 26 rules are off at first, because their groups are not in `defaultOn`. The coverage table has all eight rules of `textlint-guard`.
+- Each rule has test cases with a hit and with clean text. All cases failed before the code existed. The source has no tests and did not run.
+- `requiredTerms`, `recommendedTerms` and `recommendedCount` are in the settings. With empty lists, their rules report nothing.
+- **Templates of `en.semantic-thinness`:** a second matcher, written after the code of the source, read the 36 pattern files directly. It agreed with the expressions of the rule for all 23,436 texts, and 7,145 of them were hits. The source also names 194 good and 133 bad examples. 21 of the first get no finding and 15 of the second get one. The code of the source does not use these examples. Some fit no template, some have two sentences, and in others a word such as "when" excuses the sentence.
+
+### Findings
+
+`node rules/report.js` ran on the same 7 English public texts as for the first half, but they were divided in another way. They have 2,743 lines with text and about 183,000 words. For "Before", the function of the report got the rules of the first half. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 3,804, 138.7 per 100 lines | 3,804, 138.7 per 100 lines |
+| All rules on | 51,784, 1,887.9 per 100 lines | 51,943, 1,893.7 per 100 lines |
+| Group "Machine-written text" | 1,549, 56.5 per 100 lines | 1,708, 62.3 per 100 lines |
+| Group "terms" | 49, 1.8 per 100 lines | 49, 1.8 per 100 lines |
+
+The new rules alone, in the same texts. The report does not count rules for a note, so a script counted them with each text as one note:
+
+| Rule | Findings |
+| --- | --- |
+| `en.fragment-stacking` | 98 |
+| `en.softening-language` | 26 |
+| `en.body-action-density` | 9 |
+| `en.uncited-authority` | 7 |
+| `en.triple-sentence-repeat` | 5 |
+| `en.universalizing-claims`, `en.repeated-sentence-starts` | 4 each |
+| `en.perception-verb-density`, `en.demonstrative-emphasis` (note) | 3 each |
+| `en.boilerplate-framing` | 2 |
+| `en.empty-beat` | 1 |
+| The other 15 | None |
+
+All 98 findings of `en.fragment-stacking` are false: 92 are in the lists of references of Wikipedia, and 6 in the accounts of "Walden". The rule found nothing in ordinary prose. `en.body-action-density` also counts "heart" in "heart disease" and "turn" in "a turn", as the source does.
+
+**Size.** The plugin has 2,718,807 of 5,242,880 bytes. It had 2,620,518 before. The lists of `en.semantic-thinness` are about half of the difference.
+
+**Not proven:**
+
+- How well the rules find machine-written text. No such text was in the sample, and 15 rules found nothing in it. Two of these only wait for the terms of the user.
+- How often `en.fragment-stacking` misses a stack that the source finds with its language library.
+- The settings for the terms and the speed inside Thymer. No live test ran. The first use of `en.semantic-thinness` needs about 80 ms in Node, because it makes its expressions then.
