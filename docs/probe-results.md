@@ -1823,3 +1823,47 @@ In that test, Thymer also had unsaved changes in 487 of 1,600 samples before the
 
 - One full run without a stop. The app ended three times, once in `panel.live.js` and twice in `speed.live.js`, with the message of ttl-zjn.60. So `speed`, `start`, `two-plugins` and `writer.live.js` have no complete result with this change.
 - The web client. Its test needs the owner's browser and did not run.
+## slopless: code rules, first half (ttl-zjn.33, 2026-12-23)
+
+`src/coderules/slopless.js` has 26 code rules. 25 report one entry each. The other one is the missing frame of `generic-signposting`. 26 temporary reasons are left, all for ttl-zjn.34.
+
+- `npm run rules` counts 17,982 different entries, as before, and gave the same files twice. No ID disappeared, and no ID has another pattern. The English rules grew from 13,545 to 13,571. No rule failed the stress test. The last run came after the last change of the code.
+- All 26 rules are off at first, because their groups are not in `defaultOn`.
+- Each rule has test cases with a hit and with clean text. All cases failed before the code existed. The source has no tests and did not run, so no script compared the rules with it.
+
+### Findings
+
+`node rules/report.js` ran on the 7 English public texts of ttl-zjn.11, before and after the change: the 4 articles of Wikipedia, the 2 of Wikivoyage and "Walden", this time complete. They have 2,870 lines with text and about 167,000 words. The texts were divided in another way than before, so only the two columns compare. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 3,676, 128.1 per 100 lines | 3,676, 128.1 per 100 lines |
+| All rules on | 46,338, 1,614.6 per 100 lines | 48,019, 1,673.1 per 100 lines |
+| Group "Machine-written text" | 381, 13.3 per 100 lines | 1,279, 44.6 per 100 lines |
+| Group "signs" | 910, 31.7 per 100 lines | 1,401, 48.8 per 100 lines |
+| Group "length" | 6,494, 226.3 per 100 lines | 6,786, 236.4 per 100 lines |
+
+The new rules alone, in the same texts. The report does not count rules for a note, so a script counted them with each text as one note:
+
+| Rule | Findings |
+| --- | --- |
+| `en.smart-quotes` | 574 |
+| `en.em-dashes` | 452 |
+| `en.word-repetition` | 296 |
+| `en.paragraph-sentences` | 292 |
+| `en.exclamation-density` | 38 |
+| `en.hedge-stacking` | 26 |
+| `en.actually-overuse` (note) | 13 |
+| `en.negation-reframe` (note) | 6 |
+| `en.hidden-unicode-controls`, `en.llm-vocabulary-density`, `en.summative-closer` | 1 each |
+| The other 15 | None |
+
+Four rules give 96% of the new findings for lines: curly marks, dashes, repeated words and long paragraphs. These are frequent in good text too. The six findings of `en.negation-reframe` were read. All are in "Walden". Each one denies a thing before it states another one, in the usual style of the author.
+
+**Size.** The plugin has 2,620,518 of 5,242,880 bytes. It had 2,566,992 before.
+
+**Not proven:**
+
+- How well the rules find machine-written text. No such text was in the sample, and 15 rules found nothing in it.
+- `en.sentence-case` in public texts. The files have no heading levels.
+- The speed inside Thymer. No live test ran.
