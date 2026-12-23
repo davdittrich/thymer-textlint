@@ -195,6 +195,14 @@ const HOLDS_BEFORE = /^(?:much|enough)$/i;
 /** Words before an adverb that belong to it: "too literally". Without the adverb, "not very hot" says something else. */
 const HOLDS_AFTER = /^(?:more|most|less|least|too|so|how|quite|rather|very|not|n['’]t)$/i;
 
+/** After these, "very" means "the same", as in "our very life". */
+const VERY_SAME = /^(?:the|this|that|my|your|his|her|its|our|their)$/i;
+
+/** Verb forms after which "must" cannot stand: "do", "to", a negation or a modal verb. */
+const NO_MUST = /^(?:do|does|did|to|not|n['’]t|can|cannot|could|may|might|must|shall|should|will|would|['’](?:ll|d))$/i;
+/** Quantity words that cannot stand after "a". */
+const QUANTITY = /^(?:least|most|fewest|greatest|largest|smallest|many|enough|plenty)\b/i;
+
 /**
  * Whether the sentence stays whole without words[first..last].
  * @param {import('./words.js').Word[]} words @param {number} first @param {number} last
@@ -203,6 +211,7 @@ function droppable(words, first, last) {
   const [before, after] = [words[first - 1], words[last + 1]].map((w) => w?.text ?? '');
   const text = words.slice(first, last + 1).map((w) => w.text).join(' ');
   if (!ADVERB.test(text) || JOINS.test(after) || HOLDS_BEFORE.test(after) || HOLDS_AFTER.test(before)) return false;
+  if (text.toLowerCase() === 'very' && VERY_SAME.test(before)) return false;
   // "very, very good"
   if (before === ',' && words[first - 2]?.text.toLowerCase() === text.toLowerCase()) return false;
   return isWordOrLink(words[last + 1]) || (isWordOrLink(words[first - 1]) && !JOINS.test(before) && !/^[,;:]$/.test(after));
@@ -219,14 +228,16 @@ function safe(fix, words, first, last, language) {
   const sameLetters = words.slice(first, last + 1).map((w) => w.text).join(' ').toLowerCase() === fix.toLowerCase();
   if (after && !after.space && /^n?['’]\p{L}/iu.test(after.text) && !sameLetters) return false;
   // The dot of an abbreviation: "etc." inside a sentence.
-  if (after?.text === '.' && !after.space && words.slice(last + 2).some((w) => isWordOrLink(w) || /^[,;:]$/.test(w.text))) return false;
+  if (after?.text === '.' && !after.space && words.slice(last + 2).some((w) => isWordOrLink(w) || /^[,;:)]$/.test(w.text))) return false;
   // "src/interface" can be a path. "and/or" is none, so the finding stays.
   if ((before?.text === '/' && !words[first].space) || (after?.text === '/' && !after.space)) return false;
   if (!fix && !droppable(words, first, last)) return false;
   if (language !== 'en') return true;
+  if (/^must\b/i.test(fix) && NO_MUST.test(before?.text ?? '')) return false;
   let article = first - 1;
   while (/^["“'‘([]$/.test(words[article]?.text)) article--;
   if (!/^an?$/i.test(words[article]?.text)) return true;
+  if (QUANTITY.test(fix)) return false;
   const word = words.slice(last + 1).find(isWordOrLink);
   const next = fix || (word && !isLink(word) && word.text);
   return Boolean(next) && VOWEL.test(words[first].text) === VOWEL.test(/** @type {string} */ (next));

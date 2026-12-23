@@ -140,7 +140,19 @@ test('an expression can want the same letters', () => {
 });
 
 test('a dot of an abbreviation inside a sentence gives no replacement', () => {
-  assert.deepEqual(['Pears, etc.', 'Pears (etc.).', 'Pears, etc. are good.', 'Pears, etc., are good.', 'Pears, etc. We go.'].map((t) => offers('etc', 'and so on', t)), [[['and so on']], [['and so on']], [[]], [[]], [['and so on']]]);
+  assert.deepEqual(['Pears, etc.', 'Pears (etc.).', 'Pears, etc. are good.', 'Pears, etc., are good.', 'Pears, etc. We go.'].map((t) => offers('etc', 'and so on', t)), [[['and so on']], [[]], [[]], [[]], [['and so on']]]);
+});
+
+test('no replacement that breaks the grammar around it', () => {
+  // "must" after a form of "do", "to", a negation or a modal verb.
+  const texts = ['It does not require proof.', "You don't require proof.", 'We do require it.', 'To require proof.', 'It may require proof.', "It'll require proof.", 'We require proof.'];
+  assert.deepEqual(texts.map((t) => offers('require', 'must', t)), [[[]], [[]], [[]], [[]], [[]], [[]], [['must']]]);
+  // A quantity word after "a".
+  assert.deepEqual(['We pay a minimum rate.', 'We pay a "minimum" rate.', 'The minimum is one.'].map((t) => offers('minimum', 'least', t)), [[[]], [[]], [['least']]]);
+  // After these words, "very" means "the same", so only "very" loses its deletion.
+  const very = ['Our very life.', 'The very end.', 'This very day.', 'That very day.', 'It is very good.'];
+  assert.deepEqual(very.map((t) => offers('very', '', t)), [[[]], [[]], [[]], [[]], [['']]]);
+  assert.deepEqual(offers('currently', '', 'Use the currently active switch.'), [['']]);
 });
 
 test('a finding with a replacement names both texts, and one that deletes says so', () => {
