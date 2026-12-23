@@ -181,7 +181,7 @@ function inTitle(words, first, last) {
 
 const WORD = /^[\p{L}\p{N}\p{M}_]/u;
 /** @param {import('./words.js').Word | undefined} w a link or an address counts as a word */
-const isWord = (w) => Boolean(w && (WORD.test(w.text) || isLink(w)));
+const isWordOrLink = (w) => Boolean(w && (WORD.test(w.text) || isLink(w)));
 /** Whether a text starts with a vowel sound. A short list of exceptions, no dictionary. */
 const VOWEL = /^(?:hour|honest|honou?r|heir|8|1[18](?!\d)|(?!eu|uni(?![nm])|us[aeiu]|ut[ei]|ur[aeio]|ubi|one(?![a-z])|once)[aeiou])/i;
 
@@ -205,7 +205,7 @@ function droppable(words, first, last) {
   if (!ADVERB.test(text) || JOINS.test(after) || HOLDS_BEFORE.test(after) || HOLDS_AFTER.test(before)) return false;
   // "very, very good"
   if (before === ',' && words[first - 2]?.text.toLowerCase() === text.toLowerCase()) return false;
-  return isWord(words[last + 1]) || (isWord(words[first - 1]) && !JOINS.test(before) && !/^[,;:]$/.test(after));
+  return isWordOrLink(words[last + 1]) || (isWordOrLink(words[first - 1]) && !JOINS.test(before) && !/^[,;:]$/.test(after));
 }
 
 /**
@@ -219,7 +219,7 @@ function safe(fix, words, first, last, language) {
   const sameLetters = words.slice(first, last + 1).map((w) => w.text).join(' ').toLowerCase() === fix.toLowerCase();
   if (after && !after.space && /^n?['’]\p{L}/iu.test(after.text) && !sameLetters) return false;
   // The dot of an abbreviation: "etc." inside a sentence.
-  if (after?.text === '.' && !after.space && words.slice(last + 2).some((w) => isWord(w) || /^[,;:]$/.test(w.text))) return false;
+  if (after?.text === '.' && !after.space && words.slice(last + 2).some((w) => isWordOrLink(w) || /^[,;:]$/.test(w.text))) return false;
   // "src/interface" can be a path. "and/or" is none, so the finding stays.
   if ((before?.text === '/' && !words[first].space) || (after?.text === '/' && !after.space)) return false;
   if (!fix && !droppable(words, first, last)) return false;
@@ -227,7 +227,7 @@ function safe(fix, words, first, last, language) {
   let article = first - 1;
   while (/^["“'‘([]$/.test(words[article]?.text)) article--;
   if (!/^an?$/i.test(words[article]?.text)) return true;
-  const word = words.slice(last + 1).find(isWord);
+  const word = words.slice(last + 1).find(isWordOrLink);
   const next = fix || (word && !isLink(word) && word.text);
   return Boolean(next) && VOWEL.test(words[first].text) === VOWEL.test(/** @type {string} */ (next));
 }

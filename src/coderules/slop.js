@@ -2,7 +2,7 @@
 // The 17 checks of slop.py in remove-slop-skill (3006c5d5), with its word lists and numbers. rules/manual/any.json and de.json have their messages.
 import { beginning, withoutLinks } from '../words.js';
 import { whole } from './any.js';
-import { even, isItem, isParagraph, JOINED, markLine, parts, plain, WORD } from './shared.js';
+import { even, isItem, isParagraph, markLine, parts, plain, withHidden, WORD } from './shared.js';
 
 /** @typedef {import('./any.js').Found} Found */
 /** @typedef {import('./any.js').NoteLine} NoteLine */
@@ -106,9 +106,8 @@ export const brandParade = (line, _, language) => parts(line, language).flatMap(
 const INVISIBLE = /[\u200B-\u200D\u2060-\u2064\uFEFF\u00AD\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
 const CITATION = /【[^】]{0,60}】|:?contentReference\[oaicite:\d+\](?:\{[^}]*\})?|\[oaicite:\d+\]|(?<![\p{L}\p{N}_])turn\d+(?:search|news|view|fetch)\d+(?![\p{L}\p{N}_])|[?&]utm_source=(?:chatgpt\.com|openai|copilot\.com|perplexity(?:\.ai)?|gemini)[^\s)\]"'>]*/gu;
 
-/** It also reads quotations and addresses, as the source does. A mark on the invisible character alone would show nothing. @param {string} line @returns {Found[]} */
-export const artifacts = (line) => [...[...line.matchAll(/[\S\uFEFF]+/g)].filter(([word]) => INVISIBLE.test(word.replace(JOINED, ''))), ...line.matchAll(CITATION)]
-  .map(({ 0: match, index }) => ({ offset: index, length: match.length }));
+/** It also reads quotations and addresses, as the source does. @param {string} line @returns {Found[]} */
+export const artifacts = (line) => [...withHidden(line, INVISIBLE), ...[...line.matchAll(CITATION)].map(({ 0: match, index }) => ({ offset: index, length: match.length }))];
 
 /** The sentences in the paragraphs of a note. @param {NoteLine[]} lines @param {Language} language */
 const paragraphs = (lines, language) => beginning(lines).filter(isParagraph).map(({ id, text }) => parts(/** @type {string} */ (text), language).map((s) => ({ id, ...s })));

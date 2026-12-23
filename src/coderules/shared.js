@@ -13,7 +13,10 @@ const QUOTE = /„[^“”„]{1,300}[“”]|»[^«»]{1,300}«/g;
 export const plain = (text) => withoutLinks(text).replace(QUOTE, (quote) => ' '.repeat(quote.length));
 
 /** These characters are right: between two parts of one emoji, after an emoji or the digit of a key, and in the flag of a region. */
-export const JOINED = /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic}|[\d#*](?=.\u20E3))[\uFE0E\uFE0F]|(?<=\u{1F3F4})[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
+const JOINED = /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic}|[\d#*](?=.\u20E3))[\uFE0E\uFE0F]|(?<=\u{1F3F4})[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
+
+/** The words with one of these hidden characters. The mark is the word, because one on the character alone would show nothing. @param {string} line @param {RegExp} hidden @returns {import('./any.js').Found[]} */
+export const withHidden = (line, hidden) => [...line.matchAll(/[\S\uFEFF]+/g)].filter(([word]) => hidden.test(word.replace(JOINED, ''))).map(({ 0: word, index }) => ({ offset: index, length: word.length }));
 
 /** The line that was read last. Six rules read each line one after the other. @type {{ line?: string, language?: Language, found: Sentence[] }} */
 let last = { found: [] };

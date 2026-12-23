@@ -2,7 +2,7 @@
 // The checks of slopless 0.2.42 that need code, with its word lists and numbers. rules/manual/en.json has their messages.
 import { beginning, firstWord } from '../words.js';
 import { whole } from './any.js';
-import { isParagraph, JOINED, markLine, parts, plain } from './shared.js';
+import { isParagraph, markLine, parts, plain, withHidden } from './shared.js';
 import { THIN } from './thinness.js';
 
 /** @typedef {import('./any.js').Found} Found */
@@ -55,7 +55,7 @@ export function exclamationDensity(line) {
 
 const HIDDEN = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/;
 /** The source also reports the joiner inside an emoji, but without it the emoji falls apart. @param {string} line @returns {Found[]} */
-export const hiddenCharacters = (line) => [...line.matchAll(/[\S\uFEFF]+/g)].filter(([word]) => HIDDEN.test(word.replace(JOINED, ''))).map(({ 0: word, index }) => ({ offset: index, length: word.length }));
+export const hiddenCharacters = (line) => withHidden(line, HIDDEN);
 
 /** @param {string} line @returns {Found[]} */
 export const curlyQuotes = (line) => read(line).flatMap(({ start, text }) => {

@@ -52,7 +52,7 @@ const syllables = (word) => Math.max(word.toLowerCase().replace(/(?<=[^aeiouyl])
  * @param {(perSentence: number, perWord: number, words: string[], sentences: number) => boolean} hard perWord: syllables
  */
 const hardNote = (hard) => (/** @type {import('./any.js').NoteLine[]} */ lines) => {
-  const read = beginning(lines).flatMap(({ id, text }) => sentences(text ?? '', 'en').map(({ words }) => ({ id, words: words.filter((w) => isWord(w) && !isLink(w)) }))).filter(({ words }) => words.length);
+  const read = beginning(lines).flatMap(({ id, text }) => sentences(text ?? '', 'en').map(({ words }) => ({ id, words: words.filter((w) => isWholeWord(w) && !isLink(w)) }))).filter(({ words }) => words.length);
   if (!read.length) return [];
   const words = read.flatMap((sentence) => sentence.words);
   const perWord = words.reduce((sum, w) => sum + syllables(w.text), 0) / words.length;
@@ -153,9 +153,9 @@ export function straightQuotes(text) {
 
 /** @typedef {import('../words.js').Word[]} Words */
 /** Not a sign. "n't" is a part of the word before it. @param {Words[number]} w */
-const isWord = (w) => /^[\p{L}\p{N}]/u.test(w.text) && w.key !== "n't";
+const isWholeWord = (w) => /^[\p{L}\p{N}]/u.test(w.text) && w.key !== "n't";
 /** The first word that is no link, if there are more words than the limit. A link is one word. @param {Words} words @param {number} most */
-const tooLong = (words, most) => (words.filter((w) => isLink(w) || isWord(w)).length > most ? whole(words.find((w) => isWord(w) && !isLink(w))) : []);
+const tooLong = (words, most) => (words.filter((w) => isLink(w) || isWholeWord(w)).length > most ? whole(words.find((w) => isWholeWord(w) && !isLink(w))) : []);
 
 /** A sentence with many words. @param {string} text @param {import('../limits.js').Limits} limits @param {import('../words.js').Language} language @returns {import('./any.js').Found[]} */
 export const sentenceLength = (text, { sentenceWords }, language) => sentences(text, language).flatMap(({ words }) => tooLong(words, sentenceWords));

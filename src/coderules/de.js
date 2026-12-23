@@ -5,7 +5,7 @@ import { whole } from './any.js';
 import { even, isItem, isParagraph, markLine, parts, plain, WORD } from './shared.js';
 
 /** A letter or a digit starts it. Not a sign, a link or an address. @param {import('../words.js').Word} w */
-const isWord = (w) => /^[\p{L}\p{N}]/u.test(w.text) && !w.address;
+const isPlainWord = (w) => /^[\p{L}\p{N}]/u.test(w.text) && !w.address;
 
 const WERDEN = new Set(['werden', 'wird', 'wurde', 'wurden', 'worden']);
 /** With "ge-", with a prefix and without "ge-", or with both. "bestehenden" is none, and a word with a capital is a noun. */
@@ -22,11 +22,11 @@ export function passiveDe(text, _, language) {
   return sentences(text, language).flatMap(({ words }) => {
     /** A participle belongs to one form only, as in "wurde geprüft worden". @type {Set<unknown>} */
     const used = new Set();
-    const free = (/** @type {import('../words.js').Word | undefined} */ w) => Boolean(w && isWord(w) && PARTICIPLE.test(w.text) && !NO_PARTICIPLE.has(w.text) && !used.has(w));
+    const free = (/** @type {import('../words.js').Word | undefined} */ w) => Boolean(w && isPlainWord(w) && PARTICIPLE.test(w.text) && !NO_PARTICIPLE.has(w.text) && !used.has(w));
     return words.flatMap((form, i) => {
       if (!WERDEN.has(form.text.toLowerCase())) return [];
       const clause = [];
-      for (let k = i + 1; k < words.length && clause.length < REACH && !/^[,;:–—()]$/.test(words[k].text); k++) if (isWord(words[k])) clause.push(words[k]);
+      for (let k = i + 1; k < words.length && clause.length < REACH && !/^[,;:–—()]$/.test(words[k].text); k++) if (isPlainWord(words[k])) clause.push(words[k]);
       const participle = clause.reverse().find(free) ?? [words[i - 1]].find(free);
       if (!participle) return [];
       used.add(participle);
@@ -39,7 +39,7 @@ export function passiveDe(text, _, language) {
 /** The first words of a kind in a note with many of them: 3 or more in 40 words or more, and at least this share. @param {import('./any.js').NoteLine[]} lines @param {(w: import('../words.js').Word) => boolean} test @param {number} share */
 function dense(lines, test, share) {
   const read = beginning(lines).flatMap(({ id, text }) => sentences(text ?? '', 'de').map(({ words }) => ({ id, words })));
-  const count = read.reduce((sum, { words }) => sum + words.filter(isWord).length, 0);
+  const count = read.reduce((sum, { words }) => sum + words.filter(isPlainWord).length, 0);
   const found = read.flatMap(({ id, words }) => words.flatMap((word, i) => (test(word) ? [{ id, word, next: words[i + 1] }] : [])));
   return found.length >= 3 && count >= 40 && found.length / count >= share ? found.slice(0, 5) : [];
 }
