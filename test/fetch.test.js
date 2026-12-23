@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,6 +88,9 @@ test("--record writes the checksums of one source and reports a change", async (
   await assert.rejects(s.run({ record: "nope" }), /nope/);
 });
 
+// The archives below need python3, and "npm test" must also pass without it.
+const skip = spawnSync("python3", ["--version"]).error ? "no python3" : false;
+
 // Archive with the given members: [name, content] or [name, linkTarget, "sym"|"hard"].
 function archive(dir, kind, members) {
   const out = join(dir, `made.${kind}`);
@@ -124,7 +127,7 @@ async function unpack(t, kind, members) {
 }
 
 for (const kind of ["tar.gz", "tgz", "zip"]) {
-  test(`a .${kind} archive is unpacked into its own folder, also after a full cache`, async (t) => {
+  test(`a .${kind} archive is unpacked into its own folder, also after a full cache`, { skip }, async (t) => {
     const s = await unpack(t, kind, [["pkg/list.txt", "word"]]);
     await s.run();
     assert.equal(readFileSync(s.at(`p.${kind}.d/pkg/list.txt`), "utf8"), "word");
@@ -146,7 +149,7 @@ const links = {
 };
 for (const [kind, cases] of [["tar.gz", { ...hostile, ...links }], ["zip", { ...hostile, "a symbolic link": links["a symbolic link"] }]]) {
   for (const [what, members] of Object.entries(cases)) {
-    test(`a .${kind} archive with ${what} is refused and nothing is unpacked`, async (t) => {
+    test(`a .${kind} archive with ${what} is refused and nothing is unpacked`, { skip }, async (t) => {
       const s = await unpack(t, kind, [["ok.txt", "x"], ...members]);
       await assert.rejects(s.run(), what.includes("link") ? /link.*p\./s : /unsafe path.*p\./s);
       assert.equal(existsSync(s.at(`p.${kind}.d`)), false);

@@ -142,6 +142,11 @@ test('an entry with neither a rule nor a reason stops the build, and a reader ca
   assert.deepEqual(run([['words', 'lost', { reason: 'needs word-class data' }]]).coverage, { 'one:words:lost': { reason: 'needs word-class data' } });
 });
 
+test('a key of decisions.json also holds for the lists below it, and the most specific key wins', () => {
+  const { rules: { en }, coverage } = run([['a.b.c', 'far'], ['a.b', 'near'], ['ab', 'high'], ['a.z', 'lost', null]], { decisions: { groupOf: { one: 'weak', 'one:a': 'wordy', 'one:a.b.c': 'weak' }, cannotApply: { 'one:a': 'why' } } });
+  assert.deepEqual([en.map((r) => r.group), coverage['one:a.z:lost']], [['weak', 'wordy', 'weak'], { reason: 'why' }]);
+});
+
 test('a rule written by hand can name a whole list in "from"', () => {
   const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: ['one:words'] };
   const { rules, coverage } = run([['words', 'taken'], ['words', 'seen', null], ['long', 'very']], { manual: { any: [rule] } });
@@ -304,23 +309,24 @@ test('each German replacement of GNU Diction fits the same place in three senten
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'rousseau');
+  assert.equal(LAST, 'proselint');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516], ['proselint', 3534]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
-  assert.deepEqual(coverage.filter(([, e]) => !e.rules).map(([id]) => id), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und']);
+  assert.deepEqual(coverage.filter(([, e]) => !e.rules).map(([id]) => id), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000']);
   assert.deepEqual(['write-good:passive:passive', 'write-good:illusion:illusion', 'max-comma:list:max-comma'].map((id) => coverage.find(([key]) => key === id)[1].rules), [['en.passive'], ['any.repeated-word'], ['any.comma-count']]);
   // Advice is on only in the groups of "defaultOn". Many commas are in the group "length", which is not among them.
   assert.deepEqual([...json('built/any.json'), ...json('built/en.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
     ['any.unmatched-pair', 'line', 'pairs', true, true], ['any.repeated-word', 'line', 'repeat', true, true], ['any.comma-count', 'line', 'length', false, false],
     ['any.empty-section', 'note', 'sections', true, false], ['en.passive', 'line', 'passive', true, false],
     ['en.readability', 'line', 'length', false, false], ['en.sentence-marks', 'line', 'signs', false, true],
+    ['en.consistent-spelling-lt', 'note', 'terms', false, true], ['en.consistent-spelling', 'note', 'terms', false, false], ['en.consistent-spacing', 'note', 'signs', false, false], ['en.exclamation-marks', 'note', 'signs', false, false], ['en.straight-quotes', 'line', 'signs', false, false],
   ]);
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
@@ -357,7 +363,13 @@ test('the committed files hold each entry of the included sources once', () => {
   // An English entry of GNU Diction alone turns nothing on, and "said" gets no "the".
   assert.deepEqual(en.filter((r) => r.on && r.from.every((id) => id.startsWith('diction-en:'))), []);
   assert.deepEqual(['en.said', 'en.some', 'en.such', 'en.subject', 'en.this-command'].filter((id) => rule(id).on), []);
-  assert.deepEqual([rule('en.which-diction').not.length, en.filter((r) => r.line).length], [17, 4]);
+  assert.deepEqual([rule('en.which-diction').not.length, en.filter((r) => r.line).length], [17, 25]);
+  // proselint: two correct spellings, a phrase that needs its rest, and a list without a wish to replace stay advice. Its two different replacements stay two.
+  assert.deepEqual(['en.resume', 'en.oversized', 'en.dates-back', 'en.group-of-bats', 'en.high-school-student'].map((id) => [rule(id).on, 'fix' in rule(id)]), Array(5).fill([false, false]));
+  assert.deepEqual(['en.discomforture', 'en.crained', 'en.gps-system', 'en.accidently'].map((id) => rule(id).fix), [['discomfort', 'discomfiture'], ['craned'], ['GPS'], ['accidentally']]);
+  const signs = (text) => all.lines([text])[0].filter((m) => m.rule.id.startsWith('en.proselint.') || m.rule.id.endsWith('-of-proselint')).map((m) => text.slice(m.offset, m.offset + m.length));
+  for (const text of ['It would of necessity end, and it could of course end.', 'Apples ........ 5', 'It ran from 2019-20 to 2022.', 'p = 0.0005 and 0x10', 'A family-owned shop.', 'At 10:12 p.m. we left.']) assert.deepEqual(signs(text), [], text);
+  assert.deepEqual(['It would of ended.', 'Well...', 'It ran from 2019-2022.', 'p = 0.000', 'A newly-built shop.', 'At 12 p.m. we left.', 'It cost $5 dollars.', 'The 1990’s'].map(signs), [['would of'], ['...'], ['from 2019-2022'], ['p = 0.000'], ['newly-built'], ['12 p.m.'], ['$5 dollars'], ['1990’s']]);
   const de = json('built/de.json');
   assert.deepEqual([de.length, de.filter((r) => r.line).length], [103, 3]);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });

@@ -1285,3 +1285,62 @@ The computer had other work during all runs. The causes are not known, and no ru
 - The noise in real notes. Public articles are a sample.
 - That each finding of the sentence marks is right. Only a sample was read.
 - The web client did not run, because it needs the owner's browser.
+
+## Proselint (ttl-zjn.24, 2026-12-23)
+
+Before the change, "GPS system" and "accidently" gave no finding, and neither did a note with "centre" and "center".
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| `proselint` 0.16.0 | 3,534 | BSD-3-Clause, Jordan Suchow, Michael Pacer and Lara A. Ross | 3,492 | 857 | 2,585 |
+
+- `npm run rules` counts each entry (3,532 and the 2 checks of `restricted`) and gave the same files twice. No ID disappeared, and no ID has another pattern. English now has 8,893 rules (6,308 before).
+- The number of entries in each list is that of `docs/research-sources-counts.md`.
+- 3,532 entries have a rule. The two entries of `restricted` have a reason: the list is off in the source, and it reports each word that is not on it.
+- Of 2,050 pairs, those with a first text that is wrong or empty offer a button. 759 new rules are on, and 77 rules of earlier sources got a replacement and are on now. 10 lists and 276 single entries stay advice (`replaces` in `rules/decisions.json`).
+- Nine entries hold a mistake and are corrected.
+- `coherency.txt` of LanguageTool, at the commit in `rules/sources.json`, has 6 of the 14 pairs. They start with "advisor", "analyse" and "emphasise", and with "finalise", "organise" and "recognise". The rule with these pairs has the mark `lt`.
+- `rules/readers/proselint.py` reads the source with `ast` and runs none of it. `npm test` passes without `python3` on the path: 460 tests pass, and the 12 tests that make archives with Python are skipped.
+- `redundancy/after-the-deadline` is included with 361 entries, and `NOTICE.md` names its origin.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions. It also ran on the 12 articles about software of ttl-zjn.22, as they were on this day. The 14 texts have 5,300 lines (2,629 English, 2,671 German). The articles have 4,983. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| 14 texts, start settings | 2,750, 51.9 per 100 lines | 2,755, 52.0 per 100 lines |
+| 14 texts, all rules on | 23,428, 442.0 per 100 lines | 23,838, 449.8 per 100 lines |
+| 12 articles about software, start settings | 2,757, 55.3 per 100 lines | 2,760, 55.4 per 100 lines |
+| 12 articles about software, all rules on | 13,161, 264.1 per 100 lines | 14,119, 283.3 per 100 lines |
+
+- Straight quotation marks give 1,198 of the new findings, most of them in the references of Wikipedia. The group is off.
+- The agent that wrote the change read up to five places of each new rule that gave a finding. The first version had these wrong ones, and the rules no longer give them: "would of necessity" to "would've necessity", and a row of dots in a table as an ellipsis (368 findings).
+- The rules for a whole note are not in these numbers.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 550 findings | All groups on, 2,405 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 730 ms | 732 ms |
+| B, both: LT | 731 ms | 751 ms |
+| B, both: Prose, first and last finding | 329 and 365 ms | 346 and 441 ms |
+| C, Prose alone, first and last finding | 323 and 361 ms | 339 and 439 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 5 and 8 ms | 10 and 13 ms |
+| C: the same at a quarter of the processor speed | 12 and 14 ms | 20 and 51 ms |
+
+The first of the two runs stopped with "Cannot read properties of null (reading 'getBoundingClientRect')", the known fault of ttl-zjn.59. The second run passed without a change.
+
+**Size.** The plugin has 1,599,377 of 5,242,880 bytes. It had 1,209,748 before.
+
+**Live.** `npm run test:live` passed all 11 test files in the desktop app, on the hidden screen, in two full runs. Between them, a title in the settings and the speed of one code rule changed. The second run had the final plugin, and all speed goals held in it too. The table is from the plugin before these two changes.
+
+**Not proven:**
+
+- The noise in real notes. Public articles are a sample.
+- That each of the 836 rules with a button fits each sentence. The agent that wrote the change read the list of pairs, and only a few of these rules gave a finding in the texts.
+- That the new rules find nothing new in the made-up note of the speed test. Its number of findings is the same as before, so the test shows only the cost of more rules.
+- The web client did not run, because it needs the owner's browser.

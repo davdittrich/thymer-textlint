@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { compile } from '../rules/compile.js';
 import { read as diction } from '../rules/readers/diction.js';
 import { read } from '../rules/readers/lists.js';
+import { rulesOf } from '../rules/readers/proselint.js';
 import { createEngine } from '../src/engine.js';
 
 // Short samples in the form of the seven packages. The words are made up.
@@ -185,6 +187,42 @@ test('rousseau: four lists and the checks, without U+FEFF, and each replacement 
     { pattern: 'in some instances', fix: ['sometimes'] }, { pattern: 'for the purpose of', fix: ['to'] }, { pattern: 'daily' },
     { pattern: [{ word: [{ at: 'start' }] }, 'so'] },
   ]);
+});
+
+test('proselint: the saved output of proselint.py gives one entry per item, and a rule for each but those of code and "restricted"', () => {
+  const { entries, rules } = rulesOf(JSON.parse(readFileSync(new URL('samples/proselint.json', import.meta.url), 'utf8')), { name: 'proselint' });
+  assert.equal(entries.length, 27);
+  const ruled = new Set(rules.map((r) => r.from[0]));
+  assert.deepEqual(entries.map((e) => e.id).filter((id) => !ruled.has(id)), [
+    'proselint:lexical_illusions:(\\w+(?:\\s+\\w+){0,3})(\\s+\\1)+', 'proselint:spelling.consistency:advisor/adviser', 'proselint:spelling.consistency:centre/center',
+    'proselint:typography.punctuation.spacing:[\\.\\?!] \\w/[\\.\\?!]  \\w', 'proselint:typography.punctuation.exclamation:\\w!', 'proselint:typography.symbols.curly_quotes:\\"[\\w\\s\\d]+\\"', 'proselint:restricted.top1000:top1000',
+  ]);
+  const of = (id) => rules.filter((r) => r.from[0] === `proselint:${id}`).map(({ from, ...rule }) => rule);
+  assert.deepEqual(of('hedging:, so to speak'), [{ pattern: ', so to speak', message: 'Hedging. Just say it.' }]);
+  assert.deepEqual(of('uncomparables:very unique'), [{ pattern: 'very unique', message: 'Comparison of an uncomparable: "{text}" is not comparable.' }]);
+  assert.deepEqual(of('uncomparables:most unique')[0].not, ['at most unique']);
+  assert.deepEqual(of('needless_variants:extensible'), [{ pattern: 'extensible', fix: ['extendable'], message: 'Consider "extendable" instead of "{text}" if it means the same here.' }]);
+  assert.deepEqual(['needless_variants:contingence', 'nonwords:discomforture', 'misc.waxed:waxed lyrically', 'terms.venery:group of bats', 'redundancy.misc.nordquist:p\\.m\\. at night'].map((id) => of(id)[0].fix),
+    [['contingency'], ['discomfort', 'discomfiture'], ['waxed lyrical'], ['colony of bats'], ['p.m.']]);
+  assert.deepEqual(of('redundancy.misc.garner:(?:general )?consensus of opinion').map((r) => r.pattern), ['consensus of opinion', 'general consensus of opinion']);
+  assert.deepEqual(of('industrial_language.airlinese:deplan(?:e|ed|ing|ement)').map((r) => r.pattern), ['deplane', 'deplaned', 'deplaning', 'deplanement']);
+});
+
+/** The findings of the sample of proselint in a line, each as its text and its first replacement. */
+const PROSELINT = createEngine({ language: 'en', groups: { g: 'G' }, rules: compile({
+  sources: [{ name: 'proselint', reader: 'proselint', language: 'en', count: 27, files: [{ url: 'https://example.test/a' }], notices: [{ licence: 'BSD', copyright: 'c', file: 'a' }] }], last: 'proselint', manual: { any: [], en: [], de: [] }, text: () => 'x',
+  decisions: { groups: { g: 'G' }, groupOf: { proselint: 'g' }, defaultOn: [], replaces: { proselint: true }, cannotApply: { proselint: 'code' }, names: {} },
+  readers: { proselint: (_, source) => rulesOf(JSON.parse(readFileSync(new URL('samples/proselint.json', import.meta.url), 'utf8')), source) },
+}).rules.en });
+const proselint = (text) => PROSELINT.lines([text])[0].map((m) => [text.slice(m.offset, m.offset + m.length), m.replacements[0]?.value]);
+
+test('proselint: upper and lower case, times, dates and the start of a line', () => {
+  assert.deepEqual(proselint('In that Winter we start on monday.'), [['Winter', 'winter'], ['monday', 'Monday']]);
+  assert.deepEqual(proselint('Winter on Monday, the Winter Olympics and a winter day.'), []);
+  assert.deepEqual(proselint('FIX THIS, but do not fix this.'), [['FIX THIS', undefined]]);
+  assert.deepEqual(proselint('But at 5pm or 5 pm, not at 5 PM. But no.'), [['But', undefined], ['5pm', undefined], ['5 pm', undefined]]);
+  assert.deepEqual(proselint('In May, 2020 and May 2020 it was at most unique.'), [['May, 2020', undefined]]);
+  assert.deepEqual(proselint('He ate; meantime, she slept.'), [['; meantime,', '; meanwhile,']]);
 });
 
 /** What the reader makes of lines of GNU Diction, without the ID of the only list. */

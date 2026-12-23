@@ -8,11 +8,12 @@ import { sentences } from '../src/words.js';
 import { fetchSources, readCached } from './fetch.js';
 import { read as diction } from './readers/diction.js';
 import { read as lists } from './readers/lists.js';
+import { read as proselint } from './readers/proselint.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'rousseau';
-const READERS = { diction, lists };
+export const LAST = 'proselint';
+const READERS = { diction, lists, proselint };
 
 /** @typedef {import('../src/engine.js').Position} Position */
 /** @typedef {{ url: string, paths?: string[] }} SourceFile */
@@ -27,10 +28,11 @@ const READERS = { diction, lists };
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
 /** @typedef {import('./readers/lists.js').Examples} Examples */
 
-/** The value of the most specific key: the entry, its list, or its source. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
+/** The value of the most specific key: the entry, its list, a list above it ("misc" for "misc.latin"), or its source. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
 function lookup(table, entry) {
   const [source, list] = entry.split(':');
-  return table[entry] ?? table[`${source}:${list}`] ?? table[source];
+  const lists = list.split('.').map((_, i, parts) => `${source}:${parts.slice(0, parts.length - i).join('.')}`);
+  return table[/** @type {string} */ ([entry, ...lists, source].find((key) => table[key] !== undefined))];
 }
 
 /** Each text becomes its words. @param {string | Position[]} phrase @param {string} language @returns {Position[]} */

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
-import { passive, readability, sentenceMarks } from '../src/coderules/en.js';
+import { consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, passive, readability, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import { FIRST } from '../src/limits.js';
 
 /** The marked texts, each with its place in the line. */
@@ -151,6 +151,41 @@ test('sentence marks: a small first letter, but not in a name, a link, a list si
   assert.deepEqual(told('"it works," he said. (<seg/>)').map(([, text]) => text), ['it']);
   assert.deepEqual(told('We are ready. the rest follows? no.').map(([, text]) => text), ['the', 'no']);
   for (const text of ['iPhone sales rose.', '<seg/> is here.', 'src/a.js is here.', 'a) one', '(ii) They go.', 'b. two', 'i.e. this', '... and so on', '. and so on', '- item', 'Ask Dr. van Dyke, etc. and so on, approx. ten.', '"Why?" he asked.', '5 of them.', 'Is it (really?) true?'].filter(Boolean)) assert.deepEqual(told(text), [], text);
+});
+
+/** The marked texts of a rule for the whole note, each with its line. A line that is no text is null. */
+const inNote = (rule, texts) => rule(texts.map((text, i) => ({ id: `l${i}`, type: 'text', level: 0, depth: 0, text, bold: [] })), FIRST, 'en').map((f) => [f.id, texts[Number(f.id.slice(1))].slice(f.offset, f.offset + f.length)]);
+
+test('consistent spelling: the rarer spelling in a note, and the first one of the pair if both occur equally often', () => {
+  assert.deepEqual(inNote(consistentSpelling, ['The Centre and the center.', 'A center.', 'No centre, colour or centred.']), [['l0', 'Centre'], ['l2', 'centre']]);
+  assert.deepEqual(inNote(consistentSpelling, ['One center, two centres.', 'A centre-left center and a centre.']), [['l1', 'centre'], ['l1', 'centre']]);
+  for (const texts of [['The centre.', 'A centre.'], ['The centre.', null, 'See center.css and https://example.com/center and concenter.'], []]) assert.deepEqual(inNote(consistentSpelling, texts), []);
+  const [found] = consistentSpelling([{ id: 'a', text: 'colour and color' }]);
+  assert.deepEqual(found, { id: 'a', offset: 0, length: 6, message: 'This note also has "color". Use one spelling.' });
+});
+
+test('consistent spelling: 6 of the 14 pairs belong to the rule that rests beside LanguageTool', () => {
+  const pairs = [['advisor', 'adviser'], ['analyse', 'analyze'], ['emphasise', 'emphasize'], ['finalise', 'finalize'], ['organise', 'organize'], ['recognise', 'recognize'],
+    ['centre', 'center'], ['chocolatey', 'chocolaty'], ['colour', 'color'], ['focussed', 'focused'], ['labour', 'labor'], ['learnt', 'learned'], ['organised', 'organized'], ['organising', 'organizing']];
+  pairs.forEach(([one, two], i) => assert.deepEqual([consistentSpellingLt, consistentSpelling].map((rule) => inNote(rule, [`${one} and ${two}`]).length), i < 6 ? [1, 0] : [0, 1], one));
+});
+
+test('consistent spacing: the rarer number of spaces after a sentence', () => {
+  assert.deepEqual(inNote(consistentSpacing, ['One. Two.  Three? Four.', 'Five!  Six.  Seven.']), [['l0', '. T'], ['l0', '? F']]);
+  for (const texts of [['One. Two. Three.'], ['One.  Two.  Three.'], ['One.   Two. Three.']]) assert.deepEqual(inNote(consistentSpacing, texts), []);
+});
+
+test('exclamation marks: the first one above 30 in a million characters, and never the first in the note', () => {
+  assert.deepEqual(inNote(exclamationMarks, ['Stop!', 'Go! Now!']), [['l1', 'Go!']]);
+  assert.deepEqual(inNote(exclamationMarks, ['Stop! !']), []);
+  // Of 70,000 characters, 30 in a million are 2.1, so the third one counts.
+  assert.deepEqual(inNote(exclamationMarks, ['a '.repeat(35000), 'Stop! Go! Now!']), [['l1', 'Now!']]);
+});
+
+test('straight quotes: around words only, as in the source, and the mark of inches is none', () => {
+  const quotes = marks(straightQuotes, 'en');
+  assert.deepEqual(quotes('He said "yes sir" and "It\'s so" and "no".'), [[8, '"yes sir"'], [36, '"no"']]);
+  for (const text of ['He said “yes”.', 'It is 5" by 6" wide.', 'An empty "" pair.', 'A "<seg/>" link.']) assert.deepEqual(quotes(text), [], text);
 });
 
 test('no code rule reads the parts of an address or a path as prose', () => {

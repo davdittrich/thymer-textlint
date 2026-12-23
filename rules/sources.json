@@ -660,339 +660,423 @@
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/annotations.py",
-        "sha256": "b7b77ea3f1a724484535e1f2097961792166679a362d2829ed536262f5b4b7dd"
+        "sha256": "b7b77ea3f1a724484535e1f2097961792166679a362d2829ed536262f5b4b7dd",
+        "paths": ["checks/annotations.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/archaism.py",
-        "sha256": "354bdba228227d0adc8b910fcfed3f4638a74659c1278606fd0c3fa4996b88a0"
+        "sha256": "354bdba228227d0adc8b910fcfed3f4638a74659c1278606fd0c3fa4996b88a0",
+        "paths": ["checks/archaism.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/diction",
-        "sha256": "a0c90a8267239fa17cc97621a66f896a2ebace9e12d72240ec8244208fbb5703"
+        "sha256": "a0c90a8267239fa17cc97621a66f896a2ebace9e12d72240ec8244208fbb5703",
+        "paths": ["checks/cliches/diction"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/garner",
-        "sha256": "06108c9d775328b3ab98ef639ffa90659f8c0108d55091c2679d41aaff1e8a43"
+        "sha256": "06108c9d775328b3ab98ef639ffa90659f8c0108d55091c2679d41aaff1e8a43",
+        "paths": ["checks/cliches/garner"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/hell.py",
-        "sha256": "d3fd8566feef523b2782b49717480487321ffda480768b8fa417219ed54f11ab"
+        "sha256": "d3fd8566feef523b2782b49717480487321ffda480768b8fa417219ed54f11ab",
+        "paths": ["checks/cliches/hell.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/misc.py",
-        "sha256": "fdf3da060780d7a1102e2d37cf451d21966fa15ff2e869570471c9699c77995f"
+        "sha256": "fdf3da060780d7a1102e2d37cf451d21966fa15ff2e869570471c9699c77995f",
+        "paths": ["checks/cliches/misc.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/cliches/write-good",
-        "sha256": "998afd7672ed77a4deddfd9e74ee4932c12c08b49740a8d8e1b2960dc74c0df4"
+        "sha256": "998afd7672ed77a4deddfd9e74ee4932c12c08b49740a8d8e1b2960dc74c0df4",
+        "paths": ["checks/cliches/write-good"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/dates_times/am_pm.py",
-        "sha256": "841f7ac6b1432a5c63591424565494daec4b250524b0235e36db605d8c3684a8"
+        "sha256": "841f7ac6b1432a5c63591424565494daec4b250524b0235e36db605d8c3684a8",
+        "paths": ["checks/dates_times/am_pm.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/dates_times/dates.py",
-        "sha256": "344346112c46fed05e435a88ff310115ab2377de7e41cc3047e7226cedff6618"
+        "sha256": "344346112c46fed05e435a88ff310115ab2377de7e41cc3047e7226cedff6618",
+        "paths": ["checks/dates_times/dates.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/hedging.py",
-        "sha256": "65ec7d1d3cca8e7de49b1ce203b789b9fc3fd27918642348e57112bd379506e5"
+        "sha256": "65ec7d1d3cca8e7de49b1ce203b789b9fc3fd27918642348e57112bd379506e5",
+        "paths": ["checks/hedging.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/airlinese.py",
-        "sha256": "760e4b9ae756f00883fe307cf8c12656f74a1357960eac235f1cda400b36f06d"
+        "sha256": "760e4b9ae756f00883fe307cf8c12656f74a1357960eac235f1cda400b36f06d",
+        "paths": ["checks/industrial_language/airlinese.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/bureaucratese.py",
-        "sha256": "9e729457f14dd0dbc52f322c48b137f7845864e9aa81cbff6b0c5cd60e956839"
+        "sha256": "9e729457f14dd0dbc52f322c48b137f7845864e9aa81cbff6b0c5cd60e956839",
+        "paths": ["checks/industrial_language/bureaucratese.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/chatspeak.py",
-        "sha256": "71726541d65182c9abca4e8ff26a01a6f4898683565f5c3db314e51e643ccd30"
+        "sha256": "71726541d65182c9abca4e8ff26a01a6f4898683565f5c3db314e51e643ccd30",
+        "paths": ["checks/industrial_language/chatspeak.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/commercialese.py",
-        "sha256": "584e4c172d6057910ef59a0dcb38eb7f441762b822b8049ae935a1cb180bf5fa"
+        "sha256": "584e4c172d6057910ef59a0dcb38eb7f441762b822b8049ae935a1cb180bf5fa",
+        "paths": ["checks/industrial_language/commercialese.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/corporate_speak.py",
-        "sha256": "0abb1552208a69fea21492b06a3beab507485ef679f6c0a9c08f8e055436ee29"
+        "sha256": "0abb1552208a69fea21492b06a3beab507485ef679f6c0a9c08f8e055436ee29",
+        "paths": ["checks/industrial_language/corporate_speak.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/industrial_language/jargon.py",
-        "sha256": "8569650002fc42b68a93cd6a5ca734fde3df1a57a5de267abae0ea4f8835a19c"
+        "sha256": "8569650002fc42b68a93cd6a5ca734fde3df1a57a5de267abae0ea4f8835a19c",
+        "paths": ["checks/industrial_language/jargon.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/lexical_illusions.py",
-        "sha256": "3064e8b0497cac8bdbe701b47a8525dea7d00f2917f06cd0fc5f8f13290b4831"
+        "sha256": "3064e8b0497cac8bdbe701b47a8525dea7d00f2917f06cd0fc5f8f13290b4831",
+        "paths": ["checks/lexical_illusions.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/malapropisms.py",
-        "sha256": "35af1384024767ed27f2c7fb33f312c2e86cdf86d10b8986b87024b1e4b90ccc"
+        "sha256": "35af1384024767ed27f2c7fb33f312c2e86cdf86d10b8986b87024b1e4b90ccc",
+        "paths": ["checks/malapropisms.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/apologizing.py",
-        "sha256": "593c2547d6cbaa0f9f5c5e2926dd230edd8706793c2ac3bfa9432efd39a11c7e"
+        "sha256": "593c2547d6cbaa0f9f5c5e2926dd230edd8706793c2ac3bfa9432efd39a11c7e",
+        "paths": ["checks/misc/apologizing.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/back_formations.py",
-        "sha256": "49a799a5a940fde2181ab0b6dcc5168cc75035d91c459304147effe1839cd92b"
+        "sha256": "49a799a5a940fde2181ab0b6dcc5168cc75035d91c459304147effe1839cd92b",
+        "paths": ["checks/misc/back_formations.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/but.py",
-        "sha256": "043300f6f32ee8c70a53cd8fc521615090c79fc94f05465d903c5dfe1c0f9620"
+        "sha256": "043300f6f32ee8c70a53cd8fc521615090c79fc94f05465d903c5dfe1c0f9620",
+        "paths": ["checks/misc/but.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/capitalization.py",
-        "sha256": "f0a82e12f90dc43d97ab0dfac6af0551bfe7d3b88727b1df99740aadb91ae980"
+        "sha256": "f0a82e12f90dc43d97ab0dfac6af0551bfe7d3b88727b1df99740aadb91ae980",
+        "paths": ["checks/misc/capitalization.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/composition.py",
-        "sha256": "4ec07030155d12cd047f4df88a6d4f90e4c92256dcbfd552f94698c39442d241"
+        "sha256": "4ec07030155d12cd047f4df88a6d4f90e4c92256dcbfd552f94698c39442d241",
+        "paths": ["checks/misc/composition.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/currency.py",
-        "sha256": "0a959cc2c851cfafb8633fb7f170e5b9b466598cf8100f1658dc6df50185ec36"
+        "sha256": "0a959cc2c851cfafb8633fb7f170e5b9b466598cf8100f1658dc6df50185ec36",
+        "paths": ["checks/misc/currency.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/debased.py",
-        "sha256": "aefad68b9a7bd56d6d5c2c306cc0574471054029402901f7bdaf5790219da4d0"
+        "sha256": "aefad68b9a7bd56d6d5c2c306cc0574471054029402901f7bdaf5790219da4d0",
+        "paths": ["checks/misc/debased.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/false_plurals.py",
-        "sha256": "7bd86ba10b40911e59342c6497704a166cd973fc6d013044c3a39571fe2633d9"
+        "sha256": "7bd86ba10b40911e59342c6497704a166cd973fc6d013044c3a39571fe2633d9",
+        "paths": ["checks/misc/false_plurals.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/greylist.py",
-        "sha256": "81ef7591b28277b98983b271e7bbfc30e19ff35fecf606c58e4272de8c7c66f7"
+        "sha256": "81ef7591b28277b98983b271e7bbfc30e19ff35fecf606c58e4272de8c7c66f7",
+        "paths": ["checks/misc/greylist.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/illogic.py",
-        "sha256": "5cd0984fe752ced525c3a6dd6b9cfff4a55107b5b02b2b55d34cd771a4c6f86d"
+        "sha256": "5cd0984fe752ced525c3a6dd6b9cfff4a55107b5b02b2b55d34cd771a4c6f86d",
+        "paths": ["checks/misc/illogic.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/inferior_superior.py",
-        "sha256": "1fd822788a56cf995871a5e5c4a1747c98b6147cafe559278033c83b7d010f2a"
+        "sha256": "1fd822788a56cf995871a5e5c4a1747c98b6147cafe559278033c83b7d010f2a",
+        "paths": ["checks/misc/inferior_superior.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/institution_name.py",
-        "sha256": "acd64f68690a7032356886ec1e3929ae26e992a1c59092bccf14b24e83e4a619"
+        "sha256": "acd64f68690a7032356886ec1e3929ae26e992a1c59092bccf14b24e83e4a619",
+        "paths": ["checks/misc/institution_name.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/latin.py",
-        "sha256": "4b6152dac1ab8f5b4f51b6f73f10d8d6196a1b3ef216aa8d0bbe948f97c60d11"
+        "sha256": "4b6152dac1ab8f5b4f51b6f73f10d8d6196a1b3ef216aa8d0bbe948f97c60d11",
+        "paths": ["checks/misc/latin.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/many_a.py",
-        "sha256": "b73b5208651117d59cd788639ca818562530571f484f95a39c570554541c1f7e"
+        "sha256": "b73b5208651117d59cd788639ca818562530571f484f95a39c570554541c1f7e",
+        "paths": ["checks/misc/many_a.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/metadiscourse.py",
-        "sha256": "dafb106dd70ef51e15f1da5843f81637b89760b65197f753a0fbebc56472ba76"
+        "sha256": "dafb106dd70ef51e15f1da5843f81637b89760b65197f753a0fbebc56472ba76",
+        "paths": ["checks/misc/metadiscourse.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/narcissism.py",
-        "sha256": "216e705bfa5d9dc6d7971e0e627dc266bd76dddfa93143c52f7a411aeb27ce23"
+        "sha256": "216e705bfa5d9dc6d7971e0e627dc266bd76dddfa93143c52f7a411aeb27ce23",
+        "paths": ["checks/misc/narcissism.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/not_guilty.py",
-        "sha256": "670d261df9897965f9967e4f9dba97a60fa2e11626db1a3ec7e94af610e57407"
+        "sha256": "670d261df9897965f9967e4f9dba97a60fa2e11626db1a3ec7e94af610e57407",
+        "paths": ["checks/misc/not_guilty.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/phrasal_adjectives.py",
-        "sha256": "01f338dac1566f964d578031c78addc3eb3de854d18385ba027cf36e231d89fc"
+        "sha256": "01f338dac1566f964d578031c78addc3eb3de854d18385ba027cf36e231d89fc",
+        "paths": ["checks/misc/phrasal_adjectives.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/preferred_forms.py",
-        "sha256": "fefea51f8bf915b9ef8c4463d54e8fe83ea29d167d42410490a217167c526e2b"
+        "sha256": "fefea51f8bf915b9ef8c4463d54e8fe83ea29d167d42410490a217167c526e2b",
+        "paths": ["checks/misc/preferred_forms.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/pretension.py",
-        "sha256": "968b514b8a754090637e85b22c8e549cfce47a23ad189463b8103ca029398a7b"
+        "sha256": "968b514b8a754090637e85b22c8e549cfce47a23ad189463b8103ca029398a7b",
+        "paths": ["checks/misc/pretension.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/professions.py",
-        "sha256": "aaacf3046ba6c72849698acbba3024064b3bb9755491f24a309d29489a0ca24d"
+        "sha256": "aaacf3046ba6c72849698acbba3024064b3bb9755491f24a309d29489a0ca24d",
+        "paths": ["checks/misc/professions.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/scare_quotes.py",
-        "sha256": "1ac11bd1b35d88cb2eb7620b3ef605189604fb16e2a3e342d43e0cbd700b3d4b"
+        "sha256": "1ac11bd1b35d88cb2eb7620b3ef605189604fb16e2a3e342d43e0cbd700b3d4b",
+        "paths": ["checks/misc/scare_quotes.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/suddenly.py",
-        "sha256": "bddb81cc0a18524787cd3634532afe784fad80fc8c0725d6f3e0284470b9ef89"
+        "sha256": "bddb81cc0a18524787cd3634532afe784fad80fc8c0725d6f3e0284470b9ef89",
+        "paths": ["checks/misc/suddenly.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/tense_present.py",
-        "sha256": "a9c9b317c5423834b9673604f59ef1b30b6824686e6d98a94f1fbf4936e819bf"
+        "sha256": "a9c9b317c5423834b9673604f59ef1b30b6824686e6d98a94f1fbf4936e819bf",
+        "paths": ["checks/misc/tense_present.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/waxed.py",
-        "sha256": "142bbcf67cf0ea1975f625deb546382f7c76ba60bb043634951c64618f059420"
+        "sha256": "142bbcf67cf0ea1975f625deb546382f7c76ba60bb043634951c64618f059420",
+        "paths": ["checks/misc/waxed.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/misc/whence.py",
-        "sha256": "ae33b9efb8bc91a0d2bfa422dc9d0665ebbcdd9b1e1cad3cfef19d7ad3c43424"
+        "sha256": "ae33b9efb8bc91a0d2bfa422dc9d0665ebbcdd9b1e1cad3cfef19d7ad3c43424",
+        "paths": ["checks/misc/whence.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/mixed_metaphors.py",
-        "sha256": "6d48ef76b7fb2293f5fb8000287f3734443aeb1b3caa6aae98994f27670d0825"
+        "sha256": "6d48ef76b7fb2293f5fb8000287f3734443aeb1b3caa6aae98994f27670d0825",
+        "paths": ["checks/mixed_metaphors.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/mondegreens.py",
-        "sha256": "e9e30efead06f5044df9a56190963ab9e43760ee92b055cb4be345131f39d2b0"
+        "sha256": "e9e30efead06f5044df9a56190963ab9e43760ee92b055cb4be345131f39d2b0",
+        "paths": ["checks/mondegreens.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/needless-variants",
-        "sha256": "3148f8a2f3ba09eee6a6a8284a2d709611d2f51b228afab74db37160adae3316"
+        "sha256": "3148f8a2f3ba09eee6a6a8284a2d709611d2f51b228afab74db37160adae3316",
+        "paths": ["checks/needless-variants"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/needless_variants.py",
-        "sha256": "62917b81d08024ba7fe8566756cfaf8f167537eb4d9f8faf9415cfdc64a63910"
+        "sha256": "62917b81d08024ba7fe8566756cfaf8f167537eb4d9f8faf9415cfdc64a63910",
+        "paths": ["checks/needless_variants.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/nonwords.py",
-        "sha256": "997f1834b3b2b9aa83e7f1f3891d7445698894eec0355665e0b52c9c1834773d"
+        "sha256": "997f1834b3b2b9aa83e7f1f3891d7445698894eec0355665e0b52c9c1834773d",
+        "paths": ["checks/nonwords.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/oxymorons.py",
-        "sha256": "7c29cae2eff122ea7711f7b1fe803ee95c855c5a31cd81ecdb91f5a7fcedc068"
+        "sha256": "7c29cae2eff122ea7711f7b1fe803ee95c855c5a31cd81ecdb91f5a7fcedc068",
+        "paths": ["checks/oxymorons.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/psychology.py",
-        "sha256": "f64989cc9866273b082f5173d93063ced284ca6050952c046b500b05fb9b3e78"
+        "sha256": "f64989cc9866273b082f5173d93063ced284ca6050952c046b500b05fb9b3e78",
+        "paths": ["checks/psychology.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/after-the-deadline",
-        "sha256": "283b47da43f477e8f7457b66e5f065d40516f1e668a69bd1446f28fb3a0353e3"
+        "sha256": "283b47da43f477e8f7457b66e5f065d40516f1e668a69bd1446f28fb3a0353e3",
+        "paths": ["checks/redundancy/after-the-deadline"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/garner",
-        "sha256": "226db81fbdd7361b2ba08096d72670b69cd7ebe952c27c12f389a24809735d53"
+        "sha256": "226db81fbdd7361b2ba08096d72670b69cd7ebe952c27c12f389a24809735d53",
+        "paths": ["checks/redundancy/garner"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/misc.py",
-        "sha256": "2c5ee65541f0e43a021b7a4d457cd0ed59a1f2bfde53289e28c90df1a31acf92"
+        "sha256": "2c5ee65541f0e43a021b7a4d457cd0ed59a1f2bfde53289e28c90df1a31acf92",
+        "paths": ["checks/redundancy/misc.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/redundancy/ras_syndrome.py",
-        "sha256": "110ecf450cf88ab3e6cd7647dd56016c65b00ea99307260433fc1bf196d24399"
+        "sha256": "110ecf450cf88ab3e6cd7647dd56016c65b00ea99307260433fc1bf196d24399",
+        "paths": ["checks/redundancy/ras_syndrome.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/elementary",
-        "sha256": "7e793e661ec22f7f345254a5fbd6e16d4309f94a26673587f068594d681b340e"
+        "sha256": "7e793e661ec22f7f345254a5fbd6e16d4309f94a26673587f068594d681b340e",
+        "paths": ["checks/restricted/elementary"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/elementary.py",
-        "sha256": "7d7b49f39fd8afc4e01ce66b20d8d5d59889d6b7f4e08d3038a0b14b828bf8c0"
+        "sha256": "7d7b49f39fd8afc4e01ce66b20d8d5d59889d6b7f4e08d3038a0b14b828bf8c0",
+        "paths": ["checks/restricted/elementary.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/top1000",
-        "sha256": "d9e05490d10f0426e5e3ce0a720892fbeb6b8c6c6df90432f8fb4b461b5f398f"
+        "sha256": "d9e05490d10f0426e5e3ce0a720892fbeb6b8c6c6df90432f8fb4b461b5f398f",
+        "paths": ["checks/restricted/top1000"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/restricted/top1000.py",
-        "sha256": "84d32b89cfe250e10cb278e923681a8b17e28ebe22ad60e10ab85730ad02a140"
+        "sha256": "84d32b89cfe250e10cb278e923681a8b17e28ebe22ad60e10ab85730ad02a140",
+        "paths": ["checks/restricted/top1000.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/skunked_terms.py",
-        "sha256": "e7c17d92ab29d7ec6d2bba7a818fb11b2724150f514886d48b50f1b72093178d"
+        "sha256": "e7c17d92ab29d7ec6d2bba7a818fb11b2724150f514886d48b50f1b72093178d",
+        "paths": ["checks/skunked_terms.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/social_awareness/lgbtq.py",
-        "sha256": "f7243e6b14bfac628dc1ab75e11152cd56ac493f426ba9f5c2bd69ee2fd80ae7"
+        "sha256": "f7243e6b14bfac628dc1ab75e11152cd56ac493f426ba9f5c2bd69ee2fd80ae7",
+        "paths": ["checks/social_awareness/lgbtq.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/social_awareness/nword.py",
-        "sha256": "8881cc975e5fb043a4b3a62e890cc39299e274bd36e398b380dd8df61a835e5c"
+        "sha256": "8881cc975e5fb043a4b3a62e890cc39299e274bd36e398b380dd8df61a835e5c",
+        "paths": ["checks/social_awareness/nword.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/social_awareness/sexism.py",
-        "sha256": "c74ec0ce707f07c472a90bd3d6a90945a3ca517cd555d3277a61c6c3c163a3f3"
+        "sha256": "c74ec0ce707f07c472a90bd3d6a90945a3ca517cd555d3277a61c6c3c163a3f3",
+        "paths": ["checks/social_awareness/sexism.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/able_atable.py",
-        "sha256": "a13cb4045f35993421f423968c65efe4f666d3e6b4fbbedd509ae84841b9aae4"
+        "sha256": "a13cb4045f35993421f423968c65efe4f666d3e6b4fbbedd509ae84841b9aae4",
+        "paths": ["checks/spelling/able_atable.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/able_ible.py",
-        "sha256": "15f2531a8156ec27c6a363a63fe042cd08277c7e5033b135cb8ed499b5749f92"
+        "sha256": "15f2531a8156ec27c6a363a63fe042cd08277c7e5033b135cb8ed499b5749f92",
+        "paths": ["checks/spelling/able_ible.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ally_ly.py",
-        "sha256": "457e6c18084676027a4a80bdda942181a722b2804fd9b925354e49f5f6197ea2"
+        "sha256": "457e6c18084676027a4a80bdda942181a722b2804fd9b925354e49f5f6197ea2",
+        "paths": ["checks/spelling/ally_ly.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ance_ence.py",
-        "sha256": "2c5bd357297dcbbdda6bde5eeb6b6a5f331121a0ef7c7f11fafae0119615cf68"
+        "sha256": "2c5bd357297dcbbdda6bde5eeb6b6a5f331121a0ef7c7f11fafae0119615cf68",
+        "paths": ["checks/spelling/ance_ence.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/athletes.py",
-        "sha256": "8c9f057dba6e0f3e9f2f268e893a6cb34cde36112266b0ced15431688d8b037f"
+        "sha256": "8c9f057dba6e0f3e9f2f268e893a6cb34cde36112266b0ced15431688d8b037f",
+        "paths": ["checks/spelling/athletes.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/consistency.py",
-        "sha256": "0b6ab3f4cdb53be07ced653ec2791208e5f45ba4ff82b66984c30b643b00ad49"
+        "sha256": "0b6ab3f4cdb53be07ced653ec2791208e5f45ba4ff82b66984c30b643b00ad49",
+        "paths": ["checks/spelling/consistency.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ely_ly.py",
-        "sha256": "c7ad0b2f4cfefe272b7d5f4a8ca4c7bfcccbad98f8c3632fe32633f48dd7e174"
+        "sha256": "c7ad0b2f4cfefe272b7d5f4a8ca4c7bfcccbad98f8c3632fe32633f48dd7e174",
+        "paths": ["checks/spelling/ely_ly.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/em_im_en_in.py",
-        "sha256": "8251d4e1a37d179a6384b881a17e49d9a591ee9c86029c968bf22b6276adb8a3"
+        "sha256": "8251d4e1a37d179a6384b881a17e49d9a591ee9c86029c968bf22b6276adb8a3",
+        "paths": ["checks/spelling/em_im_en_in.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/er_or.py",
-        "sha256": "8fc90295dd76dd5c397b9f2be9fa40efc6149b7b51eaf0ac49e2a43766901590"
+        "sha256": "8fc90295dd76dd5c397b9f2be9fa40efc6149b7b51eaf0ac49e2a43766901590",
+        "paths": ["checks/spelling/er_or.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/in_un.py",
-        "sha256": "bcc59b5da875558b8e87cb8cd843e7e8d49c1a5b1402005fd2700224b84514f0"
+        "sha256": "bcc59b5da875558b8e87cb8cd843e7e8d49c1a5b1402005fd2700224b84514f0",
+        "paths": ["checks/spelling/in_un.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/misc.py",
-        "sha256": "05f0777984407bdc6c98549bab59629293af01ff00ff24ccf1d2cd90a4ea85ab"
+        "sha256": "05f0777984407bdc6c98549bab59629293af01ff00ff24ccf1d2cd90a4ea85ab",
+        "paths": ["checks/spelling/misc.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/spelling/ve_of.py",
-        "sha256": "691b5cc1d4fdd4c585dd0c98827e3f5f3e92a0a51d83ce33c61fd91a29e970a6"
+        "sha256": "691b5cc1d4fdd4c585dd0c98827e3f5f3e92a0a51d83ce33c61fd91a29e970a6",
+        "paths": ["checks/spelling/ve_of.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/animal_adjectives.py",
-        "sha256": "b5fc1decf6e8b73636255a2a3148caf270018c803be30265fec95035f29c2f86"
+        "sha256": "b5fc1decf6e8b73636255a2a3148caf270018c803be30265fec95035f29c2f86",
+        "paths": ["checks/terms/animal_adjectives.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/denizen_labels.py",
-        "sha256": "e99fccff2bf84ea5b34420c05433f6cdf26b8ebc1169e775de07eba5ec582534"
+        "sha256": "e99fccff2bf84ea5b34420c05433f6cdf26b8ebc1169e775de07eba5ec582534",
+        "paths": ["checks/terms/denizen_labels.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/eponymous_adjectives.py",
-        "sha256": "7746b8f3795f94dc1205ea88e04dadadeccfcaa0d1246295d8d903a8e421f3c6"
+        "sha256": "7746b8f3795f94dc1205ea88e04dadadeccfcaa0d1246295d8d903a8e421f3c6",
+        "paths": ["checks/terms/eponymous_adjectives.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/terms/venery.py",
-        "sha256": "1b85842d38173b4f39f79e7a1e3691da025c9412b9f9a2c102b8f7afce9012ec"
+        "sha256": "1b85842d38173b4f39f79e7a1e3691da025c9412b9f9a2c102b8f7afce9012ec",
+        "paths": ["checks/terms/venery.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/typography/diacritical_marks.py",
-        "sha256": "a1243bbde51eadbac62acde0c99b547d611cf2f058a8efb18ac77faf162ee7d2"
+        "sha256": "a1243bbde51eadbac62acde0c99b547d611cf2f058a8efb18ac77faf162ee7d2",
+        "paths": ["checks/typography/diacritical_marks.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/typography/punctuation.py",
-        "sha256": "48c271c00f14769ee8318201650e0d9860353cf6ae63b98ef6d86a8d9258cfec"
+        "sha256": "48c271c00f14769ee8318201650e0d9860353cf6ae63b98ef6d86a8d9258cfec",
+        "paths": ["checks/typography/punctuation.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/typography/symbols.py",
-        "sha256": "180b993040fe71a33579c284022bef7aa80a32c7a1a7c3ffab730889bb75a9e1"
+        "sha256": "180b993040fe71a33579c284022bef7aa80a32c7a1a7c3ffab730889bb75a9e1",
+        "paths": ["checks/typography/symbols.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/uncomparables.py",
-        "sha256": "e6842c6cf15f2ee47782fa9d48d04ad3a9e5b5f29b6d3c89db6d02cedfd61582"
+        "sha256": "e6842c6cf15f2ee47782fa9d48d04ad3a9e5b5f29b6d3c89db6d02cedfd61582",
+        "paths": ["checks/uncomparables.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/proselint/checks/weasel_words.py",
-        "sha256": "8abd95ac8337c59d2a9ea18c3b5dcf51eab9dc488ef99781e86e5ad11910a600"
+        "sha256": "8abd95ac8337c59d2a9ea18c3b5dcf51eab9dc488ef99781e86e5ad11910a600",
+        "paths": ["checks/weasel_words.py"]
       },
       {
         "url": "https://raw.githubusercontent.com/amperser/proselint/a83a6164999803909f69eb3274d783c7070e73c1/LICENSE.md",

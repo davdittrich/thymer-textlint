@@ -1116,6 +1116,8 @@ test('the worker lists each rule with its group, its title and whether it is on'
   const titles = rules.map((r) => r.title);
   for (const title of ['"ADD"', '"father of *"', '"ablebodied/able-bodied"', '"*wise"']) assert.ok(titles.includes(title), title);
   assert.deepEqual(titles.filter((title) => !/[\p{L}\p{N}]/u.test(title)), []);
+  assert.deepEqual(titles.filter((title) => /[\\^]|\{text\}/.test(title)), [], 'a person reads the title, so an expression is none');
+  assert.ok(titles.includes('"…" is hyperbolic.') && titles.includes('Apostrophes aren\'t needed for decades.'));
 });
 
 test('without a turned-off rule, no request for the list goes to the worker', async () => {

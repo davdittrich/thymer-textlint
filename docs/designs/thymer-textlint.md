@@ -768,7 +768,7 @@ An entry has the ID `<source>:<list>:<entry>`, so one phrase in two lists gives 
 
 Four rules hold for all readers:
 
-- **No foreign code runs.** JavaScript and JSON sources are parsed with `acorn`, and only literals are read. `proselint.py` does the same for Python with the standard module `ast` and prints JSON. It prints `[{ "list", "kind", "items" }]`, and `readers/proselint.js` turns this into rules. `npm run rules` therefore needs `python3`. The tests read a saved sample of the JSON in `test/samples/`, so users, tests and GitHub do not need it.
+- **No foreign code runs.** JavaScript and JSON sources are parsed with `acorn`, and only literals are read. `proselint.py` does the same for Python with the standard module `ast` and prints JSON. It prints `[{ "list", "kind", "items", "message", "case" }]`, with `case` only if upper and lower case matter, and `readers/proselint.js` turns this into rules. `npm run rules` therefore needs `python3`. The tests read a saved sample of the JSON in `test/samples/`, so users, tests and GitHub do not need it.
 - **A replacement must be text.** The second field of many lists is a remark, such as "often superfluous". The key `replaces` in `rules/decisions.json` says for each list whether this field is a replacement. A list with a second field and without this key stops the build.
   - Yes: `retext-simplify`, the simple words of `rousseau`, `terminology`, `stop-words`, plainlanguage.gov, `swap` in Vale, and the pairs of proselint.
   - No: GNU Diction in both languages, `text-cli`, and the passive list of `rousseau`, whose second field is the past tense. The text goes into the message.
@@ -861,7 +861,7 @@ The reader replaces the `<!ENTITY ...>` names of the XML file before it parses t
 **Keys of `decisions.json`:**
 
 - `groups`: the title of each group.
-- `groupOf`: the group of a source, list or entry. The most specific key wins. The compiler stops if a list has no group.
+- `groupOf`: the group of a source, list or entry. The most specific key wins. A key such as `proselint:misc` also holds for each list below it, such as `misc.latin`. The same is true for `replaces` and `cannotApply`. The compiler stops if a list has no group.
 - `defaultOn`: the groups whose advice is on by default.
 - `replaces`: whether the second field of a source, list or entry is a replacement. With `false`, the rule is advice. The most specific key wins, so one approved entry of GNU Diction can have a fix.
 - `cannotApply`: a reason written by hand, per source, list or entry.
@@ -991,6 +991,9 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `en.mixed-quotes` | `note` | `signs` | | `Openly/QuoteType` | Straight and curly marks in one note |
 | `en.sentence-marks` | `line` | `signs` | Yes | The three sentence checks of `rousseau` | No space before the start, a space before the full stop, and a small first letter. Each problem has its own message |
 | `en.consistent-spelling`, `en.consistent-spelling-lt` | `note` | `terms` | Only the second | The 14 pairs of proselint | Both spellings of a word in one note. The second rule has the 6 pairs that LanguageTool also reports |
+| `en.consistent-spacing` | `note` | `signs` | | `typography.punctuation.spacing` of proselint | One space after some sentences and two after others |
+| `en.exclamation-marks` | `note` | `signs` | | `typography.punctuation.exclamation` of proselint | The first exclamation mark above 30 in a million characters. One is always allowed |
+| `en.straight-quotes` | `line` | `signs` | | `typography.symbols.curly_quotes` of proselint | Straight quotation marks around words |
 | `en.readability` | `line` | `length` | | `rousseau` | The score of `rousseau` for a sentence |
 | `en.readability-note` | `note` | `length` | | `Openly/Readability`, `RedHat/ReadabilityGrade` | Reading ease below 70 or a school grade above 9 |
 | `en.readability-slopless` | `note` | `length` | | Three formulas of `slopless` | Reading ease below 61, Coleman-Liau above 12, or Gunning fog above 12 |

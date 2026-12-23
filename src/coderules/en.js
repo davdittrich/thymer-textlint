@@ -1,7 +1,7 @@
 // @ts-check
 // The code rules for English. Each one gives the places of one problem, and rules/manual/en.json has its message.
 import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
-import { isLink, prose, sentences } from '../words.js';
+import { isLink, latin, prose, sentences } from '../words.js';
 import { whole } from './any.js';
 
 const TO_BE = new Set(['am', 'are', 'were', 'being', 'is', 'been', 'was', 'be']);
@@ -66,4 +66,50 @@ export function sentenceMarks(text, _, language) {
       return [{ offset: word.start, length: word.text.length, message: 'This sentence starts with a small letter.' }];
     });
   })];
+}
+
+/** The hits of an expression outside of links, addresses and paths. @param {string} text @param {RegExp} re */
+function outside(text, re) {
+  const hits = [...text.matchAll(re)];
+  const links = hits.length ? sentences(text, 'en').flatMap(({ words }) => words.filter(isLink)) : [];
+  return hits.filter(({ 0: hit, index }) => links.every((w) => w.end <= index || w.start >= index + hit.length));
+}
+
+/** The hits of an expression in a note. @param {import('./any.js').NoteLine[]} lines @param {RegExp} re */
+const hitsIn = (lines, re) => lines.flatMap(({ id, text }) => (text === null ? [] : outside(text, re).map(({ 0: hit, index }) => ({ id, hit, offset: index, length: hit.length }))));
+
+/**
+ * The hits of the rarer form of each pair, if the note has both. If both occur equally often, it is the first one, as in proselint.
+ * @template {{ hit: string }} T @param {T[]} hits @param {[string, string][]} pairs @param {(hit: string) => string} form
+ */
+const rarer = (hits, pairs, form) => pairs.flatMap((pair) => {
+  const [one, two] = pair.map((name) => hits.filter(({ hit }) => form(hit) === name));
+  if (!one.length || !two.length) return [];
+  return one.length <= two.length ? one.map((hit) => ({ ...hit, other: pair[1] })) : two.map((hit) => ({ ...hit, other: pair[0] }));
+});
+
+/** @param {string} words the pairs of proselint 0.16.0, each as "one/two" */
+function spelling(words) {
+  const pairs = /** @type {[string, string][]} */ (words.split(' ').map((pair) => pair.split('/')));
+  const re = new RegExp(latin(`\\b(?:${pairs.flat().join('|')})\\b`), 'giu');
+  return (/** @type {import('./any.js').NoteLine[]} */ lines) => rarer(hitsIn(lines, re), pairs, (hit) => hit.toLowerCase())
+    .map(({ id, offset, length, other }) => ({ id, offset, length, message: `This note also has "${other}". Use one spelling.` }));
+}
+/** The pairs that LanguageTool also has in its coherency.txt. */
+export const consistentSpellingLt = spelling('advisor/adviser analyse/analyze emphasise/emphasize finalise/finalize organise/organize recognise/recognize');
+export const consistentSpelling = spelling('centre/center chocolatey/chocolaty colour/color focussed/focused labour/labor learnt/learned organised/organized organising/organizing');
+
+/** One or two spaces after a sentence. @param {import('./any.js').NoteLine[]} lines */
+export const consistentSpacing = (lines) => rarer(hitsIn(lines, /[.?!] {1,2}[\p{L}\p{N}_]/gu), [['1', '2']], (hit) => String(hit.length - 2)).map(({ id, offset, length }) => ({ id, offset, length }));
+
+/** The first exclamation mark above 30 in a million characters. One in a note is always allowed. @param {import('./any.js').NoteLine[]} lines */
+export function exclamationMarks(lines) {
+  const size = lines.reduce((sum, { text }) => sum + (text?.length ?? 0), 0);
+  const allowed = Math.max(Math.ceil(size * 30 / 1e6), 2) - 1;
+  return hitsIn(lines.filter(({ text }) => text?.includes('!')), /(?<![\p{L}\p{N}_])[\p{L}\p{N}_]+!/gu).slice(allowed, allowed + 1).map(({ id, offset, length }) => ({ id, offset, length }));
+}
+
+/** Straight quotation marks around words. After a letter or a digit, the mark is the end of a quotation, or stands for inches. @param {string} text @returns {import('./any.js').Found[]} */
+export function straightQuotes(text) {
+  return [...text.matchAll(/(?<![\p{L}\p{N}])"([^"]*)"/gu)].filter(([, inside]) => /^[\p{L}\p{N}\p{M}_\s]+$/u.test(inside)).map(({ 0: { length }, index }) => ({ offset: index, length }));
 }

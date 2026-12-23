@@ -139,7 +139,7 @@ const CORRECTED = {
  * All texts that a short expression fits. It knows letters, sets such as "[- ]", groups, "|" and "?".
  * @param {string} source
  */
-function expand(source) {
+export function expand(source) {
   let i = 0;
   /** @returns {string[]} */
   const group = () => {
@@ -209,11 +209,14 @@ const OTHER_PHRASES = {
 const exceptions = (entry) => [...(OTHER_NAMES[entry] ? [[{ word: [{ is: OTHER_NAMES[entry] }] }]] : []), ...(OTHER_PHRASES[entry] ?? [])];
 
 /** Where a rule that only lowers a capital says nothing: after the start of the sentence or a sign, and beside a word with a capital, because "Internet Archive" and "Alexa Internet" are names. @param {string} word @returns {(string | Position[])[]} */
-function notLowered(word) {
+export function notLowered(word) {
   /** @param {string} re @returns {Position} */
   const cased = (re) => ({ word: [{ re, case: true }] });
   return [[cased('[^\\p{L}\\p{N}]+'), word], [cased('(?!(?:The|An?)$)\\p{Lu}.*'), word], [word, cased('\\p{Lu}.*')], [word, '&'], `${word} explorer`];
 }
+
+/** The message for a replacement that is only advice. @param {string} fix */
+export const advice = (fix) => `Consider "${fix}" instead of "{text}" if it means the same here.`;
 
 /** An entry of terminology: a name, or an expression with its replacement. @param {import('acorn').Expression | import('acorn').SpreadElement | null} node */
 function term(node) {
@@ -221,8 +224,6 @@ function term(node) {
   // In JSON, "\b" is a control character, and two entries hold it by mistake.
   const entry = source.replaceAll('\b', '\\b');
   const not = exceptions(entry);
-  /** @param {string} fix */
-  const advice = (fix) => `Consider "${fix}" instead of "{text}" if it means the same here.`;
   if (put === undefined) {
     const rule = ALSO_WORDS.has(entry) ? { pattern: [{ word: [{ is: [entry.toLowerCase()] }] }], message: advice(entry) } : { pattern: entry, fix: [entry] };
     return { list: 'list', entry, rules: [{ ...rule, ...(not.length && { not }) }] };
