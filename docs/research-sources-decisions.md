@@ -178,141 +178,148 @@ Many conditions use word classes, which the plugin does not have. For those, a w
 
 ## 5. The 108 German headings
 
-**Short answer.** words 39, line 29, code 23, reason 17.
+**Short answer.** words 39, line 27, code 24, reason 18.
 
 | Source | words | line | code | reason | Covered at least in part |
 |---|---|---|---|---|---|
-| humanizer-de (72) | 21 | 21 | 16 | 14 | 43 |
-| klartext (36) | 18 | 8 | 7 | 3 | 27 |
-| Total (108) | **39** | **29** | **23** | **17** | 70 |
+| humanizer-de (72) | 21 | 20 | 17 | 14 | 43 |
+| klartext (36) | 18 | 7 | 7 | 4 | 27 |
+| Total (108) | **39** | **27** | **24** | **18** | 70 |
 
 How to read the tables:
 
-- Sources: humanizer-de `references/patterns.md` at `0d6f4f9e`; klartext `SKILL.md` at `d000b739`. Titles are my own short descriptions.
+- Sources: humanizer-de `references/patterns.md` at `0d6f4f9e`; klartext `SKILL.md` at `d000b739`. "Heading" is the heading of the source without its severity tag and without "★ DEUTSCHSPEZIFISCH". "Line" is its line number.
 - Kind: `words` = a list of words or phrases is enough; `line` = an expression for one line; `code` = a function that counts or reads structure; `reason` = no rule, because it needs understanding or does not apply to a note.
-- The kind is my judgement from the prose. No pattern ran on text. The titles of many `words` rows cover only the listed phrases.
+- The kind is a judgement from the prose. No pattern ran on text. The `words` rows cover only the listed phrases.
 - Needs: `line` = one Thymer line is enough; `note` = the whole note.
+- Limit: the number of hits from which the rule reports. `1 hit` = each match reports, as for the expressions of remove-slop-skill. A Thymer line counts as one paragraph.
+  - `[source]` = the source itself sets the limit (`german_pattern_lint.py` or `rhythm_lint.py` of humanizer-de).
+  - `[slop ...]` = the source sets none, so the limit of the same form in remove-slop-skill applies.
+  - `[design ...]` = the design sets it.
+  - **(P)** = proposed, because neither has one. These limits are on the decision list.
+- Example: one German text that the heading means. For `reason` rows no rule reports it. A `/` separates two lines. `##` marks a heading, `-` a list item and `**` bold text.
+- `Changed` in the last column: the row differs from the first draft in kind, need or limit. These rows are on the decision list.
 - "slop" = remove-slop-skill: `lexikon.json` form numbers, or a check of `slop.py` (line numbers in `research-sources-counts.md`, part 3). text-cli checks are registered in `rules_de.go:150-182`.
-- `(n/m)` = n of the m phrases that the catalogue lists match a German expression of slop or a text-cli phrase map (script count). A name without `(n/m)` is my judgement about the same effect.
-- Two `reason` rows (14, 23) do not apply at all. They could be left out of the list of reasons.
+- `(n/m)` = n of the m phrases that the catalogue lists match a German expression of slop or a text-cli phrase map (script count). A name without `(n/m)` is a judgement about the same effect.
+- Two `reason` rows (humanizer-de 14 and 23) do not apply at all.
 
 ### humanizer-de (72)
 
-| # | Line | Short title | Kind | Needs | Already covered by | Reason or note |
-|---|---|---|---|---|---|---|
-| 1 | 105 | Overstated symbolism | words | line | slop 13 (3/5) | - |
-| 2 | 125 | Advertising words, superlatives | words | line | slop 1, 3 (2/10) | - |
-| 3 | 150 | Editorial meta comments | words | line | slop 32 (2/7) | - |
-| 4 | 172 | Mechanical connectors | code | note | slop konnektoren_sucht (form 41) | - |
-| 5 | 192 | Summary at the end of each section | line | line, paragraph start | slop 4, 33 (2/5); slop 42 in part | - |
-| 6 | 212 | "Fazit" heading | line | line, heading | slop 42 | - |
-| 7 | 226 | "Despite X, Y" dichotomy | line | line | slop 37 in part | - |
-| 8 | 250 | Negative parallelism, clipped negation | line | line | slop 16 (2/13), negations_countdown | - |
-| 9 | 286 | Rule of three, round list lengths | code | line; note and list | slop trikolon, listen_reflex | - |
-| 10 | 305 | Shallow present participles | words | line | slop 24 (3/5) | - |
-| 11 | 327 | Vague authorities | words | line | slop 36 (3/7) | - |
-| 12 | 352 | False "from X to Y" range | line | line | slop 29 | Whether the range is false needs understanding |
-| 58 | 372 | Stacks of abstract nouns | code | note | slop nominalstil, text-cli nominalization (in part) | - |
-| 60 | 386 | Synonym rotation for one thing | reason | note | none | Must know that two words name one thing |
-| 63 | 400 | Too many or too few modal particles | reason | note | none | Depends on the intended register |
-| 64 | 415 | AI marker words | code | note | slop 1 (10/24) | - |
-| 65 | 442 | Avoiding "is" and "has" | code | note | slop 6 (4/19) | - |
-| 66 | 460 | Empty analysis clause at the end | line | line | slop 13, 24 (1/5) | - |
-| 68 | 477 | "Less X than Y" framing | line | line | slop 16 (1/6) | - |
-| 13 | 506 | Too much bold | code | note, bold | slop markdown_deko (other limit) | - |
-| 14 | 520 | Wrong list bullets (Wikipedia) | reason | line, list | none | Not applicable: Thymer has list lines |
-| 15 | 534 | Emoji before headings | line | line, heading | slop markdown_deko | - |
-| 16 | 548 | Clusters of dashes | code | note | slop gedankenstrich (no limit) | - |
-| 69 | 586 | Essay structure under a casual surface | reason | note | none | Must know the intended register |
-| 17 | 614 | Letter style | words | line | none (0/4) | - |
-| 18 | 629 | Assistant phrases | words | line | slop 47, 40, 1 (8/16); text-cli filler | - |
-| 19 | 662 | Knowledge limit notes | words | line | slop 47, 48 (2/4) | - |
-| 20 | 677 | Refusal text | words | line | slop 47 (1/4) | - |
-| 21 | 692 | Unfilled placeholders | line | line | slop 48 (3/5) | - |
-| 22 | 708 | Search URLs as references | line | line, link | none | Note: a link segment is hidden from all rules (design line 240) |
-| 23 | 724 | Markdown instead of wikitext | reason | line | none | Not applicable: Wikipedia only |
-| 24 | 740 | Broken markup and tool artefacts | line | line | slop artefakte; text-cli filler (1/9) | - |
-| 25 | 765 | Broken links | reason | note | none | Needs the network |
-| 26 | 779 | Invented citations | reason | note | slop artefakte (tracking part only) | Needs the cited source |
-| 27 | 803 | Wrong reference format | line | line | none | Only the date part |
-| 28 | 817 | English category links | line | line | none | Wikipedia only |
-| 29 | 833 | Text breaks off | code | note (last line) | none | - |
-| 30 | 847 | Change of style inside the text | reason | note | none | Needs a judgement of tone |
-| 31 | 861 | First-person edit summaries | words | line | none (0/3) | Many false hits expected |
-| 32 | 877 | Authority phrases | words | line | slop 4 (4/12); text-cli filler | - |
-| 33 | 893 | Signposting | words | line | slop 33, 1 (4/13) | - |
-| 34 | 909 | One-line paragraph after a heading | code | note, heading | slop dramatisches_fragment in part | - |
-| 35 | 933 | Rhetorical questions | words | line | slop hypophora; slop 35 (1/6) | - |
-| 36 | 949 | "Since the dawn of time" opening | words | line | slop 10 (2/7) | - |
-| 37 | 965 | "In today's X world" framing | line | line | slop 10 (4/7) | - |
-| 38 | 981 | Aspirational closing | words | line | none (0/8) | - |
-| 52 | 997 | Text written as a change log | words | line | none (0/6) | - |
-| 56 | 1023 | Aphorism formula "X is the Y of Z" | line | line | none (0/6) | - |
-| 61 | 1045 | All parts of equal size | code | note | slop gleichtakt (length part) | The form of list items and the weight of parts need understanding |
-| 62 | 1057 | Closing sentence with no content | reason | note | none | Must judge if a sentence adds content |
-| 67 | 1072 | Cleft sentence that announces | line | line | none (0/5) | - |
-| 71 | 1100 | Restatement posing as precision | words | line | text-cli filler (1/7) | Whether the second sentence is more exact needs understanding |
-| 39 | 1130 | Passive and subjectless fragments | code | line | text-cli passive | Fragments need understanding |
-| 40 | 1157 | Stacked conditions | code | line | none | The source gives no limit |
-| 41 | 1179 | Wrong level of confidence | words | line | slop 1 (1/7), absicherungs_stapel; text-cli modal-hedge | - |
-| 53 | 1204 | Speculation that fills a gap | words | line | none (0/7) | Unlisted forms need understanding |
-| 59 | 1236 | Invented personal experience | words | line | slop 39, 34 (2/5) | Unlisted forms need understanding |
-| 70 | 1254 | Abstract subject that "decides" | reason | line | none | Must know if the subject can act |
-| 72 | 1288 | Therapy-style validation | line | line | slop 40 in part (0/4) | - |
-| 42 | 1319 | Source does not support the claim | reason | note | none | Needs the source |
-| 43 | 1348 | Hidden Unicode characters | line | line | slop artefakte | - |
-| 44 | 1374 | Stock section with no substance | reason | note, heading | none | The heading alone is not the problem |
-| 45 | 1411 | Anglicism structures | words | line | slop 8 (2/33); text-cli filler | False friends need understanding |
-| 46 | 1452 | Wrong German quote marks | line | line | none | Conflicts with klartext 33 |
-| 47 | 1479 | English title case | reason | line, heading | none | Needs word classes |
-| 48 | 1500 | English decimal and date format | line | line | none | - |
-| 49 | 1516 | Apostrophe before genitive s | line | line | none | - |
-| 50 | 1532 | Mixed punctuation in a list | code | note, list | none | - |
-| 51 | 1552 | Only main clauses | reason | note | slop anapher in part | Needs clause parsing |
-| 57 | 1574 | Markdown used as decoration | code | note; heading, list, bold | slop markdown_deko in part | - |
-| 54 | 1617 | "Phrase: explanation" titles | code | note, heading | none (slop doppelpunkt reads prose only) | - |
-| 55 | 1652 | Uniform sentence rhythm | code | note | slop gleichtakt, anapher | - |
+| # | Line | Heading | Kind | Needs | Limit | Example | Already covered by | Reason or note |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 105 | Übermäßige Betonung von Symbolik | words | line | 1 hit | Das Denkmal steht als Zeugnis für den Mut der Stadt. | slop 13 (3/5) | - |
+| 2 | 125 | Werbesprache und Superlative | words | line | 1 hit | Die atemberaubende Altstadt lohnt sich. | slop 1, 3 (2/10) | The advertising cluster of the source script (`ad_boilerplate_cluster`) is left out: it finds whole advertising pages |
+| 3 | 150 | Redaktionelle Kommentare und Meta-Sprache | words | line | 1 hit | Es ist wichtig zu bemerken, dass die Zahl stieg. | slop 32 (2/7) | - |
+| 4 | 172 | Mechanische Konjunktionen | code | line | 2 connectors in one line [source] | Außerdem ist es neu. Zudem ist es billig. | slop konnektoren_sucht (form 41, other limit) | Changed: the source counts per paragraph |
+| 5 | 192 | Abschnitts-Zusammenfassungen | line | line, sentence start | 1 hit | Es gibt drei Schulen. Insgesamt ist die Stadt gut versorgt. | slop 4, 33 (2/5); slop 42 in part | Changed: sentence start, because the bad example of the source has the word in the middle of the paragraph |
+| 6 | 212 | Unpassendes „Fazit“ | line | line | 1 hit | ## Fazit | slop 42 | Changed: a `line` rule gets no line type, so it reports a line with only this word |
+| 7 | 226 | Schlussfolgerungen mit zu starker Dichotomie | line | line | 1 hit | Trotz seiner Erfolge steht der Verein vor Herausforderungen. | slop 37 in part | - |
+| 8 | 250 | Negative Parallelismen und abgehackte Verneinungen | line | line | 1 hit | Das ist nicht nur ein Werkzeug, sondern auch eine Haltung. | slop 16 (2/13), negations_countdown | The tail "X, nicht Y." is left out: the source reports it only from 4 hits and 3 per 1,000 words in a note |
+| 9 | 286 | Trikolon und schematische Aufzählungen (Regel der Drei) | code | line; note and list | 1 group of three; a list of 3, 5, 7 or 10 items, longest at most 1.5 times the shortest [slop `trikolon`, `listen_reflex`] | Der Plan ist mutig, klar und günstig. | slop trikolon, listen_reflex | - |
+| 10 | 305 | Oberflächliche Analysen mit Partizip I | words | line | 1 hit | Die Zahlen steigen, den Trend hervorhebend. | slop 24 (3/5) | - |
+| 11 | 327 | Vage Autoritäten | words | line | 1 hit | Branchenberichte zeigen, dass der Markt wächst. | slop 36 (3/7) | - |
+| 12 | 352 | Falsche Erweiterung („von... bis“) | line | line | 1 hit | Von klein bis groß sind alle dabei. | slop 29 | Whether the range is false needs understanding |
+| 58 | 372 | Abstrakta-Stapel und Hypernym-Präferenz | code | note | 3 words of the list in a note [source] | Maßnahmen, Aspekte und Lösungen stehen im Plan. | slop nominalstil, text-cli nominalization (in part) | - |
+| 60 | 386 | Synonym-Rotation für dieselbe Entität | reason | note | - | Hamburg wächst. Die Elbmetropole baut. | none | Must know that two words name one thing |
+| 63 | 400 | Modalpartikel-Anomalie | reason | note | - | Das ist ja eben halt schon wichtig. | none | Depends on the intended register |
+| 64 | 415 | KI-Marker-Vokabular | code | note | 3 marker words in a note [source] | Wir beleuchten das spannende, vielschichtige Thema. | slop 1 (10/24) | - |
+| 65 | 442 | Kopula-Vermeidung | code | note | 2 hits in a note [source] | Das Haus dient als Büro. Es fungiert als Lager. | slop 6 (4/19) | - |
+| 66 | 460 | Fake-Analyse-Anhang | line | line | 1 hit | Wir waren früh fertig, was die Effizienz unterstreicht. | slop 13, 24 (1/5) | - |
+| 68 | 477 | Komparativ-Rahmung | line | line | 1 hit | Es geht weniger um Tempo als vielmehr um Ruhe. | slop 16 (1/6) | - |
+| 13 | 506 | Übermäßige Fettschrift | code | note, bold | 5 bold parts in a note [source, design] | **Ziel**, **Plan**, **Team**, **Zeit**, **Geld** | slop markdown_deko (other limit) | - |
+| 14 | 520 | Falsche Listen | reason | line, list | - | • Erster Punkt | none | Not applicable: Thymer has list lines |
+| 15 | 534 | Emojis vor Überschriften | line | line, line start | 1 emoji in the first 4 characters [slop `markdown_deko`] | ## 🎓 Bildung | slop markdown_deko | Changed: a `line` rule gets no line type, so it reports the start of each line |
+| 16 | 548 | Dash-Satzzeichen und Gedankenstrich-Cluster | code | note | 5 dashes and 15 per 1,000 words in one line, or 3 dashes in each of 4 lines [source] | Der Plan – neu – gilt – ab Mai – für alle – sofort. | slop gedankenstrich (other limit) | Changed: the source script has a limit |
+| 69 | 586 | Struktureller Register-Kollaps | reason | note | - | kurz vorab: Die Migration ist vollständig abgeschlossen. lg | none | Must know the intended register |
+| 17 | 614 | Briefartiges Schreiben | words | line | 1 hit | Mit freundlichen Grüßen | none (0/4) | - |
+| 18 | 629 | Kollaborative Kommunikation | words | line | 1 hit | Ich hoffe, das hilft! | slop 47, 40, 1 (8/16); text-cli filler | - |
+| 19 | 662 | Hinweise auf Wissensgrenzen | words | line | 1 hit | Bis zu meinem letzten Update gab es drei Werke. | slop 47, 48 (2/4) | - |
+| 20 | 677 | Prompt-Ablehnung | words | line | 1 hit | Als KI-Sprachmodell kann ich das nicht beurteilen. | slop 47 (1/4) | - |
+| 21 | 692 | Platzhaltertext | line | line | 1 hit | Sehr geehrte Frau [Name einfügen] | slop 48 (3/5) | - |
+| 22 | 708 | Links zu Suchanfragen statt Referenzen | code | line | 1 address | Quelle: https://duckduckgo.com/?q=hafen (typed as plain text) | none | Changed (design): code, because the engine drops a match of a `line` rule that touches an address. It sees only an address in plain text, because a link is `<seg/>` |
+| 23 | 724 | Markdown statt Wikitext | reason | line | - | **fett** statt Wikitext | none | Not applicable: Wikipedia only |
+| 24 | 740 | Fehlerhafter Wikitext und KI-Tool-/Prozessartefakte | line | line | 1 hit | Der Hafen wächst. [cite: 1] | slop artefakte; text-cli filler (1/9) | - |
+| 25 | 765 | Defekte Links | reason | note | - | Siehe die Seite, die einen Fehler 404 liefert. | none | Needs the network |
+| 26 | 779 | Zitatfabrikation und unverifizierbare Referenzen | reason | note | - | Eine Studie von Muster (2021) nennt 87 Prozent. | slop artefakte (tracking part only) | Needs the cited source |
+| 27 | 803 | Inkorrekte Referenzen-Format | line | line | 1 hit | Abgerufen am January 1, 2024. | none | Only the date part |
+| 28 | 817 | Falsche Kategorien | line | line | 1 hit | [[Category:German Writers]] | none | Wikipedia only |
+| 29 | 833 | Abrupte Abbrüche | code | note (last line) | the last line of the note is a paragraph of 4 words or more without an end mark **(P)** | Die Gründung der Stadt war | none | - |
+| 30 | 847 | Wechsel im Schreibstil | reason | note | - | Die Bilanz ist solide. Echt jetzt, mega. | none | Needs a judgement of tone |
+| 31 | 861 | Ausführliche Bearbeitungszusammenfassungen in Ich-Form | words | line | 1 hit | Ich habe einen Absatz über den Hafen ergänzt. | none (0/3) | Many false hits expected |
+| 32 | 877 | Persuasive Autoritäts-Floskeln | words | line | 1 hit | Im Kern geht es um Vertrauen. | slop 4 (4/12); text-cli filler | - |
+| 33 | 893 | Signposting und Ankündigungen | words | line | 1 hit | Schauen wir uns an, wie das geht. | slop 33, 1 (4/13) | - |
+| 34 | 909 | Fragmentierte Überschriften | code | note, heading | a paragraph of 1 to 4 words directly after a heading [slop `dramatisches_fragment`] | ## Tempo / Tempo zählt. | slop dramatisches_fragment in part | - |
+| 35 | 933 | Rhetorische Fragen als Fake-Engagement | words | line | 1 hit | Aber was bedeutet das für die Stadt? | slop hypophora; slop 35 (1/6) | - |
+| 36 | 949 | Universelle Menschheitserfahrungs-Eröffnung | words | line | 1 hit | Seit Anbeginn der Zivilisation handeln Menschen. | slop 10 (2/7) | - |
+| 37 | 965 | „In der heutigen X-Welt“ Framing | line | line | 1 hit | In der heutigen digitalen Welt zählt jede Seite. | slop 10 (4/7) | - |
+| 38 | 981 | Aspirativer Unternehmensschluss | words | line | 1 hit | Die Möglichkeiten sind grenzenlos. | none (0/8) | - |
+| 52 | 997 | Diff-verankertes Schreiben | words | line | 1 hit | Die Suche wurde jetzt ergänzt. | none (0/6) | - |
+| 56 | 1023 | Aphorismus-Formeln | line | line | 1 hit | Vertrauen ist die Währung der Zusammenarbeit. | none (0/6) | - |
+| 61 | 1045 | Isometrisches Dokument | code | note | 4 paragraphs or more whose sentence counts differ by at most 2 [source] | Es regnet. Es stürmt. / Es schneit. Es taut. / Es friert. Es hagelt. / Es donnert. Es blitzt. | slop gleichtakt (length part) | The form of list items and the weight of parts need understanding. Four paragraphs of one sentence also match |
+| 62 | 1057 | Markerloser Schließzwang | reason | note | - | Damit ist die Grundlage gelegt. | none | Must judge if a sentence adds content |
+| 67 | 1072 | Ankündigungs-Spaltsatz | line | line | 2 cleft sentences in one line **(P)** | Was fehlte, war Zeit. Was half, war Ruhe. | none (0/5) | The source says that one cleft sentence is fine |
+| 71 | 1100 | Retroaktive Scheinnuance | words | line | 1 hit | Genauer gesagt war es in vielerlei Hinsicht gut. | text-cli filler (1/7) | Whether the second sentence is more exact needs understanding |
+| 39 | 1130 | Passivkonstruktionen und subjektlose Fragmente | code | line | 1 passive [design `de.passive`] | Der Bericht wird geprüft. | text-cli passive | Fragments need understanding |
+| 40 | 1157 | Konditional-Stapel | code | line | 3 of `wenn`, `falls`, `sofern` in one line **(P)** | Wenn das stimmt und wenn es hält, sofern niemand widerspricht, gilt es. | none | The source says "several" and gives no number |
+| 41 | 1179 | Fehlkalibriertes epistemisches Vertrauen | words | line | 1 hit | Das hat die Arbeit zweifellos verändert. | slop 1 (1/7), absicherungs_stapel; text-cli modal-hedge | - |
+| 53 | 1204 | Lückenfüllende Spekulation | words | line | 1 hit | Über die frühen Jahre ist wenig bekannt. | none (0/7) | Unlisted forms need understanding |
+| 59 | 1236 | Erfundene Ich-Erfahrung und forcierte Lockerheit | words | line | 1 hit | Ehrlich gesagt: Mir ist genau das passiert. | slop 39, 34 (2/5) | Unlisted forms need understanding |
+| 70 | 1254 | Verantwortungsverschleierung durch falsche Agency | reason | line | - | Die Kennzahl entschied den Stellenabbau. | none | Must know if the subject can act |
+| 72 | 1288 | Pseudo-therapeutische Validierung | line | line | 1 hit | Du bist nicht zu sensibel. | slop 40 in part (0/4) | - |
+| 42 | 1319 | Beleginkongruenz | reason | note | - | Laut der Studie stieg der Wert um 23 Prozent. | none | Needs the source |
+| 43 | 1348 | Versteckte Unicode-Zeichen | line | line | 1 hit | Hafen (with U+200B in the word; write it as `Ha<U+200B>fen`) | slop artefakte | Keep the exceptions of the source: no-break space, emoji and flag sequences |
+| 44 | 1374 | Standard-Kapitel ohne Substanz | reason | note, heading | - | ## Ausblick / Die Zukunft ist vielversprechend. | none | The heading alone is not the problem |
+| 45 | 1411 | Anglizismus-Strukturen | words | line | 1 hit | Am Ende des Tages zählt das Ergebnis. | slop 8 (2/33); text-cli filler | False friends need understanding |
+| 46 | 1452 | Falsche deutsche Anführungszeichen | line | line | 1 hit | Er sagte „Hallo” und ging. | none | Reports only `„` with a wrong closing mark. Changed: no conflict, klartext 33 has no rule now |
+| 47 | 1479 | Englische Titel-Großschreibung | reason | line, heading | - | ## Der Komplette Leitfaden Für Teams | none | Needs word classes |
+| 48 | 1500 | Englisches Dezimalformat und Datumsformat | line | line | 1 hit | Der Anteil liegt bei 3.5 Prozent. | none | - |
+| 49 | 1516 | Apostroph-Fehler | line | line | 1 hit | Das ist Martin's Profil. | none | - |
+| 50 | 1532 | Interpunktion bei Stichpunkt-Aufzählungen | code | note, list | a list of 3 items or more with and without a full stop **(P)** | - Obst. / - Brot / - Käse. | none | - |
+| 51 | 1552 | Obsessive Parataxe | reason | note | - | Das Team las. Die Zahl stieg. Alle gingen. | slop anapher in part | Needs clause parsing |
+| 57 | 1574 | Markdown-Struktur-Artefakte | code | note; heading, list, bold | 1 skipped heading level; 1 divider line directly before a heading [source]; 2 list items in a row with a bold lead [slop `markdown_deko`] | ## Installation / #### Voraussetzungen | slop markdown_deko in part | A table that should be one sentence needs understanding |
+| 54 | 1617 | Doppelpunkt-Titel-Schema | code | note, heading | 2 headings with a colon, levels 1 to 3 [source] | ## Archive: die zweite Zeitbombe | none (slop doppelpunkt reads prose only) | - |
+| 55 | 1652 | Gleichförmiger Satzrhythmus | code | note | 8 sentences or more with a length variation (standard deviation / mean) below 0.4; or a variation below 0.6 if more than 70 % of the sentences start with the subject; or 2 sentences that start with the same two words as one of the 2 sentences before [source] | Das Team las den Bericht. Die Chefin prüfte alle Zahlen. Der Rat wählte einen Termin. Die Firma baute ein Lager. Das Amt gab die Erlaubnis. Der Bus fuhr zum Hafen. Die Stadt zahlte die Miete. Der Verein bekam neue Räume. | slop gleichtakt, anapher | The source guesses the subject from word lists |
 
 ### klartext (36)
 
-| # | Line | Short title | Kind | Needs | Already covered by | Reason or note |
-|---|---|---|---|---|---|---|
-| 1 | 119 | Inflated importance | words | line | slop 13, 1, 6 (9/16) | - |
-| 2 | 132 | Inflated notability and media | words | line | none (0/6) | - |
-| 3 | 145 | Tail clause of fake analysis | line | line | slop 24; (1/7) | - |
-| 4 | 158 | Advertising language | words | line | slop 3, 1 (6/17) | - |
-| 5 | 171 | Vague attribution | words | line | slop 36 (3/8) | - |
-| 6 | 184 | "Challenges and outlook" formula | words | line | slop 37, 2 (2/9) | - |
-| 7 | 201 | AI vocabulary | words | line | slop 1 (11/32) | - |
-| 8 | 214 | Noun style | words | line | slop nominalstil, text-cli nominalization (not the phrases, 0/13) | - |
-| 9 | 227 | "jedoch" instead of "aber" | words | line | slop 2 (1/8) | The absence of "aber" would need the whole note |
-| 10 | 240 | Chains of genitives | line | line | none | No limit in the source |
-| 11 | 251 | Officialese words | words | line | text-cli bureaucratic (4/16); slop 2 (4/16) | - |
-| 12 | 264 | Too much "sowohl ... als auch" | line | line | none | A count limit would need code |
-| 13 | 275 | Abstract container words | words | line | none (0/14) | - |
-| 14 | 288 | Additive paragraph openers | line | line, paragraph start | slop konnektoren_sucht; text-cli bureaucratic (1/10) | - |
-| 15 | 309 | Too formal for the context | reason | note | none | Depends on the register |
-| 16 | 322 | Negative parallelisms | line | line | slop 16 | - |
-| 17 | 333 | Groups of three | code | line | slop trikolon | - |
-| 18 | 344 | Synonym rotation | reason | note | none | Must know that two words name one thing |
-| 19 | 359 | False range | line | line | slop 29 | Whether the range is false needs understanding |
-| 20 | 370 | Passive and impersonal sentences | code | line | text-cli passive | - |
-| 21 | 381 | Too many dashes | code | note | slop gedankenstrich | No limit in the source |
-| 22 | 392 | Too much bold | code | line, bold | slop markdown_deko | No limit in the source |
-| 23 | 403 | List items with bold lead words | code | note, bold and list | slop markdown_deko | - |
-| 24 | 416 | Emoji | line | line, heading and list | slop markdown_deko | - |
-| 25 | 429 | Title case in headings | reason | line, heading | none | Needs word classes |
-| 26 | 440 | Generic sentence after a heading | code | note, heading | slop dramatisches_fragment in part | "Generic" needs understanding |
-| 27 | 457 | Compound adjectives and anglicisms | words | line | slop 1 (1/13) | - |
-| 28 | 474 | Chat leftovers | words | line | slop 47, 40 (6/13); text-cli filler | - |
-| 29 | 487 | Knowledge date disclaimer | words | line | slop 47, 48 (2/5) | - |
-| 30 | 498 | Flattery | words | line | slop 40 | The source gives examples, no list |
-| 31 | 507 | Announcements | words | line | slop 33, 1 (4/8) | - |
-| 32 | 520 | Fake depth phrases | words | line | slop 4, 1 (4/7); text-cli filler | - |
-| 33 | 531 | English quote marks | line | line | none | Conflicts with humanizer-de 46 |
-| 34 | 540 | Filler phrases | words | line | slop 32, 6, 10 (5/13); text-cli bureaucratic (1) | - |
-| 35 | 558 | Too much hedging | code | line | slop absicherungs_stapel; text-cli modal-hedge | No limit in the source |
-| 36 | 567 | Generic positive ending | words | line | none (0/7) | - |
+| # | Line | Heading | Kind | Needs | Limit | Example | Already covered by | Reason or note |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 119 | Aufgeblähte Bedeutsamkeit, Vermächtnis und Breitentrends | words | line | 1 hit | Das Amt ebnet den Weg für neue Zahlen. | slop 13, 1, 6 (9/16) | - |
+| 2 | 132 | Aufgeblähte Notabilität und Medienerwähnung | words | line | 1 hit | Sie hat eine aktive Social-Media-Präsenz. | none (0/6) | - |
+| 3 | 145 | Oberflächliche Analysen mit Partizip-Konstruktionen | line | line | 1 hit | Das Dach ist grün, was die Vielfalt verdeutlicht. | slop 24; (1/7) | - |
+| 4 | 158 | Werbe- und Marketingsprache | words | line | 1 hit | Das Dorf liegt eingebettet in Hügel. | slop 3, 1 (6/17) | - |
+| 5 | 171 | Vage Zuschreibungen und Worthülsen | words | line | 1 hit | Experten sind sich einig, dass es hilft. | slop 36 (3/8) | - |
+| 6 | 184 | Formelhaftes "Herausforderungen und Zukunftsaussichten" | words | line | 1 hit | Es bleibt abzuwarten, ob das gelingt. | slop 37, 2 (2/9) | - |
+| 7 | 201 | Überstrapaziertes "KI-Vokabular" | words | line | 1 hit | Das Angebot ist facettenreich. | slop 1 (11/32) | - |
+| 8 | 214 | Nominalstil und Verbvermeidung | words | line | 1 hit | Die Durchführung von Tests dauert. | slop nominalstil, text-cli nominalization (not the phrases, 0/13) | - |
+| 9 | 227 | "Jedoch/allerdings"-Vermeidung von "aber" | words | line | 1 hit | Der Start gelang, jedoch spät. | slop 2 (1/8) | The absence of "aber" would need the whole note |
+| 10 | 240 | Genitivketten | line | line | 3 genitive groups in a row **(P)** | die Prüfung der Folgen des Urteils des Gerichts | none | No limit in the source |
+| 11 | 251 | Archaische Demonstrative und Amtsdeutsch | words | line | 1 hit | Diesbezüglich gibt es seitens der Leitung nichts. | text-cli bureaucratic (4/16); slop 2 (4/16) | - |
+| 12 | 264 | "Sowohl...als auch"-Übernutzung | line | line | 2 pairs `sowohl ... als auch` in one line **(P)** | Sowohl A als auch B helfen sowohl C als auch D. | none | No limit in the source. One line needs no code |
+| 13 | 275 | Abstraktionswörter | words | line | 1 hit | Im Bereich Ernährung gibt es viele Aspekte. | none (0/14) | - |
+| 14 | 288 | Aufzählende Absatzanfänge | line | line, paragraph start | 1 hit | Darüber hinaus gibt es eine Suche. | slop konnektoren_sucht; text-cli bureaucratic (1/10) | - |
+| 15 | 309 | Übertriebene Formalität und fehlende Umgangssprache | reason | note | - | Es empfiehlt sich, die Werte zu prüfen. | none | Depends on the register |
+| 16 | 322 | Negative Parallelismen | line | line | 1 hit | Es ist nicht bloß ein Lied, es ist ein Zeichen. | slop 16 | - |
+| 17 | 333 | Dreiergruppen-Übernutzung | code | line | 1 group of three [slop `trikolon`] | Es gibt Vorträge, Debatten und Kontakte. | slop trikolon | - |
+| 18 | 344 | Elegante Variation (Synonym-Karussell) | reason | note | - | Der Held siegt. Die Hauptfigur kehrt heim. | none | Must know that two words name one thing |
+| 19 | 359 | Falsche Spannbögen | line | line | 1 hit | Vom Urknall bis zum Frühstück erklärt er alles. | slop 29 | Whether the range is false needs understanding |
+| 20 | 370 | Passivkonstruktionen und subjektlose Sätze | code | line | 1 passive [design `de.passive`] | Es wurde festgestellt, dass Daten fehlen. | text-cli passive | Phrases without a form of `werden`, such as "es sei darauf hingewiesen", need a list of phrases |
+| 21 | 381 | Gedankenstrich-Übernutzung | code | line | 1 dash [slop `gedankenstrich`] | Er kam – und ging. | slop gedankenstrich | Changed: with this limit, one line is enough. Same hit as slop gedankenstrich: one rule |
+| 22 | 392 | Fettdruck-Übernutzung | code | note, bold | 3 bold parts in a paragraph [design, slop `markdown_deko`] | Wir nutzen **OKRs**, **KPIs** und **BSC**. | slop markdown_deko | Changed (design): scope note |
+| 23 | 403 | Listen mit fetten Inline-Überschriften | code | note, bold and list | 2 list items in a row [design, slop `markdown_deko`] | - **Leistung:** besser / - **Sicherheit:** höher | slop markdown_deko | - |
+| 24 | 416 | Emojis | line | line, line start | 1 emoji in the first 4 characters [slop `markdown_deko`] | 🚀 Start im Herbst | slop markdown_deko | Changed: as humanizer-de 15 |
+| 25 | 429 | Übertriebene Großschreibung in Überschriften | reason | line, heading | - | ## Globale Ziele Und Neue Partner | none | Needs word classes |
+| 26 | 440 | Fragmentierte Überschriften | code | note, heading | a paragraph of 1 to 4 words directly after a heading [slop `dramatisches_fragment`] | ## Tempo / Tempo ist wichtig. | slop dramatisches_fragment in part | "Generic" needs understanding |
+| 27 | 457 | Übernutzung zusammengesetzter Adjektive und Anglizismen | words | line | 1 hit | Ein datengetriebener, praxisnaher Ansatz. | slop 1 (1/13) | - |
+| 28 | 474 | Chatbot-Kommunikationsartefakte | words | line | 1 hit | Lassen Sie es mich wissen. | slop 47, 40 (6/13); text-cli filler | - |
+| 29 | 487 | Wissensstand-Disclaimer | words | line | 1 hit | Soweit bekannt, wurde die Firma 1994 gegründet. | slop 47, 48 (2/5) | - |
+| 30 | 498 | Schmeichlerischer/unterwürfiger Ton | words | line | 1 hit | Das ist eine ausgezeichnete Frage! | slop 40 | The source gives examples, no list |
+| 31 | 507 | Ankündigungen und Meta-Kommentare | words | line | 1 hit | Ohne weitere Umschweife: die Zahlen. | slop 33, 1 (4/8) | - |
+| 32 | 520 | Pseudotiefe und Autoritäts-Floskeln | words | line | 1 hit | Was wirklich zählt, ist Ruhe. | slop 4, 1 (4/7); text-cli filler | - |
+| 33 | 531 | Typografische Anführungszeichen | reason | line | - | Er nannte es “fertig”. | none | Changed (design): German uses its own marks (humanizer-de 46) |
+| 34 | 540 | Füllphrasen | words | line | 1 hit | Aufgrund der Tatsache, dass es regnete, blieben wir. | slop 32, 6, 10 (5/13); text-cli bureaucratic (1) | - |
+| 35 | 558 | Übertriebenes Hedging | code | line | 3 hedge terms in one sentence [slop `absicherungs_stapel`] | Es könnte möglicherweise unter Umständen helfen. | slop absicherungs_stapel; text-cli modal-hedge | - |
+| 36 | 567 | Generische positive Schlusssätze | words | line | 1 hit | Es stehen spannende Zeiten bevor. | none (0/7) | - |
 
 ## 6. Group of every list after stage 1
 
