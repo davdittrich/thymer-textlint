@@ -100,7 +100,7 @@ test('a redraw keeps the focus on the same button, also if it moved or has anoth
   const before = all(root).find((e) => e.textContent === 'Go to line');
   before.focus();
   draw(group(first, second), none, root);
-  assert.notEqual(focus(root), before);
+  assert.equal(focus(root), before);
   assert.equal(focus(root), all(root).filter((e) => e.textContent === 'Go to line')[1]);
   draw(group(first), none, root);
   assert.equal(focus(root), null);
@@ -329,12 +329,12 @@ test('a redraw keeps the elements of a group that did not change, and does not m
     assert.ok(sections()[0] === first && sections()[1] === second && !moved.includes(first) && !moved.includes(second));
   }
   assert.ok(text(root).startsWith(`My note | English: 5 findings | ${LANGUAGE}`));
-  // Each change of the group, and other actions, draw it again.
-  let last = first;
+  // Each change of the group draws its heading again, and other actions draw all of it.
+  let last = first.children[0];
   for (const [change, actions] of [[model({ title: 'New' })], [model({ title: 'New', state: 'all' })], [model({}, a.slice(1))], [model({}, [...a.slice(1), finding('Other.', { recordId: 'n1' })])], [model(), { ...none }]]) {
     draw(change, actions, root);
-    assert.notEqual(sections()[0], last);
-    [last] = sections();
+    assert.notEqual(sections()[0].children[0], last);
+    last = sections()[0].children[0];
   }
   // The other group was drawn again only for the other actions.
   assert.notEqual(sections()[1], second);
@@ -356,6 +356,37 @@ test('a redraw between the press and the release of the mouse keeps each button 
   draw({ ...structuredClone(model), state: state('checking', { skipped: ['l7'] }), notice: '1 fix applied.' }, none, root);
   assert.deepEqual(before.map((e) => e.textContent).slice(1), ['Check this note', 'Turn checking off', 'Revert last change in ""', 'Settings', 'Go to unchecked line 1', 'Turned off (1)', 'Turn on']);
   assert.deepEqual(controls().map((e, i) => e === before[i]), before.map(() => true));
+});
+
+test('a redraw of a group whose findings changed keeps the buttons of the others in their places, and makes each button with another action again', () => {
+  const calls = [];
+  const actions = { ...none, onFixAll: (picks) => calls.push(picks.map((p) => p.finding)) };
+  const [a, b, c] = same(3, 'en.a', 'x', 'y');
+  const model = (...findings) => ({ groups: [{ id: 'a', title: 'A', findings }] });
+  const root = draw(model(a, b), actions);
+  const find = (tag) => all(root).filter((e) => e.tagName === tag);
+  const [section, list, [first, second]] = [find('SECTION')[0], find('UL')[0], find('LI')];
+  find('BUTTON').find((e) => e.textContent === '…').click();
+  const buttons = () => all(second).filter((e) => e.tagName === 'BUTTON');
+  const kept = buttons();
+  const stay = [root, section, list];
+  const moved = [];
+  for (const parent of [...stay, first, second]) {
+    const { insertBefore } = parent;
+    parent.insertBefore = (node, next) => { moved.push(node); insertBefore(node, next); };
+  }
+  draw(model(a, b, c), actions, root);
+  assert.ok(find('SECTION')[0] === section && find('UL')[0] === list && find('LI')[0] === first && find('LI')[1] === second);
+  assert.deepEqual(buttons().map((e, i) => e === kept[i]), kept.map(() => true));
+  assert.ok(![section, list, first, second, ...kept].some((e) => moved.includes(e)));
+  press(root, 'Fix all 3');
+  press(root, 'Replace 3 x "x" with "y"');
+  assert.deepEqual(calls, [[a, b, c], [a, b, c]]);
+  // The button for the rule goes to the finding that is now the first one of its rule.
+  draw(model(b, c), actions, root);
+  assert.ok(find('LI')[0] === second && buttons()[0] === kept[0]);
+  press(root, 'Replace 2 x "x" with "y"');
+  assert.deepEqual(calls.at(-1), [b, c]);
 });
 
 const rules = (count, id = 'en.a') => Array.from({ length: count }, (_, i) => ({ id: `${id}${i}`, title: `"${id} ${i}"`, on: true }));

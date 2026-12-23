@@ -4985,6 +4985,10 @@ they i`)
   var opened = /* @__PURE__ */ new WeakSet();
   var lengths = /* @__PURE__ */ new WeakMap();
   var drawn = /* @__PURE__ */ new WeakMap();
+  var cards = /* @__PURE__ */ new WeakMap();
+  var serials = /* @__PURE__ */ new WeakMap();
+  var serialCount = 0;
+  var serial = /* @__PURE__ */ __name((objects) => objects.map((o) => serials.get(o) ?? (serials.set(o, ++serialCount), serialCount)), "serial");
   var parts2 = /* @__PURE__ */ new WeakMap();
   var tabs = /* @__PURE__ */ new WeakMap();
   function el(doc, tag, text = "", children = []) {
@@ -5025,6 +5029,8 @@ they i`)
     const doc = root.ownerDocument;
     const known = lengths.get(root) ?? /* @__PURE__ */ new Map();
     lengths.set(root, known);
+    const made = cards.get(root) ?? /* @__PURE__ */ new WeakMap();
+    cards.set(root, made);
     const key = `${findings[0].recordId} ${id}`;
     const rules = /* @__PURE__ */ new Map();
     for (const f of findings) {
@@ -5033,37 +5039,47 @@ they i`)
       else rules.set(f.ruleId, [f]);
     }
     const item = /* @__PURE__ */ __name((f) => {
+      let card = made.get(f);
+      if (card?.actions !== actions) {
+        const go = button(doc, "Go to line", f, () => actions.onJump(f));
+        const li = el(doc, "li", "", [el(doc, "p", f.message), ...fixes(doc, f, actions), go]);
+        more(li, "…", f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
+        made.set(f, card = { actions, node: li, go });
+      }
       const rule = (
         /** @type {import('./checker.js').Finding[]} */
         rules.get(f.ruleId)
       );
-      const li = el(doc, "li", "", [
-        el(doc, "p", f.message),
-        ...fixes(doc, f, actions),
-        ...rule[0] === f ? fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
-          const [old, value] = [named2(able.map((a) => a.matchedText)), named2(able.map((a) => a.replacements[0]))];
-          return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
-        }) : [],
-        button(doc, "Go to line", f, () => actions.onJump(f))
-      ]);
-      more(li, "…", f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
-      return li;
+      const [all] = rule[0] !== f ? [] : keep(root, `findings: rule ${id} ${f.ruleId}`, serial(rule), actions, () => fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
+        const [old, value] = [named2(able.map((a) => a.matchedText)), named2(able.map((a) => a.replacements[0]))];
+        return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
+      }));
+      if (card.all !== all) {
+        card.all?.remove();
+        if (all) card.node.insertBefore(all, card.go);
+        card.all = all;
+      }
+      return card.node;
     }, "item");
     const size = /* @__PURE__ */ __name(() => known.get(key) ?? STEP, "size");
-    const node = el(doc, "ul", "", findings.slice(0, size()).map(item));
-    const rest = /* @__PURE__ */ __name(() => {
-      next.textContent = `Show ${Math.min(findings.length - size(), STEP)} more`;
-      return findings.length > size();
-    }, "rest");
-    const next = button(doc, "", `show ${id}`, () => {
-      const added = findings.slice(size(), size() + STEP).map(item);
-      known.set(key, size() + STEP);
-      node.append(...added);
-      if (rest()) return;
-      next.remove();
-      added[0].querySelectorAll("button")[0].focus({ preventScroll: true });
-    });
-    return rest() ? [node, next] : [node];
+    const [node] = keep(root, `findings: list ${id}`, [findings[0].recordId], actions, () => [el(doc, "ul")]);
+    replace(node, findings.slice(0, size()).map(item));
+    if (findings.length <= size()) return [node];
+    return [node, ...keep(root, `findings: show ${id}`, serial(findings), actions, () => {
+      const label = /* @__PURE__ */ __name(() => `Show ${Math.min(findings.length - size(), STEP)} more`, "label");
+      const next = button(doc, label(), `show ${id}`, () => {
+        const added = findings.slice(size(), size() + STEP).map(item);
+        known.set(key, size() + STEP);
+        node.append(...added);
+        if (findings.length > size()) {
+          next.textContent = label();
+          return;
+        }
+        next.remove();
+        added[0].querySelectorAll("button")[0].focus({ preventScroll: true });
+      });
+      return [next];
+    })];
   }
   __name(items, "items");
   function quiet(doc, finding, actions) {
@@ -5157,12 +5173,14 @@ they i`)
     const now = new Map(groups.map((g) => {
       const old = before?.get(g.id);
       if (old && old.actions === actions && old.group.title === g.title && old.group.state === g.state && old.group.findings.length === g.findings.length && g.findings.every((f, i) => f === old.group.findings[i])) return [g.id, old];
-      return [g.id, { group: g, actions, node: el(doc, "section", "", [
+      const node = old?.actions === actions ? old.node : el(doc, "section");
+      replace(node, [
         el(doc, "h3", `${g.title} (${g.findings.length})`),
-        ...fixAll(doc, g.findings, `all ${g.id}`, actions, (able) => `Fix all ${able.length}`),
-        states(doc, g, actions),
+        ...keep(root, `findings: all ${g.id}`, serial(g.findings), actions, () => fixAll(doc, g.findings, `all ${g.id}`, actions, (able) => `Fix all ${able.length}`)),
+        ...keep(root, `findings: states ${g.id}`, [g.title, g.state], actions, () => [states(doc, g, actions)]),
         ...items(root, g, actions)
-      ]) }];
+      ]);
+      return [g.id, { group: g, actions, node }];
     }));
     drawn.set(root, now);
     return [...now.values()].map(({ node }) => node);

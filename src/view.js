@@ -43,6 +43,15 @@ const lengths = new WeakMap();
 /** The groups that each panel shows, and their elements. @type {WeakMap<HTMLElement, Map<string, { group: Group, actions: Actions, node: HTMLElement }>>} */
 const drawn = new WeakMap();
 
+/** The element of each finding that each panel drew, with its button to the line and its button for the rule. @type {WeakMap<HTMLElement, WeakMap<import('./checker.js').Finding, { actions: Actions, node: HTMLElement, go: HTMLElement, all?: HTMLElement }>>} */
+const cards = new WeakMap();
+
+/** A number for each finding: `keep` compares text, but a button acts on the object. @type {WeakMap<object, number>} */
+const serials = new WeakMap();
+let serialCount = 0;
+/** @param {object[]} objects */
+const serial = (objects) => objects.map((o) => serials.get(o) ?? (serials.set(o, ++serialCount), serialCount));
+
 /** The parts that the last call for each panel drew, with the data that they show. @type {WeakMap<HTMLElement, Map<string, { data: string, actions: Actions, nodes: HTMLElement[] }>>} */
 const parts = new WeakMap();
 
@@ -95,11 +104,13 @@ function fixAll(doc, findings, owner, actions, label) {
   return able.length < 2 ? [] : [button(doc, label(able), owner, () => actions.onFixAll(findings.map(pick)))];
 }
 
-/** The findings of a group. @param {HTMLElement} root @param {Group} group @param {Actions} actions */
+/** The findings of a group. A finding keeps its element, and the list stays. @param {HTMLElement} root @param {Group} group @param {Actions} actions */
 function items(root, { id, findings }, actions) {
   const doc = root.ownerDocument;
   const known = lengths.get(root) ?? new Map();
   lengths.set(root, known);
+  const made = cards.get(root) ?? new WeakMap();
+  cards.set(root, made);
   const key = `${findings[0].recordId} ${id}`;
   /** @type {Map<string, import('./checker.js').Finding[]>} */
   const rules = new Map();
@@ -109,35 +120,44 @@ function items(root, { id, findings }, actions) {
     else rules.set(f.ruleId, [f]);
   }
   const item = (/** @type {import('./checker.js').Finding} */ f) => {
+    let card = made.get(f);
+    if (card?.actions !== actions) {
+      const go = button(doc, 'Go to line', f, () => actions.onJump(f));
+      const li = el(doc, 'li', '', [el(doc, 'p', f.message), ...fixes(doc, f, actions), go]);
+      more(li, '…', f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
+      made.set(f, card = { actions, node: li, go });
+    }
     const rule = /** @type {import('./checker.js').Finding[]} */ (rules.get(f.ruleId));
-    const li = el(doc, 'li', '', [
-      el(doc, 'p', f.message),
-      ...fixes(doc, f, actions),
-      ...(rule[0] === f ? fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
-        const [old, value] = [named(able.map((a) => a.matchedText)), named(able.map((a) => a.replacements[0]))];
-        return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
-      }) : []),
-      button(doc, 'Go to line', f, () => actions.onJump(f)),
-    ]);
-    more(li, '…', f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
-    return li;
+    const [all] = rule[0] !== f ? [] : keep(root, `findings: rule ${id} ${f.ruleId}`, serial(rule), actions, () => fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
+      const [old, value] = [named(able.map((a) => a.matchedText)), named(able.map((a) => a.replacements[0]))];
+      return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
+    }));
+    if (card.all !== all) {
+      card.all?.remove();
+      if (all) card.node.insertBefore(all, card.go);
+      card.all = all;
+    }
+    return card.node;
   };
   const size = () => known.get(key) ?? STEP;
-  const node = el(doc, 'ul', '', findings.slice(0, size()).map(item));
-  /** Whether the button has more to show. */
-  const rest = () => {
-    next.textContent = `Show ${Math.min(findings.length - size(), STEP)} more`;
-    return findings.length > size();
-  };
-  const next = button(doc, '', `show ${id}`, () => {
-    const added = findings.slice(size(), size() + STEP).map(item);
-    known.set(key, size() + STEP);
-    node.append(...added);
-    if (rest()) return;
-    next.remove();
-    added[0].querySelectorAll('button')[0].focus({ preventScroll: true });
-  });
-  return rest() ? [node, next] : [node];
+  const [node] = keep(root, `findings: list ${id}`, [findings[0].recordId], actions, () => [el(doc, 'ul')]);
+  replace(node, findings.slice(0, size()).map(item));
+  if (findings.length <= size()) return [node];
+  return [node, ...keep(root, `findings: show ${id}`, serial(findings), actions, () => {
+    const label = () => `Show ${Math.min(findings.length - size(), STEP)} more`;
+    const next = button(doc, label(), `show ${id}`, () => {
+      const added = findings.slice(size(), size() + STEP).map(item);
+      known.set(key, size() + STEP);
+      node.append(...added);
+      if (findings.length > size()) {
+        next.textContent = label();
+        return;
+      }
+      next.remove();
+      added[0].querySelectorAll('button')[0].focus({ preventScroll: true });
+    });
+    return [next];
+  })];
 }
 
 /** The actions that quiet a finding. @param {Document} doc @param {import('./checker.js').Finding} finding @param {Omit<CardActions, 'onFix'>} actions */
@@ -219,7 +239,7 @@ function languages(doc, choice, actions) {
   return node;
 }
 
-/** The elements of the groups. A group that did not change keeps its element, because the layout of a new list blocks the page. @param {HTMLElement} root @param {Group[]} groups @param {Actions} actions */
+/** The elements of the groups. A group keeps its element, because the layout of a new list blocks the page and a click needs its button. @param {HTMLElement} root @param {Group[]} groups @param {Actions} actions */
 function sections(root, groups, actions) {
   const doc = root.ownerDocument;
   const before = drawn.get(root);
@@ -227,12 +247,14 @@ function sections(root, groups, actions) {
     const old = before?.get(g.id);
     if (old && old.actions === actions && old.group.title === g.title && old.group.state === g.state
       && old.group.findings.length === g.findings.length && g.findings.every((f, i) => f === old.group.findings[i])) return [g.id, old];
-    return [g.id, { group: g, actions, node: el(doc, 'section', '', [
+    const node = old?.actions === actions ? old.node : el(doc, 'section');
+    replace(node, [
       el(doc, 'h3', `${g.title} (${g.findings.length})`),
-      ...fixAll(doc, g.findings, `all ${g.id}`, actions, (able) => `Fix all ${able.length}`),
-      states(doc, g, actions),
+      ...keep(root, `findings: all ${g.id}`, serial(g.findings), actions, () => fixAll(doc, g.findings, `all ${g.id}`, actions, (able) => `Fix all ${able.length}`)),
+      ...keep(root, `findings: states ${g.id}`, [g.title, g.state], actions, () => [states(doc, g, actions)]),
       ...items(root, g, actions),
-    ]) }];
+    ]);
+    return [g.id, { group: g, actions, node }];
   }));
   drawn.set(root, now);
   return [...now.values()].map(({ node }) => node);
