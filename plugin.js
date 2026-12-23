@@ -508,7 +508,9 @@ export class Plugin extends AppPlugin {
     const record = this.data.getRecord(noteId);
     if (!record) throw new Error('Thymer did not give the note.');
     // getLineItems also returns the lines of embedded notes. They belong to other notes.
-    const items = (await record.getLineItems(false)).filter((i) => i.record.guid === noteId);
+    const all = await within(record.getLineItems(false));
+    if (all === 'timeout') throw new Error('Thymer did not answer, so the note was not read.');
+    const items = all.filter((i) => i.record.guid === noteId);
     // It gives all lines of one depth before the next, and the lines of a section stand under its heading.
     const ids = new Set(items.map((i) => i.guid));
     /** The lines under each line, and under null those of the note itself. @type {Map<string | null, typeof items>} */
@@ -649,7 +651,7 @@ export class Plugin extends AppPlugin {
     if (!panel) return this.toast('Open the note first.');
     try {
       // For the title, the first line of the note: navigateTo scrolls only to a line, and the title stands above it.
-      const itemGuid = lineId ?? (await this.data.getRecord(noteId)?.getLineItems(false))?.find((l) => l.record.guid === noteId)?.guid;
+      const itemGuid = lineId ?? (await sdk(this.data.getRecord(noteId)?.getLineItems(false) ?? Promise.resolve([]))).find((l) => l.record.guid === noteId)?.guid;
       if (this.unloaded) return;
       const found = await panel.navigateTo({ type: 'edit_panel', rootId: noteId, subId: null, workspaceGuid: this.getWorkspaceGuid(), itemGuid, highlight: true });
       if (found === false) this.toast('Cannot show the line.');

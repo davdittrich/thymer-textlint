@@ -224,6 +224,8 @@ test('unload removes what the plugin added, and a late answer has no effect', as
   await thymer.check();
   thymer.plugin.checker.refresh();
   thymer.plugin.onUnload();
+  // The time limit of a reading that runs ends with its answer.
+  await settle();
   assert.deepEqual([thymer.workers.map((w) => w.ended), thymer.handlers.size, thymer.urls.size, thymer.clock.timers.size, thymer.commands()], [[true], 0, 0, 0, []]);
   await thymer.check();
   assert.deepEqual([thymer.workers.length, thymer.shows(), thymer.toasts], [1, '', []]);
@@ -314,6 +316,26 @@ test('a note that Thymer does not give for a moment is checked a second later', 
   await thymer.check();
   assert.match(thymer.shows(), /Thymer did not give the note\./);
   notes.n1 = NOTE.n1;
+  await thymer.check(1000);
+  assert.equal(thymer.shows(), FINDING);
+});
+
+test('the panel says after 15 seconds that Thymer did not answer, and the note is checked again when it does', async () => {
+  const thymer = start(NOTE);
+  const { getRecord } = thymer.sdk.data;
+  const silent = { ...thymer.sdk.data, getRecord: () => ({ getName: () => 'My note', getLineItems: () => new Promise(() => {}) }) };
+  await thymer.plugin.open();
+  thymer.plugin.data = silent;
+  await thymer.check();
+  await thymer.check(14999);
+  assert.doesNotMatch(thymer.shows(), /did not/);
+  await thymer.check(1);
+  assert.match(thymer.shows(), /Thymer did not answer, so the note was not read\./);
+  thymer.plugin.jump('n1', null);
+  await thymer.check(15000);
+  assert.deepEqual(thymer.toasts, ['Cannot show the line.']);
+  thymer.plugin.data = { ...silent, getRecord };
+  await thymer.check(15000);
   await thymer.check(1000);
   assert.equal(thymer.shows(), FINDING);
 });
