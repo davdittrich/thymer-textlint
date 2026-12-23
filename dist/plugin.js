@@ -5731,6 +5731,8 @@ they i`)
     commands = [];
     /** Whether an `open` is creating our panel now. */
     opening = false;
+    /** Whether the panel still has to get the focus, because the user asked for it. */
+    entering = false;
     /** @type {import('./src/view.js').Tab} */
     tab = "findings";
     /** Each rule by its ID, for the settings and the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */
@@ -6178,8 +6180,9 @@ they i`)
         panel?.navigateToCustomType(PANEL);
         if (panel?.getElement()) return;
         if (panel) this.ui.closePanel(panel);
-        this.toast("Cannot open the panel.");
+        throw new Error("no panel");
       } catch {
+        this.entering = false;
         this.toast("Cannot open the panel.");
       } finally {
         this.opening = false;
@@ -6187,11 +6190,17 @@ they i`)
     }
     /** Opens the panel and puts the focus into it. This is the way into the panel with the keyboard. */
     async enter() {
+      this.entering = true;
       await this.open();
+      if (this.panelOpen()) this.takeFocus();
+    }
+    /** Puts the focus on the first button of the panel. */
+    takeFocus() {
       setTimeout(() => {
         const element = !this.unloaded && this.panelOpen() && this.panel?.getElement();
         const [button2] = element && element.querySelector(":scope > .prose-host")?.shadowRoot?.querySelectorAll("button") || [];
-        if (!element || !button2) return;
+        if (!this.entering || !element || !button2) return;
+        this.entering = false;
         const field = element.ownerDocument.createElement("input");
         element.append(field);
         field.focus();
@@ -6297,6 +6306,7 @@ they i`)
       this.underline();
       const element = this.panelOpen() ? this.panel?.getElement() : null;
       if (!element) return;
+      if (this.entering) this.takeFocus();
       if (this.tab === "settings") return this.renderSettings(this.root(element));
       const id = this.activeId ?? "";
       const { state = {} } = this.store?.get("rules") ?? {};

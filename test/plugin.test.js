@@ -375,6 +375,39 @@ test('the command "Prose: Open panel" puts the focus on a button of the panel, a
   assert.equal(moves.length, 2);
 });
 
+test('the command "Prose: Open panel" puts the focus on a button also when Thymer shows the panel only later, and only once', async () => {
+  const thymer = start(NOTE);
+  const moves = [];
+  thymer.doc.onFocus = (el) => moves.push(el.textContent || el.tagName);
+  const { createPanel } = thymer.sdk.ui;
+  thymer.sdk.openPanel = async () => {
+    thymer.sdk.openPanel = null;
+    const panel = await createPanel();
+    const { navigateToCustomType } = panel;
+    panel.navigateToCustomType = (type) => { thymer.clock.setTimeout(() => navigateToCustomType.call(panel, type), 8); };
+    return panel;
+  };
+  await thymer.command('Prose: Open panel');
+  await thymer.check(7);
+  assert.deepEqual(moves, []);
+  await thymer.check(1);
+  await thymer.check(0);
+  assert.deepEqual(moves, ['INPUT', 'Settings']);
+  await thymer.check();
+  // A redraw gives the focus back to the button that had it. Only the command goes through a text field.
+  assert.equal(moves.filter((name) => name === 'INPUT').length, 1, 'a later redraw takes no focus');
+
+  // A panel that did not open leaves no wish for the focus behind.
+  const failing = start(NOTE);
+  failing.doc.onFocus = (el) => moves.push(el.tagName);
+  failing.sdk.openPanel = async () => null;
+  await failing.command('Prose: Open panel');
+  failing.sdk.openPanel = null;
+  await failing.plugin.open();
+  await failing.check();
+  assert.equal(moves.filter((name) => name === 'INPUT').length, 1);
+});
+
 test('"Check this note" checks all lines of the open notes again with a new worker', async () => {
   const thymer = start(NOTE);
   await thymer.plugin.open();
