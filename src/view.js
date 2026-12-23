@@ -25,14 +25,14 @@ const ownForm = (own) => [own?.regex ? 'regex' : 'phrase', own?.text ?? '', own?
 /** @typedef {{ id: string, title: string, state: GroupState, rules: Rule[] }} RuleGroup */
 /** An entry of the list "Turned off". group: it is a group. groupOff: the group of the rule is off too. @typedef {{ id: string, title: string, group: boolean, groupOff?: boolean }} Off */
 /**
- * onJump: `lineId` null means the title. onOwn: adds the pattern, or changes the one with its ID.
+ * onJump: `lineId` null means the title. onList: asks for the rules again. onOwn: adds the pattern, or changes the one with its ID.
  * @typedef {{ onJump(place: { lineId: string | null }): void, onCheckNow(): void, onGeneral(change: Partial<import('./store.js').Entries['general']>): void,
  *   onLanguage(choice: Choice): void, onFix(finding: import('./checker.js').Finding, replacement: string): void,
  *   onFixAll(picks: import('./checker.js').BulkPick[]): void, onRevert(): void,
  *   onIgnore(finding: import('./checker.js').Finding): void, onAllowWord(finding: import('./checker.js').Finding): void,
  *   onRule(id: string, on: boolean): void, onGroup(id: string, state: GroupState): void,
  *   onTab(tab: Tab): void, onLimit(name: string, value: number | string[]): void, onDisallowWord(word: string): void, onShowIgnored(): void,
- *   onOwn(own: import('./own.js').Own): void, onRemoveOwn(id: string): void, onExport(): void, onImport(text: string): void }} Actions
+ *   onList(): void, onOwn(own: import('./own.js').Own): void, onRemoveOwn(id: string): void, onExport(): void, onImport(text: string): void }} Actions
  */
 /** @typedef {'findings' | 'settings'} Tab */
 /** @typedef {Pick<Actions, 'onFix' | 'onIgnore' | 'onAllowWord' | 'onRule'>} CardActions */
@@ -415,8 +415,8 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 }
 
 /**
- * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''. notice: the message of the last action, or ''. waiting: an action runs.
- * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number | string[] }[],
+ * groups: with their rules, or null while the worker did not send them. failed: it did not answer the last request for them, so `groups` can be those of before. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''. notice: the message of the last action, or ''. waiting: an action runs.
+ * @typedef {{ notices: string[], groups: RuleGroup[] | null, failed: boolean, limits: { name: string, label: string, value: number | string[] }[],
  *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool' | 'underline'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string, notice: string, waiting: boolean }} SettingsModel
  */
 
@@ -572,7 +572,9 @@ export function renderSettings(root, model, actions) {
     ...part('top', '', () => [toTab(doc, 'findings', actions)]),
     ...part('notices', notices, () => notices.map((text) => el(doc, 'p', text))),
     search.label,
-    ...(!groups ? part('missing', '', () => [el(doc, 'p', 'The list of rules is not here yet.')]) : words.length ? found(groups) : groups.flatMap(group)),
+    ...part('failed', model.failed, () => (model.failed ? [el(doc, 'p', 'Prose could not load the list of rules.'), button(doc, 'Try again', 'list', () => actions.onList())] : [])),
+    ...part('missing', Boolean(groups) || model.failed, () => (groups || model.failed ? [] : [el(doc, 'p', 'The list of rules is not here yet.')])),
+    ...(!groups ? [] : words.length ? found(groups) : groups.flatMap(group)),
     ...part('limits', '', () => [el(doc, 'h3', 'Limits')]),
     ...limits,
     ...part('language', '', () => [el(doc, 'h3', 'Language')]),

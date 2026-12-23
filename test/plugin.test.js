@@ -1586,15 +1586,33 @@ test('the settings work without an open note, and say when the browser does not 
   assert.match(thymer.shows(), /^Findings \| This browser did not save the rules, groups and limits that you changed\./);
 });
 
-test('a worker that does not start leaves the settings usable, and is not asked again and again', async () => {
+test('a worker that does not start leaves the settings usable, is asked again only after a click, and then its list comes', async () => {
+  const FAILED = /Prose could not load the list of rules\. \| Try again/;
   const thymer = await quietNote();
+  const { check } = thymer.plugin.client;
   let asked = 0;
   thymer.plugin.client.check = async () => { asked++; return null; };
   await press(thymer, 'Settings');
-  assert.match(thymer.shows(), /The list of rules is not here yet\./);
-  assert.ok(asked < 3, `${asked} requests`);
+  assert.match(thymer.shows(), FAILED);
+  for (let i = 0; i < 3; i++) thymer.plugin.render();
+  await press(thymer, 'Findings');
+  await press(thymer, 'Settings');
+  assert.equal(asked, 1);
+  await press(thymer, 'Try again');
+  assert.equal(asked, 2);
+  assert.match(thymer.shows(), FAILED);
   await enter(thymer, 'Commas in an English sentence', '1');
   assert.equal(storedAs(thymer, 'rules'), '{"state":{},"limits":{"commasEn":1}}');
+  thymer.plugin.client.check = check;
+  await press(thymer, 'Try again');
+  assert.doesNotMatch(thymer.shows(), /could not load|not here yet/);
+  assert.match(thymer.shows(), /Wordy phrases \(\d+\)/);
+  // The list of before still shows, but it is not the one of the new settings.
+  thymer.plugin.client.check = async () => null;
+  thymer.plugin.checkNow();
+  for (let i = 0; i < 10; i++) await settle();
+  assert.match(thymer.shows(), FAILED);
+  assert.match(thymer.shows(), /Wordy phrases \(\d+\)/);
 });
 
 test('Thymer gets no key from a field of the panel, but still those from a button', async () => {

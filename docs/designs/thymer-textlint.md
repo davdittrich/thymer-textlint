@@ -1246,7 +1246,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `renderPanel`, and `renderSettings` for `notice` and `waiting` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
 | `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active | 6 |
 | `renderCard` | The finding | 2 |
-| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |
+| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `failed`: the last request for the rules got no answer, so `groups` can be null or those of before. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |
 
 | Action | Called from | Stage |
 | --- | --- | --- |
@@ -1259,7 +1259,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `onTab("findings" or "settings")` | Panel and settings | 5a |
 | `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings | 5a, and `languageTool` in 6 |
 | `onAllowed(list)`, `onShowIgnored()` | Settings | 5a |
-| `onExport()`, `onImport(text)` | Settings | 5a |
+| `onExport()`, `onImport(text)`, and `onList()`, which asks for the rules again | Settings | 5a |
 
 What an action calls after it saved its setting:
 

@@ -209,6 +209,7 @@ export class Plugin extends AppPlugin {
   /** Each rule by its ID, for the settings and the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
   /** Whether the worker was asked for the rules. */ asking = false;
   /** Whether `rules` belong to the present configuration, or the answer that comes will. */ listed = false;
+  /** Whether the last request for the rules got no answer. */ listFailed = false;
   /** Whether LT ran at the last look. */ ltActive = false;
   /** The next look. @type {any} */ look = null;
   /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
@@ -236,6 +237,7 @@ export class Plugin extends AppPlugin {
     onDisallowWord: (word) => { this.save('allowed', (old) => old.filter((w) => w !== word)); this.checker?.filter(); },
     onOwn: (own) => this.saveOwn(own),
     onRemoveOwn: (id) => { this.save('own', (old) => old.filter((o) => o.id !== id)); this.checkNow(); },
+    onList: () => { this.listFailed = false; this.render(); },
     onExport: () => this.exportAll(),
     onImport: (text) => this.importAll(text),
     onShowIgnored: () => { this.save('dismissed', () => []); this.checker?.filter(); },
@@ -372,6 +374,7 @@ export class Plugin extends AppPlugin {
     const { state = {}, limits } = this.store?.get('rules') ?? {};
     this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits, own: this.store?.get('own') ?? [], ltOff: this.ltOff() });
     this.listed = false;
+    this.listFailed = false;
     if (this.tab === 'settings') this.askRules();
   }
 
@@ -511,9 +514,9 @@ export class Plugin extends AppPlugin {
     ];
   }
 
-  /** Gets the rules for the present configuration. If the worker does not answer, the next redraw asks again. */
+  /** Gets the rules for the present configuration. If the worker does not answer, only the user or a changed setting asks again. */
   async askRules() {
-    if (this.asking || this.listed) return;
+    if (this.asking || this.listed || this.listFailed) return;
     this.asking = true;
     /** @type {import('./src/worker-client.js').List | null} */
     let answer;
@@ -524,8 +527,8 @@ export class Plugin extends AppPlugin {
     } while (!this.listed);
     this.asking = false;
     this.listed = Boolean(answer);
-    if (!answer) return;
-    this.rules = new Map(answer.rules.map((rule) => [rule.id, rule]));
+    this.listFailed = !answer;
+    if (answer) this.rules = new Map(answer.rules.map((rule) => [rule.id, rule]));
     this.render();
   }
 
@@ -806,6 +809,7 @@ export class Plugin extends AppPlugin {
     const rules = this.rules && [...this.rules.values()];
     renderSettings(root, {
       notices: this.notices(),
+      failed: this.listFailed,
       groups: rules && Object.entries(PROSE_GROUPS).filter(([id]) => id !== 'own').map(([id, title]) => ({ id, title, state: groupState(state[id]), rules: rules.filter((r) => r.group === id) })),
       limits: Object.entries(LIMITS).map(([name, { label }]) => ({ name, label, value: values[/** @type {keyof typeof LIMITS} */ (name)] })),
       general,
