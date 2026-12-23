@@ -245,6 +245,13 @@ function safe(fix, words, first, last, language) {
   // "src/interface" can be a path. "and/or" is none, so the finding stays.
   if ((before?.text === '/' && !words[first].space) || (after?.text === '/' && !after.space)) return false;
   if (!fix && !droppable(words, first, last)) return false;
+  // "help ameliorate" to "help help". A word that stood twice before the fix is no reason.
+  const parts = fix.toLowerCase().split(' ');
+  const repeats = (/** @type {import('./words.js').Word | undefined} */ beside, /** @type {number} */ edge, /** @type {string | undefined} */ part) => {
+    const word = beside && isWordOrLink(beside) && beside.text.toLowerCase();
+    return Boolean(word) && word === part && word !== words[edge].text.toLowerCase();
+  };
+  if (repeats(before, first, parts[0]) || repeats(after, last, parts.at(-1))) return false;
   if (language !== 'en') return true;
   if (/^(?:or|but|so)$/i.test(fix) && LINKS.test(words.slice(first, last + 1).map((w) => w.text).join(' ')) && !startsClause(words, first, last)) return false;
   if (/^must\b/i.test(fix) && NO_MUST.test(before?.text ?? '')) return false;

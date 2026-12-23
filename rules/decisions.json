@@ -1277,7 +1277,9 @@
     "vale-redhat:CaseSensitiveTerms:Faq|faq|F.A.Q": "Each dot fitted any sign",
     "remove-slop-skill-en:gespielte-offenheit": "The expression for \"honestly,\" needed a letter directly after the comma, so it never matched a sentence",
     "languagetool-de:grammar:KO.3": "The replacement for \"ko-Tropfen\" was \"K.-o.-ko-Tropfen\"",
-    "languagetool-en-grammar:grammar:IN_TERM_OF_PHRASE.1": "The replacement for \"in terms off\" was \"in termss off\""
+    "languagetool-en-grammar:grammar:IN_TERM_OF_PHRASE.1": "The replacement for \"in terms off\" was \"in termss off\"",
+    "languagetool-en-grammar:grammar:QUEENS_GAMBIT.1": "The replacement for \"Queens\" was \"Queen's Gambit\", so the text became \"Queen's Gambit Gambit\"",
+    "languagetool-de:grammar:GUTEN_UND_SCHLECHTEN.1": "The replacement ended with \"Zeiten\", so the text became \"in guten wie in schlechten Zeiten Zeiten\""
   },
   "slow": {
     "lt.en.GERMAN_QUOTES.3": "110 to 120 ms, and only on a line of 5,000 opening quotation marks",
@@ -1644,6 +1646,63 @@
     ],
     "en.previous-to": [
       "the previous"
+    ],
+    "en.retext-simplify.list.a79b4bf9": [
+      "for e.g.",
+      "such as e.g."
+    ],
+    "lt.en.SCENT_SENT.1": [
+      [
+        "sent",
+        {
+          "word": [
+            "email",
+            "emails",
+            "e-mail",
+            "e-mails",
+            "mail",
+            "mails",
+            "message",
+            "messages",
+            "letter",
+            "letters",
+            "text",
+            "texts",
+            "invitation",
+            "invitations",
+            "request",
+            "requests",
+            "reply",
+            "replies",
+            "response",
+            "responses",
+            "item",
+            "items",
+            "file",
+            "files",
+            "document",
+            "documents",
+            "invoice",
+            "invoices",
+            "notification",
+            "notifications",
+            "packet",
+            "packets",
+            "byte",
+            "bytes",
+            "data",
+            "frame",
+            "frames",
+            "signal",
+            "signals",
+            "date",
+            "time",
+            "status"
+          ]
+        }
+      ],
+      "sent and received",
+      "sent or received"
     ]
   }
 }

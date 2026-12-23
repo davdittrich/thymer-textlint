@@ -56,6 +56,10 @@ test('no replacement of a word or a comma changes the meaning', () => {
   const found = (/** @type {'en' | 'de'} */ language, /** @type {string[]} */ texts) => createEngine({ rules: built(language).filter((rule) => rule.on), groups: {}, language }).lines(texts).map((matches) => matches.map((m) => m.replacements.map(({ value }) => value)));
   // A comma may stand before a full clause with "noch" (paragraph 73 of the German spelling rules).
   assert.deepEqual(found('de', ['Es erweitert weder die Rechte, noch vermindert es die Gefahr.', 'Sie hat weder angerufen, noch hat sie geschrieben.', 'Sie mag weder Regen, noch Schnee.', 'Das ist weder gut, noch für sie wichtig.']), [[], [], [['Regen']], [['gut']]]);
+  assert.deepEqual(found('en', ['We use this for e.g. tea.', 'Drinks such as e.g. tea.', 'These help ameliorate it.']), [[], [], [['improve']]]);
+  assert.deepEqual(found('en', ['Count the sent messages.', 'Check the sent mail.', 'Add the sent and received bytes.', 'I like the sent of roses.']), [[], [], [], [['scent']]]);
+  assert.deepEqual(found('en', ['The Queens Gambit is a series.']), [[["Queen's"]]]);
+  assert.deepEqual(found('de', ['In Guten wie in Schlechten Zeiten.']), [[['In guten wie in schlechten']]]);
   assert.deepEqual(found('en', ['Take it incase it rains.', 'We nevertheless met.', 'They procure tools.']), [[], [['even so', 'still']], [['buy', 'get']]]);
 });
 

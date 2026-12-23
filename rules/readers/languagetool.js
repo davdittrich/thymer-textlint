@@ -21,6 +21,12 @@ const FAILED = 'It fails an example of LanguageTool';
 const CORRECTED = [
   [String.raw`regexp_match="K[Oo]\-"`, String.raw`regexp_match="(?i)KO-"`],
   [String.raw`<suggestion>\1 \2s \3</suggestion>`, String.raw`<suggestion>\1 terms of</suggestion>`],
+  // These two replacements repeat the word after the marker: "Queen's Gambit Gambit".
+  [String.raw`regexp_replace="'$1" /> \2</suggestion>`, String.raw`regexp_replace="'$1" /></suggestion>`],
+  [`correction="Queen's Gambit"`, `correction="Queen's"`],
+  ['<suggestion>in guten wie in schlechten Zeiten</suggestion>', String.raw`<suggestion>\1 guten wie in schlechten</suggestion>`],
+  ['>[Ii]n Guten wie in Schlechten</regexp>', '>([Ii]n) Guten wie in Schlechten</regexp>'],
+  ['correction="In guten wie in schlechten Zeiten"', 'correction="In guten wie in schlechten"'],
 ];
 
 /** The attributes of each element that this reader knows. The build stops at any other. @type {Record<string, string>} */

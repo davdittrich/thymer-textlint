@@ -628,3 +628,16 @@ test('a conjunction replaces an adverb only at the start of its clause', () => {
   const wrong = ['You can alternatively use tea.', 'It consequently failed.', 'It is, consequently, cheap.', 'Tea, on the other hand, is cheap.', 'It is cheap, on the other hand.', 'Use tea or alternatively coffee.', 'It is hot and on the other hand cheap.'];
   assert.deepEqual(offers(wrong), wrong.map(() => ['']));
 });
+
+test('no replacement repeats the word beside it', () => {
+  const rules = [['additional', ['extra', 'more']], ['etc', ['and so on']], ['in order to', ['to']], ['github', ['GitHub']]].map(([words, fix], i) => ({ id: `r${i}`, group: 'wordy', pattern: words.split(' '), fix }));
+  const engine = createEngine({ rules, groups: {}, language: 'en' });
+  const offers = (/** @type {string} */ text) => engine.lines([text])[0].map((m) => m.replacements.map((r) => r.value));
+  assert.deepEqual(offers('One or more additional weights.'), [['extra']]);
+  assert.deepEqual(offers('We push, pop, etc on a list.'), [[]]);
+  assert.deepEqual(offers('We need additional more or less.'), [['extra']]);
+  assert.deepEqual(offers('We need additional, more or less.'), [['extra', 'more']], 'a comma stands between');
+  // These words stood twice before.
+  assert.deepEqual(offers('We met in order to to talk.'), [['to']]);
+  assert.deepEqual(offers('See github github.'), [['GitHub'], ['GitHub']]);
+});
