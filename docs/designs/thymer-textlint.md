@@ -864,7 +864,7 @@ The reader replaces the `<!ENTITY ...>` names of the XML file before it parses t
 - `groupOf`: the group of a source, list or entry. The most specific key wins. A key such as `proselint:misc` also holds for each list below it, such as `misc.latin`. The same is true for `replaces` and `cannotApply`. The compiler stops if a list has no group.
 - `defaultOn`: the groups whose advice is on by default. A rule whose sources all have `company: true` is off, also with a replacement.
 - `replaces`: whether the second field of a source, list or entry is a replacement. With `false`, the rule is advice. The most specific key wins, so one approved entry of GNU Diction can have a fix.
-- `cannotApply`: a reason written by hand, per source, list or entry.
+- `cannotApply`: a reason written by hand, per source, list or entry. It is only for entries without a rule. The compiler stops at a reason that no such entry uses.
 - `names`: the ID that a person chose for a rule. If the entry has several rules, the key is the entry, a colon and the ID that the compiler would give.
 - `corrected`: what a reader changes in an entry with a mistake, and why. It is a note for people. A test checks that each entry has a rule.
 - `slow`: a reason why a rule that needs over 100 ms may stay.
