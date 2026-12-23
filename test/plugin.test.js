@@ -609,7 +609,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
   };
   const thymer = start(notes, {
     ...options,
-    page: { window: doc.defaultView, document: doc, MutationObserver: doc.defaultView.MutationObserver, Highlight: doc.defaultView.Highlight, CSS: highlights ? { highlights: dom.highlights } : {} },
+    page: { window: doc.defaultView, document: doc, MutationObserver: doc.defaultView.MutationObserver, Highlight: doc.defaultView.Highlight, PointerEvent: class { constructor(type, props) { Object.assign(this, { type, buttons: 0 }, props); } }, CSS: highlights ? { highlights: dom.highlights } : {} },
     noteElement(id) {
       const element = dom.el('panel');
       panels.set(id, element);
@@ -619,6 +619,7 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
     },
   });
   const words = (id) => lines.get(id).children[0].children[0];
+  doc.documentElement.dispatchEvent = (event) => doc.fire(event.type, { target: doc.documentElement, ...event });
   const page = {
     dom, place, drawNote, drawLine,
     /** The underlined texts of a highlight. */
@@ -628,6 +629,17 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
       doc.under = words(id);
       doc.fire('pointermove', { target: words(id), clientX: x, clientY: place.top + 10, pointerType: 'mouse', buttons: 0 });
     },
+    /** Taps with a finger. The browser sends the click last, and only for a tap: not after a scroll. */
+    tap(target, { x = 110, click = true } = {}) {
+      doc.under = target;
+      const event = { target, clientX: x, clientY: place.top + 10, pointerType: 'touch', buttons: 0 };
+      doc.fire('pointerdown', event);
+      doc.fire(click ? 'pointerup' : 'pointercancel', event);
+      const left = doc.fire('pointerleave', { ...event, target: doc.documentElement });
+      if (!left.stopped) doc.documentElement.fire('pointerleave', event);
+      if (click) doc.fire('click', event);
+    },
+    words,
     async wait(ms) { thymer.clock.tick(ms); await settle(); },
     card: () => doc.querySelector('.prose-card'),
     lt: () => doc.querySelector('.lt-card'),
@@ -714,6 +726,43 @@ test('pointing at the underlined words opens a card with the message and the rep
   await thymer.wait(1);
   assert.equal(text(thymer.card()), 'Use "to" instead of "in order to". | Replace with "to" | Ignore here | Always allow this word | Turn off this rule');
   assert.deepEqual([thymer.side(thymer.card()), thymer.lt()], ['below', null]);
+});
+
+test('a tap with a finger on the underlined words opens our card alone, and a tap elsewhere closes it', async () => {
+  const thymer = startOnPage(NOTE);
+  await thymer.check();
+  thymer.startLt();
+  thymer.tap(thymer.words('l1'), { click: false });
+  await thymer.wait(1000);
+  assert.equal(thymer.card(), null, 'a scroll that starts on the words is no tap');
+  thymer.tap(thymer.words('l2'));
+  await thymer.wait(1000);
+  assert.equal(thymer.card(), null, 'no finding is there');
+  thymer.tap(thymer.words('l1'));
+  await thymer.wait(1000);
+  const card = thymer.card();
+  assert.deepEqual([thymer.side(card), thymer.lt()], ['below', null]);
+  thymer.tap(card);
+  thymer.tap(card, { click: false });
+  await thymer.wait(1000);
+  assert.equal(thymer.card(), card, 'a finger on the card, also one that scrolls it, leaves it open');
+  thymer.tap(thymer.words('l2'));
+  assert.equal(thymer.card(), null);
+});
+
+test('a tap opens no card if a card of LT leaves less than 120 pixels', async () => {
+  for (const [top, ours] of [[128, 'above'], [127, null]]) {
+    const thymer = startOnPage(NOTE, { at: { top, bottom: top + 20 } });
+    await thymer.check();
+    // As a card of LT that stays, below the words.
+    const lt = Object.assign(thymer.dom.doc.createElement('div'), { className: 'lt-card' });
+    lt.style.top = `${top + 20}px`;
+    thymer.dom.body.append(lt);
+    await settle();
+    thymer.tap(thymer.words('l1'));
+    await thymer.wait(1000);
+    assert.equal(thymer.side(thymer.card()), ours, String(top));
+  }
 });
 
 test('beside a card of LT, ours takes the other side of the word, and stays closed without 120 pixels there', async () => {

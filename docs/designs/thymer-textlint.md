@@ -627,17 +627,18 @@ Each stage, also each part of stage 5, can be checked alone in the test workspac
 | --- | --- |
 | `text.js`: `parts`, `proseLines`, `buildChunks`, `mapMatches`, `applyFix`, `segmentsEqual`, `SEGMENT_MARK`, `TITLE` | Unchanged. `TITLE` is the line ID of the note title. A `part` is one line with its segments, and `SEGMENT_MARK` is the text `<seg/>`. The checker calls `buildChunks([part], Infinity)` once per line and sends `plainText` to the worker. It gives the answer to `mapMatches` |
 | `marks.js`: `createMarks` | Unchanged. It writes to the highlight list that it receives. We pass an object with `set` and `delete` that keeps the highlight and stores a second one as `prose-issue`, which holds only the ranges near the window. For the type check, a comment casts it to `HighlightRegistry` |
-| `card.js`: `createCard` | Unchanged, with three adapters and one observer in `plugin.js` |
+| `card.js`: `createCard` | Unchanged, with four adapters and one observer in `plugin.js` |
 
-The three adapters for the card:
+The four adapters for the card:
 
 - **`draw`:** LT's `createCard` makes the element and calls `draw`. `draw` sets the class `prose-card` and calls `renderCard` to fill it. LT's code then sees our card as a change of the page and redraws.
 - **`clock`** adds 50 ms to each time, so LT's card opens first.
 - **`at`** returns LT's object `{ issue, rect, line }` for the word, or null. We change only `rect`. LT's card opens below the word if it fits there or if the space below is at least that above. Otherwise it opens above. So a changed rectangle decides the side. `at` checks for an open `.lt-card`. If one is open, `at` returns a changed rectangle of the word. To open our card above the word, it adds 1,000,000 to `bottom`. To open it below, it takes 1,000,000 from `top`. The numbers stay finite, so the card still follows a word that moves. With less than 120 pixels on that side, it returns null, and the card stays closed. While our card is open, a refresh keeps its side.
+- **Tap:** LT's code ignores a finger. A tap on an underlined word becomes a pointer that rests there, for our card alone. A finger that goes up does not close the card.
 
 **The observer** watches the direct children of `body`. When an `.lt-card` appears, it makes `at` return null, calls `card.refresh()` once, and restores `at`. LT's code then closes our card.
 
-[`page.mjs`](../trial/page.mjs) holds all four. If T6 passes, LT needs no change and no release for this plugin.
+[`page.mjs`](../trial/page.mjs) holds all of them except the one for a tap. If T6 passes, LT needs no change and no release for this plugin.
 
 ### Words and sentences
 

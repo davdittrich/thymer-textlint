@@ -116,6 +116,19 @@ function createUnderlines(actions) {
     marks.stop();
   };
   if (typeof document.body.showPopover !== 'function') return { set: marks.set, stop };
+  const page = document.documentElement;
+  // LT's code ignores a finger. A tap becomes a resting pointer, but on the page and not on the word, so only our `at` finds the word.
+  const onTap = (/** @type {MouseEvent} */ e) => {
+    const { target, clientX, clientY } = e;
+    if (/** @type {PointerEvent} */ (e).pointerType !== 'touch' || !marks.at(target, clientX, clientY)) return;
+    page.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX, clientY, pointerType: 'mouse' }));
+  };
+  // A finger that goes up leaves the page. For LT's code that would close the card.
+  const onLift = (/** @type {PointerEvent} */ e) => {
+    if (e.pointerType === 'touch' && e.target === page) e.stopPropagation();
+  };
+  document.addEventListener('click', onTap, true);
+  document.addEventListener('pointerleave', onLift, true);
   /** The side that LT's card leaves free at the point. @type {Side} */
   let free = null;
   /** The side that our open card took, and keeps. @type {Side} */
@@ -123,7 +136,7 @@ function createUnderlines(actions) {
   card = createCard({
     doc: document,
     at(target, x, y) {
-      const hit = reason === 'close' ? null : marks.at(target, x, y);
+      const hit = reason === 'close' ? null : marks.at(target === page ? document.elementFromPoint(x, y) : target, x, y);
       if (!hit) return null;
       const { left, right, top, bottom } = hit.rect;
       if (reason === 'point') {
@@ -151,6 +164,8 @@ function createUnderlines(actions) {
   return {
     set: marks.set,
     stop() {
+      document.removeEventListener('click', onTap, true);
+      document.removeEventListener('pointerleave', onLift, true);
       observer.disconnect();
       card?.stop();
       stop();

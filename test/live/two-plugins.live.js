@@ -283,12 +283,12 @@ export default async function (session) {
     await scroll(MIDDLE, 'center');
     const small = await word(MIDDLE);
     await session.tap(...middle(small));
-    await sleep(1000);
+    // LT's card code ignores a finger, so only ours opens.
+    check('after a tap on the word', small, await opens('ours', 'after a tap on the word'));
     assert.equal(await session.evaluate(() => window.proseCards.taps), 1, 'the tap did not arrive');
-    // LT's card code ignores a finger. So the panel must work with it.
-    const tapped = await cards();
-    check('after a tap on the word', small, tapped);
-    assert.ok(!tapped.lt && !tapped.ours, 'a tap opened a card');
+    // Beside the word, in its own line, where no card is.
+    await session.tap(small.right + 60, middle(small)[1]);
+    await until(async () => !(await cards()).ours, 'a tap elsewhere closes the card');
     await session.evaluate(() => window.proseTest.open());
     await until(() => session.evaluate(() => window.proseTest.panelOpen()), 'the panel opens');
     // In a small window, Thymer puts the panel beside the page until it is the active one.

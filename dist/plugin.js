@@ -5645,12 +5645,26 @@ they i`)
       marks.stop();
     }, "stop");
     if (typeof document.body.showPopover !== "function") return { set: marks.set, stop };
+    const page = document.documentElement;
+    const onTap = /* @__PURE__ */ __name((e) => {
+      const { target, clientX, clientY } = e;
+      if (
+        /** @type {PointerEvent} */
+        e.pointerType !== "touch" || !marks.at(target, clientX, clientY)
+      ) return;
+      page.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX, clientY, pointerType: "mouse" }));
+    }, "onTap");
+    const onLift = /* @__PURE__ */ __name((e) => {
+      if (e.pointerType === "touch" && e.target === page) e.stopPropagation();
+    }, "onLift");
+    document.addEventListener("click", onTap, true);
+    document.addEventListener("pointerleave", onLift, true);
     let free = null;
     let taken = null;
     card = createCard({
       doc: document,
       at(target, x, y) {
-        const hit = reason === "close" ? null : marks.at(target, x, y);
+        const hit = reason === "close" ? null : marks.at(target === page ? document.elementFromPoint(x, y) : target, x, y);
         if (!hit) return null;
         const { left, right, top, bottom } = hit.rect;
         if (reason === "point") {
@@ -5682,6 +5696,8 @@ they i`)
     return {
       set: marks.set,
       stop() {
+        document.removeEventListener("click", onTap, true);
+        document.removeEventListener("pointerleave", onLift, true);
         observer.disconnect();
         card?.stop();
         stop();
