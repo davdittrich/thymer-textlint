@@ -544,3 +544,159 @@ Other types also use this scope: `Google/Headings.yml:5`, `Microsoft/Headings.ym
 | Guard for measured "narrow" clauses, at the start of the phrase matching | `private/narrow-frame.js:221` | yes |
 
 Not every frame without word classes fits a `line` expression. Component assignment looks at two sentences.
+
+## 11. The 77 rules of slopless
+
+**Short answer.** 19 rules are lists or templates, 51 are code, one has several forms, three have a reason, and three become one readability rule. No rule is on at first. The two halves of the code rules have about 5,639 and 5,672 lines of source code.
+
+| Form | Rules | Ticket |
+|---|---|---|
+| list | 15 | ttl-zjn.32 |
+| template | 2 | ttl-zjn.32 |
+| list and template | 2 | ttl-zjn.32 |
+| code, first half | 25 | ttl-zjn.33 |
+| code, second half, with `fragment-stacking` | 26 | ttl-zjn.34 |
+| line, code and reason (`generic-signposting`) | 1 | `line` in ttl-zjn.32, code in ttl-zjn.33 |
+| reason | 3 | ttl-zjn.32 |
+| one code rule for three formulas | 3 | ttl-zjn.32 |
+| Total | **77** | |
+
+How to read the tables:
+
+- Source: npm package `slopless` 0.2.42, preset `presets/everything.js`. The rules come from its code, read as data. No code of the source ran, and no rule ran on text.
+- Form: `list` = phrases become word patterns. `template` = a word pattern with a word list per slot. `line` = an expression for one line. `code` = a function in `src/coderules/`. `reason` = no rule.
+- Scope: `line` = one Thymer line, which counts as one paragraph. `note` = the whole note, because the rule reads sections, headings or several lines.
+- Limit: the count from which the rule reports. All limits come from the source, except `recommendedCount`, which comes from the design. A window of sentences never crosses a line if the scope is `line`.
+- Group: from part 6.
+- State: the state at first. A rule is on only if it offers a replacement or its group is in `defaultOn`. No rule of slopless offers a replacement, and none of its groups is in `defaultOn`. The three formulas are also off in the preset. A phrase that another source has too shares one rule, and that rule can be on because of the other source.
+- LanguageTool: what version `d094dda2` reports by default.
+  - `no` = checked in the source of LanguageTool, mostly in part 7.
+  - `n of m` = a script compared the words with the default rules of `grammar.xml` and `style.xml`. It could read only the 1,850 of 5,605 rules that name plain words. So the number can be too low. Two rules about a space inside a contraction do not count, because the script did not check spaces.
+  - `?` = not compared. Stage 6 compares each rule with LanguageTool again.
+- Some limits differ from the summary in [section 10 of the English research](research-sources-en.md#10-slopless-0242). A script counted the lists again: 23 transitions, 17 markers of significance, and 8 fixed texts with 2 citation marks. Use the numbers of this table.
+
+### Lists and templates (19)
+
+| Rule | Form | Scope | Limit | Group | State | LanguageTool |
+|---|---|---|---|---|---|---|
+| `academic-boilerplate` | list | line | 1 hit of 20 phrases | `machine` | off | 0 of 20 |
+| `academic-formula-frames` | template | line | 1 hit of 17 templates | `machine` | off | ? |
+| `tortured-phrases` | list | line | 1 hit of 6 phrases | `machine` | off | 0 of 6 |
+| `cliches` | list, template | line | 1 hit of 831 phrases and 16 templates | `cliche` | off | 1 of 831 (`CHOMPING_AT_THE_BIT`) |
+| `corporate-speak` | list, template | line | 1 hit of 102 phrases and 20 templates. Two phrases have exceptions: "double-click on" near a word such as "button" or "file", and "next-generation growth" near a word such as "company" or "legal" | `cliche` | off | 0 of 102 |
+| `genre-cliches` | list | line | 1 hit of 51 phrases | `cliche` | off | 0 of 51 |
+| `humble-bragger` | list | line | 1 hit of 2 phrases | `machine` | off | 0 of 2 |
+| `jargon-faker` | list | line | 1 hit of 4 phrases. No hit if the next word is a literal object: 22 words after "debug our" and "debug your", 11 words after "optimizing for" | `cliche` | off | 0 of 4 |
+| `llm-disclaimer` | list | line | 1 hit of 29 phrases: 17 at the start of a sentence, also after "however," or "but", and 12 anywhere | `machine` | off | 0 of 29 |
+| `prohibited-phrases` | list | line | 1 hit of 10 phrases | `machine` | off | 0 of 10 |
+| `redundancy` | list | line | 1 hit of 79 phrases | `wordy` | off | 2 of 79 (`FREE_GIFT`, `CLOSE_SCRUTINY`) |
+| `self-help-cliches` | list | line | 1 hit of 60 phrases | `cliche` | off | 0 of 60 |
+| `seo-filler` | list | line | 1 hit of 32 phrases | `machine` | off | 0 of 32 |
+| `skunked-terms` | list | line | 1 hit of 6 phrases | `usage` | off | 0 of 6 |
+| `uncomparables` | list | line | 1 hit of 404 phrases: 11 comparing words with 37 adjectives, without 3 exceptions. "At least" and "at most" do not count | `usage` | off | 2 of 404 (`VERY_UNIQUE`) |
+| `weasel-attribution` | list | line | 1 hit of 35 phrases | `machine` | off | 0 of 35 |
+| `wordiness` | list | line | 1 hit of 53 phrases | `wordy` | off | 2 of 53 (`BECAUSE_OF_THE_FACT_THAT`, `WITH_THE_EXCEPTION_OF`) |
+| `prohibited-words` | list | line | 1 hit of 9 words. No hit in a sentence about the word itself, such as "the banned word robust", or with a word of its literal field, such as "robust" with "antibiotic" | `machine` | off | 0 of 9 |
+| `narrative-cliches` | template | line | 1 hit of 49 templates. The source reports only the first hit of a sentence, and only if the sentence has at most 80 words and no "because" or "since" | `cliche` | off | ? |
+
+Together they have 1,733 phrases and 102 templates (script count).
+
+### Code rules, first half (25)
+
+| Rule | Form | Scope | Limit | Group | State | LanguageTool | Half |
+|---|---|---|---|---|---|---|---|
+| `negation-reframe` | code | note | 1 hit of "not X, it is Y". The second part may stand in one of the next 4 lines | `machine` | off | ? | first |
+| `contrastive-aphorism` | code | note | 1 hit in a sentence or a pair of sentences. A pair of evidence and limitation may stand in two lines | `machine` | off | ? | first |
+| `blame-reframe` | code | line | 1 sentence with a blame noun, a causal cue and a growth noun | `machine` | off | ? | first |
+| `affirmation-closers` | code | note | 2 closers in the last sentence of a section, or 1 formula sentence of at most 6 words anywhere | `machine` | off | ? | first |
+| `boilerplate-conclusion` | code | note | 1 closing frame, for most kinds only in the last 3 sentences of the note. A formula has at most 12 words | `machine` | off | ? | first |
+| `false-question` | code | note | 1 question as the last sentence of a section | `machine` | off | ? | first |
+| `formulaic-challenges` | code | line | 1 concession with a recovery in the next 4 sentences | `machine` | off | ? | first |
+| `summative-closer` | code | line | 1 sentence with one of 37 starts. No hit with a digit, ":", "because" or "since" | `machine` | off | 0 of 37 starts | first |
+| `response-wrapper` | code | line | 1 hit of 17 sentence starts, 9 phrases anywhere, or the frames for ability and limits | `machine` | off | ? | first |
+| `actually-overuse` | code | note | 2 uses of "actually" | `machine` | off | ? | first |
+| `hedge-stacking` | code | line | 2 of 8 words in one sentence | `machine` | off | no | first |
+| `llm-vocabulary` | code | line | 3 of 62 words in a line of at most 90 words, or in 4 sentences of at most 65 words | `machine` | off | 0 of 62 words | first |
+| `llm-vocabulary-density` | code | line | 4 hits of 75 words, in the same window as `llm-vocabulary` | `machine` | off | 0 of 75 words | first |
+| `quietly-overuse` | code | note | 2 uses of "quietly" and more than 1 per 1,000 words | `machine` | off | ? | first |
+| `simplicity` | code | line | 2 of 5 words, in the same window as `llm-vocabulary` | `wordy` | off | 0 of 5 words | first |
+| `artifact-placeholders` | code | line | 1 hit of 8 fixed texts or 2 citation marks, outside double quotes | `machine` | off | 0 of 8 texts | first |
+| `colon-dramatic` | code | line | 1 colon after one of 10 markers, with at most 5 words and no comma after it | `machine` | off | ? | first |
+| `em-dashes` | code | line | each em dash without a space on both sides | `signs` | off | no | first |
+| `exclamation-density` | code | line | 2 exclamation marks | `signs` | off | ? | first |
+| `fake-timestamps` | code | line | 1 clock time with AM or PM in a sentence without a date word, a label or a year | `machine` | off | ? | first |
+| `hidden-unicode-controls` | code | line | each of 17 characters | `signs` | off | ? | first |
+| `sentence-case` | code | note | a heading of level 1 or 2 with 3 capitalized words after the first word | `length` | off | no | first |
+| `smart-quotes` | code | line | 1 finding per sentence with a curly mark | `machine` | off | no; `EN_QUOTES` asks for the opposite | first |
+| `paragraph-length` | code | line | 7 sentences | `length` | off | no | first |
+| `word-repetition` | code | line | 6 uses of one word of 4 letters or more. "That" does not count | `machine` | off | no; `EN_REPEATEDWORDS` is `picky` and has its own word list | first |
+
+### Code rules, second half (25)
+
+| Rule | Form | Scope | Limit | Group | State | LanguageTool | Half |
+|---|---|---|---|---|---|---|---|
+| `semantic-thinness` | code | line | 1 sentence that fits one of 243 templates and has no concrete detail. Most kinds allow 12 words | `machine` | off | ? | second |
+| `superficial-analysis` | code | line | 1 clause at the end of a sentence that claims significance | `machine` | off | ? | second |
+| `authority-padding` | code | line | 1 hit | `machine` | off | ? | second |
+| `uncited-authority` | code | line | 1 sentence of 5 words or more with no digit, citation or named source | `machine` | off | ? | second |
+| `softening-language` | code | line | 2 of 5 kinds of signal in one sentence | `machine` | off | ? | second |
+| `universalizing-claims` | code | line | 1 broad subject with a verb in the next 6 words. No hit in a question or with a digit | `machine` | off | ? | second |
+| `boilerplate-framing` | code | line | 1 hit at the start of a sentence | `machine` | off | ? | second |
+| `formal-transition-density` | code | line | 3 sentences that start with one of 23 transitions, in a line of at most 120 words or in 5 sentences of at most 80 words | `machine` | off | 0 of 23 words | second |
+| `lesson-framing` | code | line | 1 hit | `machine` | off | ? | second |
+| `llm-openers` | code | note | 1 hit in the first sentence of a section | `machine` | off | ? | second |
+| `observer-guidance` | code | line | 1 hit | `machine` | off | ? | second |
+| `significance-density` | code | note | 3 sentences that start with one of 17 markers, and 3 per 1,000 words | `machine` | off | 0 of 17 markers | second |
+| `demonstrative-emphasis` | code | note | 3 sentences of 3 to 12 words, such as "That is the point." | `machine` | off | ? | second |
+| `empty-emphasis` | code | line | 1 sentence | `machine` | off | ? | second |
+| `repeated-predicate-end` | code | note | 3 of 7 sentences with one of 14 endings, at most 90 words together | `machine` | off | ? | second |
+| `repeated-sentence-starts` | code | line | 3 sentences with the same first 2 words, in a line of at most 120 words or in 5 sentences of at most 70 words | `machine` | off | in part: `ENGLISH_WORD_REPEAT_BEGINNING_RULE` | second |
+| `triple-sentence-repeat` | code | line | 3 sentences in a row with the same uncommon first word, 2 with the same frame of a list of 10, or 3 with a modal verb and "still" | `machine` | off | in part: `ENGLISH_WORD_REPEAT_BEGINNING_RULE` | second |
+| `triple-word-repeat` | code | line | 1 series "A, B, and C" of listed words | `machine` | off | ? | second |
+| `required-terms` | code | note | a term of `requiredTerms` is missing. The list is empty at first, so there is no finding | `terms` | off | no | second |
+| `recommended-terms` | code | note | fewer than `recommendedCount` (1) terms of `recommendedTerms`. The list is empty at first, so there is no finding | `terms` | off | no | second |
+| `body-action-density` | code | line | 3 cues of one group, movement or body, in a line of at most 95 words or in 4 sentences of at most 60 words | `machine` | off | ? | second |
+| `emotion-telling` | code | line | 1 sentence with a person, a linking verb and an emotion word | `machine` | off | ? | second |
+| `empty-beat` | code | line | 1 sentence | `machine` | off | ? | second |
+| `low-information-beat-density` | code | line | 4 of 27 words in a line of at most 95 words or in 5 sentences of at most 65 words. No hit with one of 20 concrete words | `machine` | off | ? | second |
+| `perception-verb-density` | code | line | 3 verbs in a line of at most 80 words, or 2 in 3 sentences of at most 45 words. "Look for", "up", "under" and "into" do not count | `machine` | off | ? | second |
+
+### Rules that need `compromise` in the source (5)
+
+| Rule | Form | Scope | Limit | Group | State | LanguageTool | Half |
+|---|---|---|---|---|---|---|---|
+| `fragment-stacking` | code | line | 2 fragments with "no" in a row, 2 fragments with a closing sentence or 3 sentences in all, or a clause with 2 short continuations. It uses the word lists of the source | `machine` | off | ? | second |
+| `generic-signposting` | line, code, reason | line | 1 hit. See the table of its frames | `machine` | off | ? | first (one frame) |
+| `quietly-filler` | reason: needs word classes | - | - | `machine` | no rule | - | - |
+| `silently-filler` | reason: needs word classes | - | - | `machine` | no rule | - | - |
+| `flat-action-cadence` | reason: needs word classes | - | - | `machine` | no rule | - | - |
+
+The frames of `generic-signposting`. The files are in the table of [part 10](#slopless-frames-of-generic-signposting):
+
+| Frame | Form |
+|---|---|
+| Phrase lists, "X is to Y", "what ... frame", formulaic setup, generated formula, "the fun part is:" | line |
+| Abstract cost, evaluative colon, relative discourse, discourse evaluation, evaluative, reaction | line |
+| Component assignment | code, first half, because it reads two sentences |
+| Evaluative object, importance, narrow | reason: needs word classes |
+| Guard for measured "narrow" clauses | Left out with the narrow frame |
+
+### Readability (3)
+
+| Rule | Form | Scope | Limit | Group | State | LanguageTool |
+|---|---|---|---|---|---|---|
+| `coleman-liau` | code, part of `en.readability-slopless` | note | index above 12 | `length` | off, also in the source | no |
+| `flesch-kincaid` | code, part of `en.readability-slopless` | note | Flesch reading ease below 61 | `length` | off, also in the source | no |
+| `gunning-fog` | code, part of `en.readability-slopless` | note | index above 12 | `length` | off, also in the source | no |
+
+### The two halves
+
+| Half | Rules | Families | Lines of source code |
+|---|---|---|---|
+| First | 25, and the frame "component assignment" | contrast, closers, assistant text, words, signs, length | 5,403 + 236 = 5,639 |
+| Second | 25, and `fragment-stacking` | thin meaning, authority, generalization, lead-ins, repetition, terms, narrative | 4,888 + 784 = 5,672 |
+
+- A line of source code is a line that is not empty, not a comment and not an import. Only code that a single rule uses counts. Shared helpers and JSON files do not count. The largest JSON part is the 36 files of `semantic-thinness` with 3,844 lines.
+- The lines measure how much a person must read. They do not measure the time to write a rule.
+- Each family stays in one half, so rules with shared helpers are built together. The one exception is "component assignment", a lead-in frame.
+- After the first half, 26 temporary reasons remain: the 25 code rules of the second half and `fragment-stacking`. "Component assignment" is part of the entry `generic-signposting`, so it has no temporary reason of its own.
