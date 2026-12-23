@@ -126,7 +126,7 @@ export default async function (session) {
     assert.equal(await colour(), '#008000');
 
     await reload(session);
-    assert.equal(await colour(), '#008000');
+    await until(async () => await colour() === '#008000', 'the page has the chosen colour after the reload');
     console.log('  the page has the chosen colour, also after a reload');
     await show(session, note);
     await session.evaluate(() => window.proseTest.open());
