@@ -1,6 +1,7 @@
 // @ts-check
 // Finds slow rules: each expression alone, and each complete rule through the real engine, on lines of 5,000 characters without a sentence end.
 // The work runs in a separate thread, because an expression that hangs can only be ended from outside.
+import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { MAX_LENGTH } from '../src/checker.js';
 
@@ -9,11 +10,14 @@ const LIMIT = 100;
 /** Without an answer for one text in this time, the thread ends. In ms. */
 const HANGS = 2000;
 const NOTE = 500;
+/** So many threads try the rules. Half of the processor stays free, so the times stay right. */
+const LANES = Math.max(1, Math.min(8, availableParallelism() >> 1));
 const ENGINE = new URL('../src/engine.js', import.meta.url).href;
 
 /** @typedef {any} Rule a built rule, also with fields that the engine learns with a later source */
 /** @typedef {{ rule?: Rule, expression?: { source: string, flags: string }, language?: 'en' | 'de' | null, texts: string[], engine: string }} Job */
 /** @typedef {{ worst?: number, error?: string }} Answer worst: after the last text, in ms. An empty answer: one text is done */
+/** @typedef {{ slow: boolean, problem: string }} Problem slow: a time failure, not an error */
 
 const fill = (/** @type {string} */ part) => part.repeat(Math.ceil(MAX_LENGTH / part.length)).slice(0, MAX_LENGTH);
 const SENTENCE_END = /[.!?…]/;
@@ -64,6 +68,28 @@ export function stressTexts(rule) {
  * @returns {Promise<{ id: string, problem: string }[]>}
  */
 export async function slowRules(rules, engine = ENGINE) {
+  const todo = Object.entries(rules).flatMap(([file, list]) => list.map((rule) => ({ file, rule })));
+  /** What is wrong with each of these rules, by its place, or nothing if it is good. @param {typeof todo} list @param {number} lanes */
+  const pass = async (list, lanes) => {
+    /** @type {Problem[]} */
+    const problems = [];
+    // All lanes take from the same list.
+    const queue = list.entries();
+    await Promise.all(Array.from({ length: Math.min(lanes, list.length) }, () => tryRules(queue, problems, engine)));
+    return problems;
+  };
+  const first = await pass(todo, LANES);
+  // The threads slow each other, so a slow rule gets a second try alone. An error stays.
+  const again = todo.filter((_, i) => first[i]?.slow);
+  const second = await pass(again, 1);
+  return todo.flatMap((item, i) => {
+    const found = first[i]?.slow ? second[again.indexOf(item)] : first[i];
+    return found ? [{ id: item.rule.id, problem: found.problem }] : [];
+  });
+}
+
+/** One lane: a thread that tries the next rule until none is left. @param {Iterable<[number, { file: string, rule: Rule }]>} queue @param {Problem[]} problems @param {string} engine */
+async function tryRules(queue, problems, engine) {
   /** @type {Worker | undefined} */
   let worker;
   /** Takes the next message of the thread. @type {(message: Answer) => void} */
@@ -87,7 +113,7 @@ export async function slowRules(rules, engine = ENGINE) {
         timer = setTimeout(async () => {
           worker = undefined;
           await thread.terminate();
-          resolve(`gives no answer in ${HANGS} ms`);
+          resolve(Infinity);
         }, HANGS);
       }
     };
@@ -95,25 +121,22 @@ export async function slowRules(rules, engine = ENGINE) {
     thread.postMessage(job);
   });
 
-  const found = [];
-  for (const [file, list] of Object.entries(rules)) {
-    for (const rule of list) {
-      const languages = /** @type {('en' | 'de' | null)[]} */ (file === 'any' ? [null, 'en', 'de'] : [file]);
-      const expressions = expressionsOf(rule);
-      const texts = [...stressTexts(rule), ...expressions.flatMap((e) => expressionTexts(e.source)).filter((t) => !SENTENCE_END.test(t))];
-      /** @type {Job[]} */
-      const jobs = [...expressions.map((expression) => ({ expression, texts: expressionTexts(expression.source), engine })), ...languages.map((language) => ({ rule, language, texts, engine }))];
-      for (const job of jobs) {
-        const result = await run(job);
-        if (typeof result === 'number' && result <= LIMIT) continue;
-        const what = job.expression ? `${rule.id}, expression ${job.expression.source},` : rule.id;
-        found.push({ id: rule.id, problem: `${what} ${typeof result === 'number' ? `needs ${Math.round(result)} ms` : result}` });
-        break;
-      }
+  for (const [at, { file, rule }] of queue) {
+    const languages = /** @type {('en' | 'de' | null)[]} */ (file === 'any' ? [null, 'en', 'de'] : [file]);
+    const expressions = expressionsOf(rule);
+    const texts = [...stressTexts(rule), ...expressions.flatMap((e) => expressionTexts(e.source)).filter((t) => !SENTENCE_END.test(t))];
+    /** @type {Job[]} */
+    const jobs = [...expressions.map((expression) => ({ expression, texts: expressionTexts(expression.source), engine })), ...languages.map((language) => ({ rule, language, texts, engine }))];
+    for (const job of jobs) {
+      const result = await run(job);
+      if (typeof result === 'number' && result <= LIMIT) continue;
+      const what = job.expression ? `${rule.id}, expression ${job.expression.source},` : rule.id;
+      const time = result === Infinity ? `gives no answer in ${HANGS} ms` : `needs ${Math.round(Number(result))} ms`;
+      problems[at] = { slow: typeof result === 'number', problem: `${what} ${typeof result === 'number' ? time : result}` };
+      break;
     }
   }
   await worker?.terminate();
-  return found;
 }
 
 if (!isMainThread) {

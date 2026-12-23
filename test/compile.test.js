@@ -357,6 +357,11 @@ test('a slow code rule stops the build, for a line and for a note of 500 lines',
   assert.equal((await built([], { ...rule('line', 'lines'), slow: { 'any.lines': 'the control' } })).rules.any.length, 1);
 });
 
+test('the problems of several rules come in the order of the rules, errors and slow ones alike', async () => {
+  const code = (id) => ({ id: `any.${id}`, group: 'wordy', code: id, scope: 'line', message: 'm', from: [] });
+  await assert.rejects(built([], { manual: { any: [code('lines'), code('none'), code('other')] }, engine: SLOW_CODE }), /any\.lines needs \d+ ms\nany\.none.*error.*\nany\.other.*error/);
+});
+
 test('a rule that the engine cannot run stops the build', async () => {
   const rule = { id: 'any.none', group: 'wordy', code: 'none', scope: 'line', message: 'm', from: [] };
   await assert.rejects(built([], { manual: { any: [rule] } }), /any\.none.*error/);
