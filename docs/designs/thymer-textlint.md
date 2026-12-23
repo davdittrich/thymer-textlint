@@ -330,7 +330,7 @@ The passing LanguageTool rules take 1.41 MB. T3 measures inside Thymer.
 
 ### Note language
 
-`detect` counts common short words of both languages in the whole note. The language with more hits wins if its own hits are at least 15% of all words. Otherwise, also in a tie, the note is undecided: only neutral rules run, and the panel asks. The checker decides in this order:
+`detect` counts common short words of both languages in the whole note. The language with more hits wins if its own hits are at least 10% of all words. A very common word of a neighbour language, such as "niet" or "ikke", and a word with a letter that English and German do not have each take one hit away. Otherwise, also in a tie, the note is undecided: only neutral rules run, and the panel asks. The checker decides in this order:
 
 1. the user's choice, which is saved. The choice "Automatic" removes it
 2. the result that it kept. It keeps one until the note closes or `refresh` runs, for example through "Check this note"
@@ -348,6 +348,15 @@ These numbers come from a measurement with LanguageTool's examples and Wikipedia
 | **Majority, and 15% of all words** | 90.0%, 0.8% | 91.5%, 0.0% | 0.0% | 0.0% |
 
 `detect` still takes a single sentence in another language for English or German in up to 5.6% of cases. With 20 sentences, this happened for none of the six languages. The user can correct it in the panel.
+
+Ticket ttl-zjn.141 replaced the share of 15% with longer word lists, 10%, and the words that count against a text. A second measurement compared both, with 6,837 English sentences and their German versions, and with 1,586 to 7,447 sentences in each of twelve other languages. They come from the translation files of the installed programs. The table shows how often `detect` named a language:
+
+| Text | English, right | German, right | Danish | Norwegian | Dutch | Finnish | The other eight, at most |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| One sentence, before | 84.2% | 91.9% | 20.6% | 13.9% | 6.1% | 4.0% | 4.2% |
+| One sentence, now | 95.3% | 97.0% | 6.6% | 6.9% | 6.5% | 7.7% | 4.4% |
+| Eight sentences, before | 95.3% | 98.9% | 6.5% | 1.0% | 0.2% | 0.3% | 0.1% |
+| Eight sentences, now | 99.4% | 99.8% | 0.4% | 0.0% | 0.0% | 0.3% | 0.0% |
 
 **Setting "Language for undecided notes":** "Ask" (first value), "English" or "German". It helps with short notes such as a shopping list. With "English", the English rules also check an undecided German list.
 
