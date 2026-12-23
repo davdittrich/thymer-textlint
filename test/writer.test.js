@@ -92,12 +92,64 @@ test('never writes on a line whose text or format changed during the wait', asyn
   }
 });
 
-test('a refused write and an error count as skipped, and can be tried again', async () => {
-  for (const write of [async () => false, async () => { throw new Error('no'); }]) {
-    const it = setup({ l1: 'a', l2: 'a' }, { write });
-    const call = it.apply(change('l1', 'a', 'b'));
-    await it.wait();
-    assert.deepEqual(counts(call), { ...SKIPPED, kept: 1 });
+test('a refused write counts as skipped, and can be tried again', async () => {
+  const it = setup({ l1: 'a', l2: 'a' }, { write: async () => false });
+  const call = it.apply(change('l1', 'a', 'b'));
+  await it.wait();
+  assert.deepEqual(counts(call), { ...SKIPPED, kept: 1 });
+});
+
+test('a write that ends with an error can have changed the line, so it is unknown and on the revert list, and the list goes on', async () => {
+  const error = () => { throw new Error('no'); };
+  for (const [name, fail] of [['throws', error], ['rejects', async () => error()]]) {
+    for (const wrote of [true, false]) {
+      let it;
+      let line = 0;
+      const write = ([{ text }]) => {
+        const id = `l${++line}`;
+        if (id !== 'l2' || wrote) it.lines[id] = text;
+        if (id === 'l2') return fail();
+        it.event(id, text);
+        return Promise.resolve(true);
+      };
+      it = setup({ l1: 'a', l2: 'a', l3: 'a' }, { write });
+      const call = it.apply(...['l1', 'l2', 'l3'].map((id) => change(id, 'a', 'b')));
+      await it.wait();
+      await it.wait(500);
+      // Without the new text in the line, the change can also be tried again.
+      assert.deepEqual(counts(call), { applied: 2, skipped: 0, unknown: 1, undo: 3, kept: wrote ? 0 : 1, lost: 0 }, `${name}, ${wrote}`);
+      assert.deepEqual(call.result.undo[1], change('l2', 'b', 'a'));
+    }
+  }
+});
+
+test('an error before the write of a line leaves the other lines of the list, and the line can be tried again', async () => {
+  const it = setup({ l1: 'a', l2: 'a', l3: 'a' });
+  let asked = 0;
+  const { has } = it.open;
+  // The first question about the second line.
+  it.open.has = (id) => { if (++asked === 3) throw new Error('no panels'); return has.call(it.open, id); };
+  const call = it.apply(...['l1', 'l2', 'l3'].map((id) => change(id, 'a', 'b')));
+  await it.wait();
+  await it.wait(500);
+  assert.deepEqual([it.writes(), counts(call)], [['write l1: b', 'write l3: b'], { ...APPLIED, applied: 2, skipped: 1, undo: 2, kept: 1 }]);
+});
+
+test('a line without segments counts as not read, before the write and after it', async () => {
+  for (const when of ['before', 'after']) {
+    const clock = fakeClock();
+    let reads = 0;
+    const writer = createWriter({
+      line: async ({ lineId }) => ({ segments: (when === 'before') === (++reads === 1) ? null : seg('a'), write: async (next) => { writer.edited(lineId, next); return true; } }),
+      isOpen: () => true, idleFor: () => 10000, clock,
+    });
+    let result;
+    writer.apply([change('l1', 'a', 'b')]).then((r) => { result = r; });
+    for (let i = 0; i < 9; i++) await settle();
+    clock.tick(500);
+    for (let i = 0; i < 9; i++) await settle();
+    assert.ok(result, `${when}: the call has a result`);
+    assert.deepEqual(counts({ result }), when === 'before' ? { ...SKIPPED, kept: 1 } : { ...APPLIED, applied: 0, unknown: 1, kept: 1 }, when);
   }
 });
 

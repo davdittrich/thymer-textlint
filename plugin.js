@@ -629,23 +629,28 @@ export class Plugin extends AppPlugin {
   /** Writes the changes, and says how many findings got them. @param {'applied' | 'reverted'} what @param {Change[]} changes @param {number} skipped @param {(result: import('./src/writer.js').Result) => void} keep */
   async act(what, changes, skipped, keep) {
     this.acting++;
-    this.render();
-    const result = await /** @type {NonNullable<typeof this.writer>} */ (this.writer).apply(changes);
-    if (this.unloaded) return;
-    this.acting--;
-    keep(result);
-    skipped += result.skipped;
-    const lost = result.lost.length;
-    this.notice = [
-      ...(lost ? [`${lost} edit${lost === 1 ? '' : 's'} came at the same moment and ${lost === 1 ? 'was' : 'were'} replaced. "Revert last change" brings ${lost === 1 ? 'it' : 'them'} back.`] : []),
-      `${result.applied} fix${result.applied === 1 ? '' : 'es'} ${what}, ${skipped} skipped.`,
-      ...(result.unknown ? [`${result.unknown} may not have ${what === 'applied' ? 'applied' : 'been reverted'}.`] : []),
-      ...(skipped ? ['A fix is skipped if the text changed, if no safe fix exists, or if Thymer does not answer.'] : []),
-      ...(what === 'applied' && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []),
-    ].join(' ');
-    if (lost || !this.panelOpen()) this.toast(this.notice);
-    for (const id of new Set(changes.map((c) => c.noteId))) if (this.shownIds.has(id)) this.checker?.touch(id, { now: true });
-    this.render();
+    this.notice = '';
+    try {
+      this.render();
+      const result = await /** @type {NonNullable<typeof this.writer>} */ (this.writer).apply(changes);
+      if (this.unloaded) return;
+      keep(result);
+      skipped += result.skipped;
+      const lost = result.lost.length;
+      this.notice = [
+        ...(lost ? [`${lost} edit${lost === 1 ? '' : 's'} came at the same moment and ${lost === 1 ? 'was' : 'were'} replaced. "Revert last change" brings ${lost === 1 ? 'it' : 'them'} back.`] : []),
+        `${result.applied} fix${result.applied === 1 ? '' : 'es'} ${what}, ${skipped} skipped.`,
+        ...(result.unknown ? [`${result.unknown} may not have ${what === 'applied' ? 'applied' : 'been reverted'}.`] : []),
+        ...(skipped ? ['A fix is skipped if the text changed, if no safe fix exists, or if Thymer does not answer.'] : []),
+        ...(what === 'applied' && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []),
+      ].join(' ');
+      if (lost || !this.panelOpen()) this.toast(this.notice);
+      for (const id of new Set(changes.map((c) => c.noteId))) if (this.shownIds.has(id)) this.checker?.touch(id, { now: true });
+    } finally {
+      // Also after an error, or "Revert last change" would stay off until the reload.
+      this.acting--;
+      this.render();
+    }
   }
 
   /** Whether the panel shows our type. A test copy of this plugin has the same type, but another ID. @param {PluginPanel} panel */

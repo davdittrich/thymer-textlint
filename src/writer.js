@@ -12,7 +12,7 @@ const TRIES = 30;
 /** @typedef {import('thymer-languagetool/src/text.js').Segment[]} Segments */
 /** base: the segments that the line must have. fixes: the number of findings. @typedef {{ noteId: string, lineId: string, base: Segments, next: Segments, fixes: number }} Change */
 /**
- * The counts are findings. undo: the changes that restore the old text. kept: the changes that can still work later, because the note is not open, or Thymer refused the write or did not answer.
+ * The counts are findings. undo: the changes that restore the old text. kept: the changes that can still work later, because the note is not open, or Thymer refused the write, did not answer or gave an error.
  * lost: the changes that bring back an edit that a write replaced. They are in `undo` too.
  * @typedef {{ applied: number, skipped: number, unknown: number, undo: Change[], kept: Change[], lost: Change[] }} Result
  */
@@ -37,13 +37,15 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
   const sleep = (/** @type {number} */ ms) => new Promise((resolve) => { timer = clock.setTimeout(() => resolve(undefined), ms); });
   const read = async (/** @type {Change} */ change) => {
     try {
-      return await line(change);
+      const at = await line(change);
+      // Without its segments, nothing can be compared.
+      return at && at !== 'timeout' && !at.segments ? 'error' : at;
     } catch {
       return 'error';
     }
   };
 
-  /** ended: no further change can work now. @param {Change} change @returns {Promise<'ended' | 'kept' | 'skipped' | 'written' | 'unknown'>} */
+  /** ended: no further change can work now. silent: the write got no answer. unknown: it gave an error, but the line can have the new text. @param {Change} change @returns {Promise<'ended' | 'kept' | 'skipped' | 'written' | 'silent' | 'unknown'>} */
   async function write(change) {
     const open = () => !stopped && isOpen(change.noteId);
     const left = () => IDLE_MS - idleFor(change.lineId);
@@ -60,8 +62,12 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
       if (at === 'error') return 'kept';
       if (!at || !segmentsEqual(at.segments, change.base)) return 'skipped';
       watched.set(change.lineId, { ...change, edit: null, reported: false });
-      const answer = await at.write(change.next).catch(() => false);
-      return answer === 'timeout' ? 'unknown' : answer ? 'written' : 'kept';
+      try {
+        const answer = await at.write(change.next);
+        return answer === 'timeout' ? 'silent' : answer ? 'written' : 'kept';
+      } catch {
+        return 'unknown';
+      }
     }
   }
 
@@ -75,10 +81,11 @@ export function createWriter({ line, isOpen, idleFor, clock }) {
     let ended = false;
     for (const change of changes) {
       /** @type {Awaited<ReturnType<typeof write>>} */
-      const how = ended ? 'ended' : await write(change);
-      ended ||= how === 'ended' || how === 'unknown';
+      // An error here came before the write. The changes before this one still need their way back.
+      const how = ended ? 'ended' : await write(change).catch(() => 'kept');
+      ended ||= how === 'ended' || how === 'silent';
       if (how === 'ended' || how === 'kept') result.kept.push(change);
-      if (how !== 'written' && how !== 'unknown') {
+      if (how !== 'written' && how !== 'silent' && how !== 'unknown') {
         result.skipped += change.fixes;
         watched.delete(change.lineId);
         continue;

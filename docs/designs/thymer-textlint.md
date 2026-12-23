@@ -374,13 +374,14 @@ A **change** holds a line, its expected segments, its new segments and the numbe
 
 **A write can replace an edit** that another client makes in the same instant, because the SDK has no write with a condition. Thymer then reports that edit first and the write after it. If the line has the new text at the end, the message starts with the loss, and also appears as a message of 5 seconds. The revert list then holds the replaced text instead of the old one, so "Revert last change" brings it back. A revert that replaces something keeps that text on the list in the same way ([results](../probe-results.md#a-write-that-replaces-an-edit-ttl-zjn51-2026-12-22-thymer-1020)).
 
-Only a line that is gone or has another text drops its change for good. Every other change that did not work comes back as `kept` and counts as skipped, and a revert puts it back on its list. A closed note or a read or write without an answer ends the list, so no second 15-second wait follows. A rejected read, or a refused or rejected write, keeps its change, and the list goes on. The second reading stops at the first read without an answer. An unread line keeps its change, and its replaced edit goes on the list too. A deleted line in an open note is only skipped. If the writer returned it as `kept`, it would be on the revert list again after each click and block all older lists.
+Only a line that is gone or has another text drops its change for good. Every other change that did not work comes back as `kept` and counts as skipped, and a revert puts it back on its list. A closed note or a read or write without an answer ends the list, so no second 15-second wait follows. A rejected read, a line without segments, or a refused write keeps its change, and the list goes on. A write that ends with an error can have changed the line. So it counts as unknown, its old text goes on the revert list, and the list goes on. The second reading stops at the first read without an answer. An unread line keeps its change, and its replaced edit goes on the list too. A deleted line in an open note is only skipped. If the writer returned it as `kept`, it would be on the revert list again after each click and block all older lists.
 
 | Answer to the write | Counted as | On the revert list |
 | --- | --- | --- |
 | Success, Thymer reports the write, and the line has the new text at the second reading | Applied | Yes |
 | Success, but the line has another text at the second reading, or Thymer does not report the write, and 15 seconds pass without another report | Unknown | Yes |
-| Refused, or an error | Skipped | Only for a revert |
+| Refused | Skipped | Only for a revert |
+| An error | Unknown. The rest of the list goes on | Yes |
 | None within 15 seconds, as in LT | Unknown. The message says that the fix may not have applied. The rest of the list is not tried | Yes |
 
 All counts are numbers of findings, not lines. The writer handles one call after another, so two clicks never write from the same old text. After each call the checker checks the note at once, which refreshes the findings of the changed lines.

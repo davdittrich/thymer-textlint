@@ -992,6 +992,35 @@ test('a write without an answer ends after 15 seconds, and a reading without one
   }
 });
 
+test('after an error in the middle of "Fix all", "Revert last change" restores the lines before it', async () => {
+  const lines = [['l1', 'We utilize it.'], ['l2', 'They utilize it.']];
+  const thymer = await startWriting(lines);
+  const { getRecord, getLineItem } = thymer.sdk.data;
+  let broken = true;
+  Object.defineProperty(thymer.plugin, 'data', { value: { getRecord, async getLineItem(id) {
+    const item = await getLineItem(id);
+    return id === 'l2' && broken ? { record: item.record, segments: item.segments, setSegments() { throw new Error('no'); } } : item;
+  } } });
+  await thymer.act('Fix all 2');
+  assert.deepEqual([thymer.writes, thymer.plugin.acting], [[['l1', 'We use it.']], 0]);
+  assert.equal(thymer.notice(), `1 fix applied, 0 skipped. 1 may not have applied. ${TIP}`);
+  broken = false;
+  await thymer.act('Revert');
+  assert.deepEqual(lines.map(([id]) => thymer.line(id)), lines.map(([, text]) => text));
+});
+
+test('an action that ends with an error leaves no message about an older one, and "Revert last change" can be used again', async () => {
+  const thymer = await startWriting([['l1', 'We utilize it.'], ['l2', 'They utilize it.']]);
+  await thymer.act('Replace');
+  const { apply } = thymer.plugin.writer;
+  thymer.plugin.writer.apply = async () => { throw new Error('no'); };
+  await assert.rejects(thymer.plugin.fix([]));
+  assert.deepEqual([thymer.plugin.acting, thymer.button('Revert').disabled, thymer.plugin.notice], [0, false, '']);
+  thymer.plugin.writer.apply = apply;
+  await thymer.act('Revert');
+  assert.equal(thymer.line('l1'), 'We utilize it.');
+});
+
 test('a revert without an answer keeps its list, and a second click takes the change back', async () => {
   const thymer = await startWriting();
   await thymer.act('Replace');
