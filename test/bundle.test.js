@@ -58,6 +58,7 @@ test('a swap that is mostly wrong is off at first, and the user can turn it on',
     'en.effect': 'It had no effect.', 'en.as-to': 'We asked as to the price.', 'en.forward': 'We look forward to it.', 'en.benefit': 'It is a benefit.',
     'en.previously': 'He worked there previously.', 'en.whereas': 'Tea is hot, whereas milk is cold.', 'en.in-terms-of': 'It is big in terms of area.', 'en.combined': 'Their combined weight is high.',
     'en.delete': 'Press delete.', 'en.parameters': 'The parameters are set.', 'en.vice': 'He is the vice president.', 'en.identical': 'The twins are identical.',
+    'en.abundance': 'There is an abundance of flowers.',
     'en.accordingly': 'Plan accordingly.', 'en.however': 'However, it rained.', 'en.in-addition': 'In addition to tea, we have milk.',
     'en.retext-simplify.list.ab5cba88': 'Use a number, i.e. a digit.', 'lt.en.EN_ELLIPSIS.1': 'This is… not what I expected.', 'lt.en.MAC_OS.1': 'I liked classic Mac OS.',
   };
