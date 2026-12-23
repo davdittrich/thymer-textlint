@@ -141,7 +141,13 @@ function items(root, { id, findings }, actions) {
   };
   const size = () => known.get(key) ?? STEP;
   const [node] = keep(root, `findings: list ${id}`, [findings[0].recordId], actions, () => [el(doc, 'ul')]);
-  replace(node, findings.slice(0, size()).map(item));
+  const shown = findings.slice(0, size()).map(item);
+  // A browser updates the range of each underline in the page for each element that goes away, so many single removals block it.
+  // But a button loses its click or its focus if its list moves meanwhile.
+  const held = node.matches(':active') || node.contains(/** @type {ShadowRoot} */ (root.getRootNode()).activeElement);
+  // Empty first: with arguments, the browser takes each card that stays out alone.
+  if (!held && [...node.children].some((child) => !shown.includes(/** @type {HTMLElement} */ (child)))) node.replaceChildren();
+  replace(node, shown);
   if (findings.length <= size()) return [node];
   return [node, ...keep(root, `findings: show ${id}`, serial(findings), actions, () => {
     const label = () => `Show ${Math.min(findings.length - size(), STEP)} more`;

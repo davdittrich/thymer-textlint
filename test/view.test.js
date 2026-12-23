@@ -389,6 +389,34 @@ test('a redraw of a group whose findings changed keeps the buttons of the others
   assert.deepEqual(calls.at(-1), [b, c]);
 });
 
+test('a list that loses findings changes in one step, because each single removal costs time for each underline, but not under a press or the focus', () => {
+  const [old, others] = [same(100, 'en.a', 'x', 'y'), same(60, 'en.b', 'x', 'y')];
+  const model = (findings) => ({ groups: [{ id: 'a', title: 'A', findings }] });
+  const change = (hold) => {
+    const root = draw(model(old));
+    const cards = () => all(root).filter((e) => e.tagName === 'LI');
+    const [first] = cards();
+    const button = first.children.find((e) => e.textContent === 'Go to line');
+    hold(button);
+    const list = all(root).find((e) => e.tagName === 'UL');
+    const [removed, emptied] = [[], []];
+    for (const card of cards()) {
+      const { remove } = card;
+      card.remove = () => { if (list.children.includes(card)) removed.push(card); remove(); };
+    }
+    const { replaceChildren } = list;
+    // With arguments, a browser would take each card that stays out alone.
+    list.replaceChildren = (...nodes) => { emptied.push(nodes.length); replaceChildren(...nodes); };
+    // The first one stays, and the new ones push the last ones out of the list.
+    draw(model([old[0], ...others, ...old.slice(1)]), none, root);
+    assert.ok(cards()[0] === first && cards().length === 100 && !removed.includes(first));
+    return [removed.length, emptied];
+  };
+  assert.deepEqual(change(() => {}), [0, [0]]);
+  assert.deepEqual(change((button) => { button.pressed = true; }), [60, []]);
+  assert.deepEqual(change((button) => button.focus()), [60, []]);
+});
+
 const rules = (count, id = 'en.a') => Array.from({ length: count }, (_, i) => ({ id: `${id}${i}`, title: `"${id} ${i}"`, on: true }));
 const RULES = [
   { id: 'wordy', title: 'Wordy phrases', state: 'recommended', rules: [{ id: 'en.utilize', title: '"utilize/utilise"', on: true }, { id: 'en.in-order-to', title: '"in order to"', on: false }] },

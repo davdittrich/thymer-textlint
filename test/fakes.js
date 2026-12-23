@@ -55,6 +55,9 @@ export function fakeDocument() {
         },
         remove() { if (el.parent) el.parent.children = el.parent.children.filter((c) => c !== el); },
         replaceChildren(...nodes) { el.children = nodes; for (const node of nodes) node.parent = el; },
+        contains: (node) => all(el).includes(node),
+        /** Only for ':active'. A test sets `pressed` on the element under the mouse. */
+        matches: () => all(el).some((e) => e.pressed),
         attachShadow() {
           if (el.shadowRoot) throw new Error('second attachShadow');
           el.shadowRoot = Object.assign(el.ownerDocument.createElement('shadow'), { shadowRoot: undefined });
