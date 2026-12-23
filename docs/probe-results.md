@@ -2160,3 +2160,7 @@ Each other rule has at most 31. The command above prints the whole list.
 - The noise in real notes, and in a second workspace.
 - The rules for the whole note. A `.txt` file has no headings, so the report leaves them out.
 - The web client with this bundle.
+
+### Live rerun on the bundle of the trial (b218fcf)
+
+`panel.live.js`, `speed.live.js`, `writer.live.js` and `two-plugins.live.js` passed, one run. With the start settings (350 findings), all four speed goals hold. With all groups on (2,396 findings), the last finding of Prose came at 812 ms and that of LanguageTool alone at 736 ms, LanguageTool needed 823 ms beside Prose (12% longer), and one task took 98 ms. The two runs before, at 1d3c608 and d3e6b11, held all goals. The engine and the panel did not change since d3e6b11; only two rules are off at first, and this run turns them on. The computer had other work (load 9 to 12). The cause of the slower run is not proven. The point stands in `decision-list.md`.
