@@ -1,6 +1,6 @@
 # Decision list
 
-The owner answers this list once, before version 1.0.
+The owner answers this list once, before the first release. It has the number 0.1.0, and this list calls it version 1.0.
 
 | Question | Choice taken | Reason | What changes with another answer |
 | --- | --- | --- | --- |

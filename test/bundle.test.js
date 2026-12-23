@@ -88,7 +88,7 @@ test('the worker of the bundle finds what the engine finds', { timeout: 60_000 }
 });
 
 test('the bundle starts with the licence, the address of the notices and the notices', () => {
-  assert.ok(code.startsWith('/*\nProse 0.0.0, GPL-3.0-or-later. https://github.com/davdittrich/thymer-textlint/blob/main/NOTICE.md\n'));
+  assert.ok(code.startsWith(`/*\nProse ${JSON.parse(read('package.json')).version}, GPL-3.0-or-later. https://github.com/davdittrich/thymer-textlint/blob/main/NOTICE.md\n`));
   const notice = code.slice(0, code.indexOf('*/'));
   for (const line of ['Copyright (c) 2014-2019 Brian Ford', 'Copyright (c) 2015 Paul J. Miller', 'Copyright (c) 2026 davdittrich', 'The above copyright notice and this permission notice']) assert.ok(notice.includes(line), line);
 });

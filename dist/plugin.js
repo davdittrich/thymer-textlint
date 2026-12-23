@@ -1,5 +1,5 @@
 /*
-Prose 0.0.0, GPL-3.0-or-later. https://github.com/davdittrich/thymer-textlint/blob/main/NOTICE.md
+Prose 0.1.0, GPL-3.0-or-later. https://github.com/davdittrich/thymer-textlint/blob/main/NOTICE.md
 
 # Notices
 
@@ -7828,7 +7828,7 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
         if (answer.ok) ({ version } = await answer.json());
       } catch {
       }
-      if (isNewer(version, "0.0.0")) this.toast(`Version ${version} of Prose exists. You have ${"0.0.0"}. "Plugins \u2192 Check for updates" in Thymer installs it.`);
+      if (isNewer(version, "0.1.0")) this.toast(`Version ${version} of Prose exists. You have ${"0.1.0"}. "Plugins \u2192 Check for updates" in Thymer installs it.`);
     }
     /** Looks now and again whether LT runs: it has this highlight from its start to its stop. */
     watchLt() {

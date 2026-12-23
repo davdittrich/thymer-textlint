@@ -2,7 +2,7 @@
   "id": "davdittrich.textlint",
   "name": "Prose",
   "author": "davdittrich",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "type": "global",
   "description": "Style checker for English and German Thymer notes. It runs on your device and sends no note text.",
   "homepage": "https://github.com/davdittrich/thymer-textlint",

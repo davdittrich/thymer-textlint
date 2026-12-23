@@ -509,7 +509,7 @@ All named sources state a licence. The owner decided these special points on 202
 
 ## Order of work
 
-Each stage, also each part of stage 5, can be checked alone in the test workspaces. The full scope is complete at stage 6. The owner decided on 2026-12-22 that there is one public release, version 1.0, at the end. Until then nothing is pushed or published, except the question to the LanguageTool project.
+Each stage, also each part of stage 5, can be checked alone in the test workspaces. The full scope is complete at stage 6. The owner decided on 2026-12-22 that there is one public release, version 1.0, at the end. Until then nothing is pushed or published, except the question to the LanguageTool project. On 2026-12-23 the owner chose the number 0.1.0 for this first release, so "version 1.0" in this document means the release 0.1.0.
 
 | Stage | Result | Proves |
 | --- | --- | --- |
@@ -1332,6 +1332,7 @@ All files are new, except `docs/probe-results.md`. In the column "Stage", 5 mean
 | File | Stage | What and why |
 | --- | --- | --- |
 | `.gitignore` | 0 | `node_modules/`, `.beads/`, `.claude/`, `tasks/`, `.env`, `rules/cache/`, `test/live/results/`, and `/*.md` except `README.md` and `NOTICE.md` |
+| `docs/development.md`, `.github/workflows/check.yml` | 6 | How to build and test, and the checks on GitHub |
 | `LICENSE`, `README.md`, `package.json`, `package-lock.json`, `.npmrc` | 0 | Setup. `.npmrc` has `allow-git=root`, which npm 12 needs. Scripts: `test:live` in stage 0, and `dev`, `build`, `check`, `test`, `rules` in stage 1. The README covers use, privacy, limits and how to propose a rule. It says that LT is optional and adds spelling and more grammar. The user guide in it grows with each stage |
 | `NOTICE.md` | 1, 5, 6 | Written by the compiler |
 | `jsconfig.json` | 1 | From LT, with `maxNodeModuleJsDepth: 1`, `src/globals.d.ts`, `rules/**/*.js` and `dev.js` in `include`, and `rules/cache/` in `exclude` |
