@@ -550,14 +550,17 @@ export function startDesktop({ app, running = appRuns, run = spawnSync, start = 
   return startHidden(run, start, [app, '--remote-debugging-port=9223']);
 }
 
-/** Starts the owner's browser on the hidden screen. A running Thorium would open the window itself, so it is left alone. */
-export function startWeb({ run = spawnSync, start = launch, desktop = process.env.XDG_CURRENT_DESKTOP } = {}) {
+/**
+ * Starts Thorium on the hidden screen, with a profile of its own. With the profile of the owner, a run changed the stored
+ * session, and the owner lost open tabs and tab groups. A running Thorium can own port 9222, so it is left alone.
+ */
+export function startWeb({ profile = join(stateDir(process.env), 'thorium'), run = spawnSync, start = launch, desktop = process.env.XDG_CURRENT_DESKTOP } = {}) {
   // Only status 1 means "no match". Any other program with this word in its command line also counts as Thorium.
   if (run('pgrep', ['-if', 'thorium']).status !== 1) throw notTested('Thorium already runs');
   // The browser chooses the store of its cookie key by this variable, and gamescope changes it. With another store, the
-  // browser cannot read the owner's cookies.
+  // browser cannot read the cookies of the sign-in.
   if (!desktop) throw notTested('XDG_CURRENT_DESKTOP is not set, so Thorium could not read its cookies');
-  return startHidden(run, start, ['env', `XDG_CURRENT_DESKTOP=${desktop}`, 'thorium-browser', '--ozone-platform=x11', '--remote-debugging-port=9222', '--restore-last-session']);
+  return startHidden(run, start, ['env', `XDG_CURRENT_DESKTOP=${desktop}`, 'thorium-browser', '--ozone-platform=x11', '--remote-debugging-port=9222', `--user-data-dir=${profile}`, '--no-first-run']);
 }
 
 /** A program on the hidden screen: `connect` starts it once, `close` ends it and its screen, and `kill` ends both at once. */
@@ -608,7 +611,7 @@ async function appOrigin(desktop) {
   }
 }
 
-/** The owner's browser. The tests use a tab of their own, which opens the account of a restored Thymer tab, or else of the desktop app. */
+/** Thorium. The tests use a tab of their own, which opens the account of an open Thymer tab, or else of the desktop app. */
 export function hiddenWeb({ desktop, cdp = CDP, start = startWeb, ...options }) {
   let own;
   return hidden({
@@ -621,7 +624,7 @@ export function hiddenWeb({ desktop, cdp = CDP, start = startWeb, ...options }) 
           const found = (await cdp.List({ port }).catch(() => [])).filter((t) => thymerTarget([t]));
           return found.length ? found : null;
         }, timeoutMs) ?? [];
-        // The tests can store a placeholder key for LT. LT in the owner's tabs would send the text of real notes with it.
+        // The tests can store a placeholder key for LT. LT in another tab would send the text of real notes with it.
         for (const { id } of tabs) {
           const answers = cdp({ port, target: id }).then((client) => answerLt(client, { ms: 200 }));
           if (!await Promise.race([answers, sleep(timeoutMs, null, { ref: false })])) throw new Error('a tab of Thymer does not answer');
@@ -635,7 +638,7 @@ export function hiddenWeb({ desktop, cdp = CDP, start = startWeb, ...options }) 
       own = undefined;
       await closeProgram({ cdp, port });
     },
-    // It saves the session of the owner.
+    // It saves its profile, which holds the sign-in.
     closeMs: 30000,
     ...options,
   });
@@ -699,7 +702,6 @@ async function main(args, env) {
     env,
     signal: stop.signal,
     files: files.map((f) => pathToFileURL(resolve(f)).href),
-    // The web test takes over the owner's own browser: while it runs, a browser the owner starts opens on the hidden screen.
     clients: [['web', env.PROSE_WEB === '1' ? web.connect : webOff, web.close], ['desktop', desktop.connect, desktop.close]],
   });
 }

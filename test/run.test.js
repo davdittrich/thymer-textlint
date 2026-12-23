@@ -577,10 +577,10 @@ test('starts the app only if nothing listens on the port', async () => {
   assert.equal(started, 1);
 });
 
-test('starts Thorium on a hidden screen, with the password store of the desktop, and only if none runs', () => {
+test('starts Thorium on a hidden screen, with a profile of its own and never the one of the owner, with the password store of the desktop, and only if none runs', () => {
   const launched = [];
   const web = ({ status = 1, error, desktop = 'XFCE' } = {}) => startWeb({
-    desktop, run: (command, args) => { if (command === 'gamescope') return { error }; assert.deepEqual([command, args], ['pgrep', ['-if', 'thorium']]); return { status }; }, start: (...args) => { launched.push(args); return 'child'; },
+    desktop, profile: '/state/thorium', run: (command, args) => { if (command === 'gamescope') return { error }; assert.deepEqual([command, args], ['pgrep', ['-if', 'thorium']]); return { status }; }, start: (...args) => { launched.push(args); return 'child'; },
   });
   // 0: a match. 2 and 3: pgrep failed. null: pgrep did not start.
   for (const status of [0, 2, 3, null]) assert.throws(() => web({ status }), { code: 'NOT_TESTED' });
@@ -589,7 +589,7 @@ test('starts Thorium on a hidden screen, with the password store of the desktop,
   assert.deepEqual(launched, []);
   assert.equal(web(), 'child');
   assert.deepEqual(launched, [['gamescope', ['--backend', 'headless', '-W', '1600', '-H', '1000', '--', 'env', 'XDG_CURRENT_DESKTOP=XFCE',
-    'thorium-browser', '--ozone-platform=x11', '--remote-debugging-port=9222', '--restore-last-session', '--disable-frame-rate-limit']]]);
+    'thorium-browser', '--ozone-platform=x11', '--remote-debugging-port=9222', '--user-data-dir=/state/thorium', '--no-first-run', '--disable-frame-rate-limit']]]);
 });
 
 /** A browser with these tabs. `log` gets each call that opens, closes or reads something. */

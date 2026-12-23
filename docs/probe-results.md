@@ -1867,3 +1867,15 @@ Four rules give 96% of the new findings for lines: curly marks, dashes, repeated
 - How well the rules find machine-written text. No such text was in the sample, and 15 rules found nothing in it.
 - `en.sentence-case` in public texts. The files have no heading levels.
 - The speed inside Thymer. No live test ran.
+
+## The web tests and the tabs of the owner (ttl-zjn.56, 2026-12-23, Thorium 159)
+
+The web tests now start Thorium with a profile of its own. A throwaway home directory with a normal profile of several windows and tabs stood in for the owner. The runner's own command ran there on port 9333, and a hash covered all 881 files of the normal profile:
+
+| Run | Normal profile |
+| --- | --- |
+| Own profile, closed as usual | Not one byte changed |
+| Own profile, killed | Not one byte changed |
+| Without the own profile, as before (control) | Changed |
+
+**Not proven:** the web tests with the new profile, because nobody has signed in to Thymer there yet. The runner then prints `NOT TESTED web`.
