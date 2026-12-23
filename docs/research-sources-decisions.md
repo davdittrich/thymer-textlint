@@ -436,9 +436,24 @@ Commit `d094dda29d76a4e557c3f9c36bbcc9704eaedea0`. A rule with the tag `picky` d
 
 The XML files are `languagetool-language-modules/<code>/src/main/resources/org/languagetool/rules/<code>/`. LanguageTool loads `style.xml` beside `grammar.xml` (`Language.java:336`).
 
-"None found" comes from a script that searched rule IDs and names with patterns. It is not proof of absence. The other checks of `remove-slop-skill`, `slopless`, `humanizer-de` and `klartext` were not compared one by one (unverified).
+"None found" comes from a script that searched rule IDs and names with patterns. It is not proof of absence. 
+**Second comparison (ttl-zjn.37, 2026-12-23).** This one covers all 107 code rules, also those of `remove-slop-skill`, `slopless`, `humanizer-de` and `klartext`. It read the rules that `English.java` and `German.java` register at the same commit, and searched the IDs and names of the four XML files. LanguageTool itself did not run. Four more rules get the mark `lt`:
 
-For the `lt` mark of the design (design:273): mark repeated word, unmatched pair, small first letter, the sentence-space checks and consistent spelling. Do not mark length, passive or readability.
+| Code rule | Default rule of LanguageTool | What only Prose reports |
+|---|---|---|
+| `any.same-start` | `ENGLISH_WORD_REPEAT_BEGINNING_RULE`, `GERMAN_WORD_REPEAT_BEGINNING_RULE`: three sentences in a row with the same first word (`WordRepeatBeginningRule.java`) | In English, sentences that start with "The", "A" or "An" |
+| `en.repeated-sentence-starts` | The same English rule | The same articles, and sentences that do not follow each other directly |
+| `en.triple-sentence-repeat` | The same English rule | Sentences with the same frame, such as "can still" |
+| `en.consistent-spacing` | `WHITESPACE_RULE`: each double space (`MultipleWhitespaceRule.java`) | Nothing. A finding needs a double space in the note |
+
+These come near, and get no mark, because they report another problem:
+
+- `any.connector-start`, `en.formal-transition-density` and `de.connector-pile` count different connectors. LanguageTool reports only the same adverb at the start of two sentences in a row.
+- `de.rhythm` reports mostly an even length of the sentences, and repeated starts only as a second sign.
+- `de.cut-off` and `de.mixed-list-end`: `PUNCTUATION_PARAGRAPH_END` is `picky`.
+- `any.short-sentences`, `de.hedges` and the rules that count words: `StyleRepeatedVeryShortSentences`, `SentenceWithModalVerbRule`, `GermanFillerWordsRule` and `StyleTooOftenUsed...Rule` are off by default. `EnglishRepeatedWordsRule` is `picky`.
+
+For the `lt` mark of the design (design:273): mark repeated word, unmatched pair, small first letter, the sentence-space checks and consistent spelling, and the four rules of the second comparison. Do not mark length, passive or readability.
 
 ## 8. Data that stage 1 takes from a later source, or from a source without a list
 

@@ -529,7 +529,7 @@ test('CUJ 5: a damaged entry is reset alone, and the panel says so until the rel
     await thymer.plugin.open();
     await thymer.check();
     assert.equal(thymer.shows(), `Prose could not read ${label}, so it reset them. | ${FINDING}`, label);
-    assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask","updateNotice":false}' : '{"checking":true,"undecided":"de"}');
+    assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask","updateNotice":false,"languageTool":"auto"}' : '{"checking":true,"undecided":"de"}');
     assert.equal(storage.getItem(languages), damaged === languages ? '{}' : '{"n1":"en"}');
     thymer.restart();
     await thymer.check();
@@ -591,10 +591,11 @@ test('puts the lines in the order of the note, although Thymer gives all lines o
 
 /**
  * Thymer with a page of 1000 by 800 pixels, and the pointer. Each word of a line takes the place `at`. LT's own fakes hold the page.
- * `highlights: false` and `popovers: false` are older browsers.
+ * `highlights: false` and `popovers: false` are older browsers. `lt`: LT started before the plugin.
  */
-function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highlights = true, popovers = true, ...options } = {}) {
+function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highlights = true, popovers = true, lt = false, ...options } = {}) {
   const dom = fakeEditorDom();
+  if (lt) dom.highlights.set('lt-issue', new Set());
   const { doc, body } = dom;
   const place = { left: 100, right: 200, ...at };
   if (!popovers) delete body.showPopover;
@@ -1233,8 +1234,8 @@ test('the worker lists each rule with its group, its title and whether it is on'
   thymer.plugin.setRule('en.in-order-to', false);
   const { rules } = await thymer.plugin.client.check({ list: true });
   const rule = (id) => rules.find((r) => r.id === id);
-  assert.deepEqual(rule('en.in-order-to'), { id: 'en.in-order-to', group: 'wordy', title: '"in order to"', message: undefined, on: false });
-  assert.deepEqual(rule('any.empty-section'), { id: 'any.empty-section', group: 'sections', title: 'This section is empty.', message: 'This section is empty.', on: true });
+  assert.deepEqual(rule('en.in-order-to'), { id: 'en.in-order-to', group: 'wordy', title: '"in order to"', message: undefined, on: false, ltOff: false });
+  assert.deepEqual(rule('any.empty-section'), { id: 'any.empty-section', group: 'sections', title: 'This section is empty.', message: 'This section is empty.', on: true, ltOff: false });
   assert.deepEqual([rule('de.äußerst').title, rule('de.äußerst').on], ['"äußerst"', false]);
   assert.equal(new Set(rules.map((r) => r.id)).size, rules.length);
   const titles = rules.map((r) => r.title);
@@ -1397,7 +1398,7 @@ test('the language for undecided notes changes the note, without a message about
   assert.match(thymer.shows(), /^My note \| Undecided language/);
   await press(thymer, 'Settings');
   await enter(thymer, 'Language for undecided notes', 'de');
-  assert.equal(storedAs(thymer, 'general'), '{"checking":true,"undecided":"de","updateNotice":false}');
+  assert.equal(storedAs(thymer, 'general'), '{"checking":true,"undecided":"de","updateNotice":false,"languageTool":"auto"}');
   await press(thymer, 'Findings');
   assert.match(thymer.shows(), /^My note \| German: 0 findings/);
   assert.deepEqual([thymer.toasts, thymer.workers.length], [[], 1]);
@@ -1609,7 +1610,7 @@ const importText = async (thymer, words) => {
 };
 /** The settings of the user, as in the file. */
 const USED = {
-  general: { checking: true, undecided: 'de', updateNotice: false }, languages: { n1: 'en' }, rules: { state: { 'en.in-order-to': false } },
+  general: { checking: true, undecided: 'de', updateNotice: false, languageTool: 'off' }, languages: { n1: 'en' }, rules: { state: { 'en.in-order-to': false } },
   own: [{ id: 'own.00000000', text: 'plain', regex: false, fix: '', message: '<img src=x onerror=alert(1)>', language: 'any', off: false }], allowed: ['<b>very</b>'], dismissed: ['n1:l9:own.00000000:plain'],
 };
 
@@ -1686,7 +1687,7 @@ test('a file that arrives after the plugin ended changes nothing', async () => {
 });
 
 const ADDRESS = 'https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json';
-const NOTICE_ON = '{"checking":true,"undecided":"ask","updateNotice":true}';
+const NOTICE_ON = '{"checking":true,"undecided":"ask","updateNotice":true,"languageTool":"auto"}';
 /** Starts Prose with this installed version while the public file has `published`. Gives the messages and the requests. */
 async function startWith(published, { installed, general = NOTICE_ON, answer = async () => ({ ok: true, json: async () => ({ version: published }) }) } = {}) {
   const requests = [];
@@ -1731,7 +1732,7 @@ test('the update notice compares with the version in package.json', async () => 
 });
 
 test('with the update notice off, also at first and after damaged settings, Prose makes no request', async () => {
-  for (const general of [null, '{"checking":true,"undecided":"ask"}', NOTICE_ON.replace(/true}$/, 'false}'), NOTICE_ON.replace(/true}$/, '"yes"}'), '{']) {
+  for (const general of [null, '{"checking":true,"undecided":"ask"}', NOTICE_ON.replace('"updateNotice":true', '"updateNotice":false'), NOTICE_ON.replace('"updateNotice":true', '"updateNotice":"yes"'), '{']) {
     const { toasts, requests, thymer } = await startWith('999.0.0', { general });
     thymer.restart();
     await thymer.check(60000);
@@ -1789,5 +1790,96 @@ test('the settings turn the update notice on for the next start, without a reque
   await enter(thymer, LABEL, 'off');
   thymer.restart();
   await thymer.check();
-  assert.deepEqual([requests.length, storedAs(thymer, 'general')], [1, NOTICE_ON.replace(/true}$/, 'false}')]);
+  assert.deepEqual([requests.length, storedAs(thymer, 'general')], [1, NOTICE_ON.replace('"updateNotice":true', '"updateNotice":false')]);
+});
+
+/** LanguageTool also reports the first line, and only Prose the second one. */
+const BESIDE = { n1: { title: 'My note', lines: [['l1', 'This is an adequate enough plan.'], ['l2', 'We do this in order to win.']] } };
+const [SHARED, OURS] = ['en.adequate-enough', 'en.in-order-to'];
+const LT_NOTICE = 'Rules that LanguageTool also reports are off, because LT is active.';
+const LT_SETTING = 'Rules that LanguageTool also reports';
+/** `runLt(on)` starts or stops LT, `rules` are those of the findings, and `later` passes the time until the next look at LT. */
+async function startBeside(options) {
+  const thymer = startOnPage(BESIDE, options);
+  await thymer.check();
+  return Object.assign(thymer, {
+    runLt: (on) => (on ? thymer.dom.highlights.set('lt-issue', new Set()) : thymer.dom.highlights.delete('lt-issue')),
+    rules: () => [...thymer.plugin.findings.get('n1')].map((f) => f.ruleId),
+    later: async () => { await thymer.check(2000); await thymer.check(); },
+  });
+}
+
+test('CUJ 8: a mistake that LanguageTool also reports is ours without LT, and goes within 2 seconds when LT starts, also after a stop and a reload of LT', async () => {
+  const thymer = await startBeside();
+  assert.deepEqual([thymer.rules(), thymer.marked()], [[SHARED, OURS], ['adequate enough', 'in order to']]);
+  thymer.runLt(true);
+  await thymer.check(1600);
+  assert.deepEqual(thymer.rules(), [SHARED, OURS]);
+  for (const on of [true, false, true]) {
+    thymer.runLt(on);
+    await thymer.later();
+    assert.deepEqual([thymer.rules(), thymer.marked()], on ? [[OURS], ['in order to']] : [[SHARED, OURS], ['adequate enough', 'in order to']]);
+  }
+  const workers = thymer.workers.length;
+  thymer.runLt(false);
+  thymer.runLt(true);
+  await thymer.later();
+  assert.deepEqual([thymer.rules(), thymer.workers.length], [[OURS], workers], 'nothing changed, so no check starts');
+  assert.deepEqual(thymer.seen, []);
+});
+
+test('with LT on, exactly the rules with the mark are off, also one that the user turned on', async () => {
+  const thymer = await startBeside({ lt: true });
+  assert.deepEqual(thymer.rules(), [OURS]);
+  const list = async () => (await thymer.plugin.client.check({ list: true })).rules;
+  thymer.plugin.setRule(SHARED, true);
+  const beside = await list();
+  thymer.runLt(false);
+  await thymer.later();
+  const alone = await list();
+  const marked = new Set(['any', 'en', 'de'].flatMap((name) => JSON.parse(readFileSync(new URL(`../rules/built/${name}.json`, import.meta.url), 'utf8')).filter((r) => r.lt).map((r) => r.id)));
+  assert.ok(marked.has(SHARED) && !marked.has(OURS) && alone.some((r) => marked.has(r.id) && r.on));
+  assert.deepEqual(beside, alone.map((r) => (marked.has(r.id) ? { ...r, on: false, ltOff: true } : r)));
+});
+
+test('"Automatic" follows LT, "Always on" and "Always off" do not, also after a reload', async () => {
+  for (const [value, beside, alone] of [['auto', [OURS], [SHARED, OURS]], ['on', [SHARED, OURS], [SHARED, OURS]], ['off', [OURS], [OURS]]]) {
+    const thymer = await startBeside({ lt: true });
+    thymer.plugin.general({ languageTool: value });
+    await thymer.check();
+    assert.deepEqual([thymer.rules(), thymer.toasts], [beside, []], value);
+    thymer.restart();
+    await thymer.check();
+    assert.deepEqual(thymer.rules(), beside, value);
+    const workers = thymer.workers.length;
+    thymer.runLt(false);
+    await thymer.later();
+    assert.deepEqual([thymer.rules(), thymer.workers.length > workers], [alone, value === 'auto'], value);
+  }
+});
+
+test('the panel says that the rules are off because LT is active, with the setting beside it, and never without LT', async () => {
+  const thymer = startOnPage(BESIDE, { lt: true });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.ok(thymer.shows().includes(`| ${LT_NOTICE} | Automatic | Always on | Always off | Settings |`));
+  const beside = all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).filter((e) => e.tagName === 'SELECT')[1];
+  beside.value = 'on';
+  beside.listeners.change();
+  await thymer.check();
+  assert.ok(thymer.shows().includes('English: 2 findings') && !thymer.shows().includes('LanguageTool'));
+  await press(thymer, 'Settings');
+  assert.equal(fieldOf(thymer, LT_SETTING).value, 'on');
+  await enter(thymer, LT_SETTING, 'auto');
+  thymer.dom.highlights.delete('lt-issue');
+  await thymer.check(2000);
+  await press(thymer, 'Findings');
+  await thymer.check();
+  assert.ok(thymer.shows().includes('English: 2 findings') && !/LanguageTool|LT/.test(thymer.shows()));
+  assert.deepEqual(thymer.toasts, []);
+});
+
+test('without CSS.highlights, LT counts as not active', async () => {
+  const thymer = await startBeside({ highlights: false });
+  assert.deepEqual([thymer.rules(), thymer.plugin.ltOff()], [[SHARED, OURS], false]);
 });

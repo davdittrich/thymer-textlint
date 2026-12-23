@@ -7,7 +7,7 @@ const finding = (message, more) => ({ id: message, message, matchedText: 'in fac
 const state = (kind, detail) => ({ kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false, ...detail } });
 const none = { onJump() {}, onCheckNow() {}, onGeneral() {}, onLanguage() {}, onFix() {}, onRevert() {}, onIgnore() {}, onAllowWord() {}, onRule() {}, onGroup() {}, onFixAll() {}, onTab() {}, onLimit() {}, onDisallowWord() {}, onShowIgnored() {}, onOwn() {}, onRemoveOwn() {}, onExport() {}, onImport() {} };
 const draw = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
+  renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ltOff: false, ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
   return root;
 };
 const LANGUAGE = 'Automatic | English | German';
@@ -424,7 +424,7 @@ const RULES = [
 ];
 const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
 const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask', updateNotice: false }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask', updateNotice: false, languageTool: 'auto' }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
   return root;
 };
 const focusOf = (root) => root.getRootNode().activeElement;
@@ -555,7 +555,7 @@ test('a redraw of the settings keeps the field itself, so its focus, unsaved inp
   const root = drawSettings();
   const labelsOf = () => all(root).filter((e) => e.tagName === 'LABEL');
   const before = labelsOf();
-  assert.equal(before.length, 11);
+  assert.equal(before.length, 12);
   const [query, first, second] = before.map((e) => e.children[0]);
   const moved = [];
   const { insertBefore } = root;
@@ -590,6 +590,39 @@ test('the language for undecided notes is a list with three choices', () => {
   select.value = 'de';
   select.listeners.change();
   assert.deepEqual(calls, [{ undecided: 'de' }]);
+});
+
+test('the setting for the rules of LanguageTool has three choices, in the settings and beside the notice of the panel', () => {
+  const calls = [];
+  const actions = { ...none, onGeneral: (change) => calls.push(change) };
+  const LABEL = 'Rules that LanguageTool also reports';
+  assert.equal(all(draw({}, actions)).filter((e) => e.tagName === 'SELECT').length, 1, 'no notice without LanguageTool');
+  const root = draw({ ltOff: true }, actions);
+  assert.ok(text(root).includes(`${LABEL} are off, because LT is active. | Automatic | Always on | Always off | Settings`));
+  const beside = all(root).filter((e) => e.tagName === 'SELECT')[1];
+  assert.deepEqual([beside.ariaLabel, beside.value], [LABEL, 'auto']);
+  const inTab = field(drawSettings({ general: { undecided: 'ask', updateNotice: false, languageTool: 'off' } }, actions), LABEL);
+  assert.equal(inTab.value, 'off');
+  for (const select of [beside, inTab]) {
+    assert.deepEqual(select.children.map((o) => [o.value, o.textContent]), [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Always off']]);
+    select.value = 'on';
+    select.listeners.change();
+  }
+  assert.deepEqual(calls, [{ languageTool: 'on' }, { languageTool: 'on' }]);
+});
+
+test('a choice beside the notice of LanguageTool leaves the focus on "Settings"', () => {
+  const root = draw({ ltOff: true });
+  all(root).filter((e) => e.tagName === 'SELECT')[1].focus();
+  draw({ ltOff: false }, none, root);
+  assert.equal(root.getRootNode().activeElement.textContent, 'Settings');
+});
+
+test('a rule that is off beside LanguageTool says so, and cannot be turned on alone', () => {
+  const root = drawSettings({ groups: [{ ...RULES[0], rules: [{ id: 'en.a', title: '"a"', on: false, ltOff: true }] }] });
+  search(root, 'a');
+  const [button] = all(root).filter((e) => e.tagName === 'BUTTON' && e.textContent === 'Off beside LanguageTool');
+  assert.equal(button.disabled, true);
 });
 
 test('the update notice is off or on, and the text beside it says what the request holds', () => {

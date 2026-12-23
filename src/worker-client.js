@@ -5,9 +5,9 @@
 const LIMIT_MS = 5000;
 
 /** @typedef {{ language: import('./words.js').Language } & ({ lines: { id: string, text: string }[] } | { note: import('./coderules/any.js').NoteLine[] })} Request some lines, or the whole note */
-/** @typedef {{ n: number, rules: { id: string, group: string, title: string, message?: string, on: boolean }[] }} List each rule. title: the words of its pattern in quotation marks, or its message */
+/** @typedef {{ n: number, rules: { id: string, group: string, title: string, message?: string, on: boolean, ltOff: boolean }[] }} List each rule. ltOff: it is off because LT also reports it. title: the words of its pattern in quotation marks, or its message */
 /** @typedef {{ n: number, matches: Record<string, import('./engine.js').Match[]>, failed: string[] }} Answer failed: the rules that threw an error */
-/** state: what the user turned on or off, by the ID of a rule or a group. limits: what the user changed. own: the patterns of the user, also those that are off. @typedef {{ rules: Record<string, string>, groups: Record<string, string>, state: Record<string, boolean>, own: import('./own.js').Own[], limits?: Partial<import('./limits.js').Limits> }} Config */
+/** state: what the user turned on or off, by the ID of a rule or a group. limits: what the user changed. own: the patterns of the user, also those that are off. ltOff: the rules that LT also reports are off. @typedef {{ rules: Record<string, string>, groups: Record<string, string>, state: Record<string, boolean>, own: import('./own.js').Own[], limits?: Partial<import('./limits.js').Limits>, ltOff: boolean }} Config */
 /** @typedef {{ setTimeout(fn: () => void, ms: number): any, clearTimeout(id: any): void }} Clock */
 
 /** onOff: this pattern of the user hung, or the engine cannot use it. The client reports each one once until `configure`. @param {{ start: () => Worker, clock: Clock, onOff: (id: string, reason: 'hung' | 'unreadable') => void }} options */

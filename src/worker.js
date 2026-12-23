@@ -4,11 +4,13 @@ import { createEngine } from './engine.js';
 
 /** @type {import('./worker-client.js').Config} */
 let config;
-/** @typedef {import('./engine.js').Rule & { on: boolean }} Rule */
+/** @typedef {import('./engine.js').Rule & { on: boolean, lt?: true }} Rule */
 /** @param {string} name @returns {Rule[]} */
 const read = (name) => JSON.parse(config.rules[name]);
-/** A group that is off always wins. @param {Rule} rule */
-const isOn = ({ id, group, on }) => config.state[group] !== false && (config.state[id] ?? (config.state[group] || on));
+/** @param {Rule} rule */
+const ltOff = ({ lt }) => Boolean(lt && config.ltOff);
+/** A group that is off always wins, and so does LT. @param {Rule} rule */
+const isOn = (rule) => !ltOff(rule) && config.state[rule.group] !== false && (config.state[rule.id] ?? (config.state[rule.group] || rule.on));
 /** The most characters of a pattern in the list of rules. A longer one shows its message. */
 const LONG = 60;
 /** The words of the pattern or of the expression. If nobody can read them, the message. @param {Rule} rule */
@@ -44,7 +46,7 @@ onmessage = ({ data }) => {
     return;
   }
   if (data.list) {
-    postMessage({ n: data.n, rules: Object.keys(config.rules).flatMap(read).map((rule) => ({ id: rule.id, group: rule.group, title: titleOf(rule), message: 'code' in rule ? rule.message : undefined, on: isOn(rule) })) });
+    postMessage({ n: data.n, rules: Object.keys(config.rules).flatMap(read).map((rule) => ({ id: rule.id, group: rule.group, title: titleOf(rule), message: 'code' in rule ? rule.message : undefined, on: isOn(rule), ltOff: ltOff(rule) })) });
     return;
   }
   const engine = engineFor(data.language);
