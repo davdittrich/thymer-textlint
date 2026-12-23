@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
 import { addLines, cleanUp, expose, findRecord, reload, settings, show, until } from './panel.live.js';
-import { loadPlugin } from './plugin.js';
+import { loadPlugin, reloadPage } from './plugin.js';
 import { install, middle } from './two-plugins.live.js';
 
 // Thymer drops a write when the page closes right after it.
@@ -76,7 +76,7 @@ export default async function (session) {
     await finds([0, 1, 2], 'at the start');
     // A window gets the plugin only when it loads its page. The note is in it already, and Thymer shows it again.
     await sleep(SETTLE_MS);
-    await second.evaluate(() => { window.proseOld = true; setTimeout(() => location.reload()); });
+    await until(() => second.evaluate(reloadPage), 'Thymer saves its changes');
     await until(() => second.evaluate(() => Boolean(!window.proseOld && window.proseTest)).catch(() => false), 'the plugin starts in the second window');
     await second.evaluate(() => {
       const { data, ui } = window.proseTest;

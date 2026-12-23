@@ -5,14 +5,14 @@ import { once } from 'node:events';
 import vm from 'node:vm';
 import { setImmediate as flush, setTimeout as sleep } from 'node:timers/promises';
 import { closeProgram, connectOrStart, hiddenDesktop, hiddenWeb, open, runClients, startDesktop, startWeb, thymerTarget } from './live/run.js';
-import { loadPlugin, removePlugin } from './live/plugin.js';
+import { loadPlugin, reloadPage, removePlugin } from './live/plugin.js';
 import scratch from './live/scratch.live.js';
 import { addLines, findRecord } from './live/panel.live.js';
 
 const ENV = { PROSE_WORKSPACE_LT: 'Test LT', PROSE_WORKSPACE_ALONE: 'Test Alone', PROSE_DESKTOP_APP: '/opt/thymer' };
 
 /** A Thymer page: the globals that the runner's expressions reach, in their own realm. */
-function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restoresHotReload = true, signedOut = false, shown = ['foreign'] } = {}) {
+function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restoresHotReload = true, signedOut = false, shown = ['foreign'], unsaved = 0 } = {}) {
   const records = new Map();
   const note = (guid) => {
     const record = { trashed: false, trash() { record.trashed = true; } };
@@ -81,7 +81,10 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
       : workspace === null || signedOut ? null : { textContent: ` ${workspace} ` }) },
     localStorage: { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) },
     CSS: { highlights: { has: (name) => highlights.has(name) } },
-    setTimeout, clearTimeout, data, ui,
+    setTimeout, clearTimeout, data, ui, Event,
+    // Thymer cancels this event while a change is not saved.
+    dispatchEvent: () => unsaved-- <= 0,
+    location: { reload: () => { reloads++; load(); } },
   });
   globals.window = globals;
   const pushed = [];
@@ -113,7 +116,7 @@ function fakePage({ workspace = 'Test Alone', hotReload = 'Prose helper', restor
         result: { value: await vm.runInContext(`(${functionDeclaration})`, globals).apply([{}, { data }, { data, getWorkspaceGuid: () => 'ws1' }], args.map((a) => a.value)) },
       }),
     },
-    Page: { reload: async () => { reloads++; load(); }, bringToFront: async () => {} },
+    Page: { bringToFront: async () => {} },
     Network: { enable: async () => {}, setBypassServiceWorker: async (a) => { calls.push(['bypass', a]); } },
     Fetch: {
       enable: async (a) => { calls.push(['enable', a]); },
@@ -171,7 +174,20 @@ test('gives hot reload back to the plugin that had it, also after a stopped run'
   assert.deepEqual(new Set(page.pushed.map(([name]) => name)), new Set(['Prose helper']));
   await session.close();
   assert.deepEqual([...page.storage].filter(([key]) => key.startsWith('hotreload-') && page.storage.get(key)), before);
+  await sleep(5);
   assert.equal(page.reloads(), 2);
+});
+
+test('loads the page again only when Thymer has saved its changes', async () => {
+  const page = fakePage({ unsaved: 2 });
+  const { evaluate } = await openOn(page);
+  const answers = [];
+  for (let i = 0; i < 3; i++) {
+    answers.push([await evaluate(reloadPage), await evaluate(() => Boolean(window.proseOld))]);
+    await sleep(5);
+  }
+  assert.deepEqual(answers, [[false, false], [false, false], [true, true]]);
+  assert.equal(page.reloads(), 1);
 });
 
 test('creates its note in "Notes", and never in the journal', async () => {

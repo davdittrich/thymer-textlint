@@ -1,4 +1,4 @@
-// The plugin "Prose (test)": the tests load a bundle into it, and dev.js will too.
+// The plugin "Prose (test)": the tests load a bundle into it, and dev.js will too. Also the reload of the page.
 const NAME = 'Prose (test)';
 
 /**
@@ -30,3 +30,16 @@ export const removePlugin = (session) => session.evaluate(async (name) => {
     if (!saved) throw new Error('Thymer did not empty the plugin');
   }
 }, NAME);
+
+/**
+ * Runs in the page. Loads the page again if Thymer has saved its changes, and gives whether it does. Until then, Thymer
+ * refuses to leave the page: the desktop app drops the reload without a message, and a browser asks the user.
+ */
+export const reloadPage = () => {
+  const saved = window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  if (saved) {
+    window.proseOld = true;
+    setTimeout(() => location.reload());
+  }
+  return saved;
+};

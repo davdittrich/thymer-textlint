@@ -1801,3 +1801,25 @@ Another program used the processor during these runs. An earlier run gave 2,595 
 
 - The noise in real notes. Public articles are a sample, and no text written by a machine was in it.
 - The web client. Its test needs the owner's browser and did not run.
+
+## The reload that did not happen (ttl-zjn.55, 2026-12-23)
+
+Live tests stopped by chance with "waited 15 seconds: the page and both plugins start again". The plugins were not slow: the page never loaded again.
+
+Thymer 1.0.20 listens to `beforeunload` and refuses to leave the page while a change is not saved. The desktop app then drops `location.reload()` without a message. The browser engine asks the page only after a key or a click. `reload` in `test/live/panel.live.js` waited 10 seconds and asked for the reload once.
+
+| Forced condition: the test writes to its scratch note while the reload comes | Result |
+| --- | --- |
+| Before the fix | Stops with the message above. The old page is still there with both plugins, and Thymer refused 1 reload |
+| After the fix | Passes. The reload waits until the writes end |
+
+In that test, Thymer also had unsaved changes in 487 of 1,600 samples before the extra writes began. So a fixed wait can always meet such a moment.
+
+`reloadPage` in `test/live/plugin.js` now asks Thymer with the same event, and loads the page again only if Thymer agrees. All four reloads of the live tests use it.
+
+**Live.** Seven of the 11 files pass in the desktop app on the hidden screen, in three runs. These include every file that loads the page again.
+
+**Not proven:**
+
+- One full run without a stop. The app ended three times, once in `panel.live.js` and twice in `speed.live.js`, with the message of ttl-zjn.60. So `speed`, `start`, `two-plugins` and `writer.live.js` have no complete result with this change.
+- The web client. Its test needs the owner's browser and did not run.

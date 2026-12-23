@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
-import { loadPlugin, removePlugin } from './plugin.js';
+import { loadPlugin, reloadPage, removePlugin } from './plugin.js';
 
 const PHRASE = 'We do this in order to win.';
 const PLAIN = 'We do this to win.';
@@ -119,7 +119,7 @@ export async function reload(session) {
   const count = () => session.evaluate(() => window.proseHelper.ui.getPanels().length);
   const before = await count();
   await sleep(SETTLE_MS);
-  await session.evaluate(() => { window.proseOld = true; setTimeout(() => location.reload()); });
+  await until(() => session.evaluate(reloadPage), 'Thymer saves its changes');
   await until(() => session.evaluate(() => Boolean(!window.proseOld && window.proseHelper && window.proseTest)).catch(() => false), 'the page and both plugins start again');
   await findRecord(session);
   await until(async () => await count() >= before, 'the panels open again');

@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import CDP from 'chrome-remote-interface';
-import { removePlugin } from './plugin.js';
+import { reloadPage, removePlugin } from './plugin.js';
 
 const VARIABLES = ['PROSE_WORKSPACE_LT', 'PROSE_WORKSPACE_ALONE', 'PROSE_DESKTOP_APP'];
 const LT_SERVER = 'https://api.languagetoolplus.com/*';
@@ -263,7 +263,7 @@ async function enableHotReload(client, evaluate, { timeoutMs, settleMs }) {
   const guid = await withPlugin(client, findOrCreateHost, HELPER);
   await withPlugin(client, setHotReload, guid, HOT_RELOAD, SAVED_HOT_RELOAD);
   await sleep(settleMs);
-  await client.Page.reload();
+  if (!await until(() => evaluate(reloadPage), timeoutMs)) throw new Error('Thymer does not save its changes, so the page cannot load again');
   // The name shows last, about one second after the plugins.
   const ready = async () => await evaluate(hotReloadName) === HELPER && (await evaluate(readAccount, WORKSPACE_NAME))?.name;
   if (await until(() => ready().catch(() => false), timeoutMs)) return;
@@ -447,7 +447,7 @@ export async function open({ env, workspace = 'ALONE', connect, cdp = CDP, signa
           async () => {
             if (!await evaluate(giveBackHotReload, SAVED_HOT_RELOAD)) return;
             await sleep(settleMs);
-            await client.Page.reload();
+            if (!await until(() => evaluate(reloadPage), timeoutMs)) throw new Error('Thymer does not save its changes, so the page cannot load again');
           },
           () => client.close(),
         ]) await step().catch((error) => errors.push(error));
