@@ -50,7 +50,7 @@ Open an issue with an example sentence, the better sentence and the source of th
 
 ## Development
 
-Node 26 or newer is necessary. Run `npm ci` first.
+Node 24.3 or newer is necessary. Run `npm ci` first.
 
 - `npm run rules` writes `rules/built/` and `NOTICE.md` from the downloaded sources. `node rules/fetch.js` downloads them.
 - `node rules/report.js <folder>` counts the findings of each rule in the `.txt` files of a folder. It also prints the rules per source, the findings in the correct example sentences of LanguageTool by rule, and for each replacement a text before and after. Run `npm run rules` once before, because it downloads these sentences. Of your files it prints only counts, never their text or names.
