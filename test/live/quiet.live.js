@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, reload, settings, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, readLines, reload, settings, show, until } from './panel.live.js';
 import { loadPlugin, reloadPage } from './plugin.js';
 import { install, middle } from './two-plugins.live.js';
 
@@ -10,15 +10,12 @@ import { install, middle } from './two-plugins.live.js';
 const SETTLE_MS = 10000;
 const LINES = [['We do this in order to win.'], ['They do it in order to lose.'], ['We utilize it.']];
 
-const readLines = (session, note) => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => [l.guid, l.segments]), note);
-
 export default async function (session) {
   await findRecord(session);
   const stored = await settings(session);
   const note = await session.createNote();
-  await addLines(session, note, LINES);
+  const ids = await addLines(session, note, LINES);
   const before = await readLines(session, note);
-  const ids = before.map(([id]) => id);
 
   /** Waits until exactly these lines have a finding and the check is done. */
   const finds = async (expected, what, client = session) => {

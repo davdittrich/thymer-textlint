@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, readLines, show, until } from './panel.live.js';
 import { loadPlugin } from './plugin.js';
 import { install, middle } from './two-plugins.live.js';
 
@@ -35,7 +35,6 @@ const setLine = (client, note, id, segments) => client.evaluate(async (record, g
   if (item?.record.guid !== record || !/^Prose scratch \d+$/.test(window.proseHelper.data.getRecord(record)?.getName())) throw new Error('this line is not in the scratch note');
   if (!await item.setSegments(value)) throw new Error('Thymer did not change the line');
 }, note, id, segments);
-const readLines = (client, note) => client.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments), note);
 const join = (segments) => segments.map((s) => s.text).join('');
 
 export default async function (session) {

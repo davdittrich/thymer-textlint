@@ -64,7 +64,9 @@ const setLine = (session, note, text) => session.evaluate(async (id, value) => {
   const [line] = await (await window.proseRecord(id)).getLineItems(false);
   if (!await line.setSegments([{ type: 'text', text: value }])) throw new Error('Thymer did not change the line');
 }, note, text);
-const readLines = (session, note) => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments), note);
+/** The segments of each line. */
+export const readLines = (session, note) => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments), note);
+export const readTexts = async (session, note) => (await readLines(session, note)).map((segments) => segments.map((s) => s.text).join(''));
 const titleOf = (session, note) => session.evaluate(async (id) => (await window.proseRecord(id)).getName(), note);
 
 /** Shows `note` in each panel except the one of the plugin, so the plugin never sees another one. The runner shows again what was there. */
@@ -239,7 +241,7 @@ export default async function (session) {
     await show(session, problems);
     await shows(session, problemsTitle, FOUND_PROBLEMS);
     // Thymer gives the lines under a heading later than all headings, so the order of the texts is left out here.
-    const texts = (await readLines(session, problems)).map((segments) => segments.map((s) => s.text).join(''));
+    const texts = await readTexts(session, problems);
     assert.deepEqual(texts.sort(), PROBLEMS.map(([text]) => text).sort(), 'the plugin changed the note');
     const marked = await session.evaluate((id) => window.proseTest.findings.get(id).map((f) => [f.ruleId, f.matchedText]), problems);
     assert.equal(marked.find(([rule]) => rule === 'any.empty-section')?.[1], 'Later');

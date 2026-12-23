@@ -2,7 +2,7 @@
 // both go off, no line is blamed, and they stay off after a reload.
 import assert from 'node:assert/strict';
 import { build } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, reload, settings, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, readTexts, reload, settings, show, until } from './panel.live.js';
 import { loadPlugin } from './plugin.js';
 import { keyboard } from './settings.live.js';
 
@@ -17,7 +17,7 @@ export default async function (session) {
   const note = await session.createNote();
   await addLines(session, note, LINES.map((text) => [text]));
   const { focused, go, type, enter } = keyboard(session);
-  const has = (first) => until(async () => JSON.stringify(await session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments.map((s) => s.text).join('')), note)) === JSON.stringify([first, ...LINES.slice(1)]), `the first line is: ${first}`);
+  const has = (first) => until(async () => JSON.stringify(await readTexts(session, note)) === JSON.stringify([first, ...LINES.slice(1)]), `the first line is: ${first}`);
   /** Waits for these marked words, and for the end of the check without a skipped line. */
   const finds = async (...words) => {
     const read = () => session.evaluate((id) => {

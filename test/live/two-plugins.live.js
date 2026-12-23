@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { build } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, readTexts, show, until } from './panel.live.js';
 import { loadPlugin } from './plugin.js';
 import { readLt } from './start.live.js';
 
@@ -103,9 +103,8 @@ export default async function (session) {
   const lt = await readLt(session);
   assert.equal(lt.listed, 1);
   const note = await session.createNote();
-  await addLines(session, note, LINES);
-  const ids = await session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.guid), note);
-  const texts = () => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments.map((s) => s.text).join('')), note);
+  const ids = await addLines(session, note, LINES);
+  const texts = () => readTexts(session, note);
   const expected = LINES.map(([text]) => text);
   /** Changes a line, as an edit of the user. */
   const setLine = (line, text) => {

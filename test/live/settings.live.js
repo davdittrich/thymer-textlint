@@ -2,7 +2,7 @@
 // and Thymer runs no shortcut while the user types there.
 import assert from 'node:assert/strict';
 import { build } from '../../dev.js';
-import { addLines, cleanUp, expose, findRecord, reload, settings, show, until } from './panel.live.js';
+import { addLines, cleanUp, expose, findRecord, readTexts, reload, settings, show, until } from './panel.live.js';
 import { loadPlugin } from './plugin.js';
 import { middle } from './two-plugins.live.js';
 
@@ -40,7 +40,7 @@ export default async function (session) {
   const stored = await settings(session);
   const note = await session.createNote();
   await addLines(session, note, [['We saw a cat, a dog and a bird, and it clearly works.']]);
-  const lines = () => session.evaluate(async (id) => (await (await window.proseRecord(id)).getLineItems(false)).map((l) => l.segments.map((s) => s.text).join('')), note);
+  const lines = () => readTexts(session, note);
   const found = () => session.evaluate((id) => [window.proseTest.states.get(id)?.kind, ...(window.proseTest.findings.get(id) ?? []).map((f) => f.ruleId).sort()], note);
   const finds = async (...rules) => {
     await until(async () => JSON.stringify(await found()) === JSON.stringify(['done', ...rules]), `the findings are: ${rules.join(', ') || '(none)'}`);
