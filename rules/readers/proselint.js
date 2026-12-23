@@ -2,8 +2,7 @@
 // The checks of proselint. proselint.py reads the Python files and prints JSON, so "npm run rules" needs python3 and the tests do not.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { sentences } from '../../src/words.js';
-import { advice, expand, fixes, notLowered } from './lists.js';
+import { advice, exact, expand, fixes, notLowered } from './lists.js';
 
 /** @typedef {Omit<import('./lists.js').SourceRule, 'from'>} Rule */
 /** @typedef {{ list: string, kind: 'texts' | 'expression' | 'pairs' | 'consistency' | 'restricted', items: (string | [string, string])[], message: string, case?: true }} Check case: upper and lower case matter */
@@ -59,9 +58,6 @@ const NO_MESSAGE = /^(?:cliches|weasel_words|misc\.(?:greylist|pretension|debase
 const CORRECTED = {
   contigency: 'contingency', vaipidity: 'vapidity', transshiped: 'transshipped', cranded: 'craned', 'statute of limitationas': 'statute of limitations', 'charged with...': 'charged with', 'strange.': 'strange',
 };
-
-/** The words of a phrase with exactly these letters. @param {string} phrase @returns {import('./lists.js').Position[]} */
-const exact = (phrase) => sentences(phrase, 'en').flatMap((s) => s.words.map((w) => ({ word: [{ is: [w.text] }] })));
 
 /** The rules of one item. @param {Check} check @param {string} item @param {string} [better] @returns {Rule[]} */
 function rules({ list, kind, message, case: cased }, item, better) {

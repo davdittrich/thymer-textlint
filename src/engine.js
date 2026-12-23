@@ -12,7 +12,7 @@ import { isLink, latin, sentences } from './words.js';
 /** @typedef {string | (string | Part)[]} Fix a text, or the parts of one */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: Fix[], message?: string }} WordRule fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
 /** @typedef {{ id: string, group: string, code: string, scope: 'line' | 'note', message: string }} CodeRule code: the name of a function in src/coderules/ */
-/** @typedef {{ id: string, group: string, line: string, not?: string[], message?: string }} LineRule line: an expression that searches anywhere in the line, in any case. not: a match that touches a hit of one of these gives no finding */
+/** @typedef {{ id: string, group: string, line: string, case?: true, not?: string[], message?: string }} LineRule line: an expression that searches anywhere in the line, in any case. case: upper and lower case matter. not: a match that touches a hit of one of these gives no finding */
 /** @typedef {WordRule | LineRule | CodeRule} Rule */
 /** @typedef {{ offset: number, length: number, message: string, shortMessage?: string, replacements: { value: string }[],
  *   rule: { id: string, category: { id: string, name: string } } }} Match */
@@ -226,8 +226,10 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
     return [];
   };
   rules.forEach((rule, order) => 'pattern' in rule && attempt(rule, () => add(rule, order)));
-  const search = (/** @type {string} */ source) => new RegExp(latin(source), 'giu');
-  const lineRules = rules.flatMap((rule, order) => ('line' in rule ? attempt(rule, () => [{ rule, order, re: search(rule.line), not: (rule.not ?? []).map(search) }]) : []));
+  const lineRules = rules.flatMap((rule, order) => ('line' in rule ? attempt(rule, () => {
+    const search = (/** @type {string} */ source) => new RegExp(latin(source), rule.case ? 'gu' : 'giu');
+    return [{ rule, order, re: search(rule.line), not: (rule.not ?? []).map(search) }];
+  }) : []));
   /** The expressions of the user. Each phrase becomes a word pattern. @type {{ own: import('./own.js').Own, order: number, re: RegExp }[]} */
   const expressions = own.filter((o) => !o.off && (o.language === 'any' || o.language === language)).flatMap((o, order) => attempt(o, () => {
     if (o.regex) return [{ own: o, order, re: expression(o.text) }];

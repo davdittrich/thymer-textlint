@@ -49,6 +49,11 @@ test('a "line" rule searches in any case inside words, and an exception that it 
   assert.deepEqual(found, { offset: 3, length: 9, message: 'On "pricewise": avoid.', replacements: [], rule: { id: 'en.x', category: { id: 'wordy', name: 'Wordy phrases' } } });
 });
 
+test('a "line" rule with "case" wants the same letters, also in its exceptions', () => {
+  const rule = { line: '[A-Z]{2}s', not: ['ABs'], case: true };
+  assert.deepEqual(find(rule, 'ABs CDs cds'), ['CDs']);
+});
+
 test('a "line" rule finds nothing that touches a link, an address or a path', () => {
   const rule = { line: 'price\\w*' };
   assert.deepEqual(find(rule, 'See src/old/pricewise.js, <seg/>pricelist, www.price.com and the price.'), ['pricelist', 'price']);

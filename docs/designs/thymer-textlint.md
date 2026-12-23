@@ -714,7 +714,7 @@ A rule looks like this:
 - `{ "at": "end" }` is a test for a word, not a position of its own. It fits the last word of the sentence. `["though", { "word": [{ "at": "end" }] }]` fits "though" and then a last word, such as the final dot.
 - The engine tries the longest form of a position first, then shorter ones. It continues after the end of a match.
 - For an optional position that is absent, `gap` and `after` do not apply.
-- A `line` expression searches anywhere in the line.
+- A `line` expression searches anywhere in the line, in any case. With `"case": true`, upper and lower case matter, also in its exceptions.
 - The index uses the position with the lowest cost among those that list their words and must occur. An expression such as `.*` or `.+` lists no words. The cost is the number of words, plus 50 if one of them has fewer than 4 letters. If a rule has only expressions, the index tests them once per different word. If it has neither, the rule runs on each sentence.
 
 **Test**
@@ -787,7 +787,7 @@ Four rules hold for all readers:
 | --- | --- | --- |
 | `existence` for passive voice: `Microsoft/Passive`, `Google/Passive`, `RedHat/PassiveVoice`, `PlainLanguage/PassiveVoice` | 4 | The code rule for passive voice |
 | `existence` with `scope: heading` | 11 | The code rules for headings |
-| Other `existence`, and `substitution` | 149 and 50 | Word pattern if the entry is only words, otherwise `line`. `swap` gives the fix, and `exceptions` become `not` |
+| Other `existence`, and `substitution` | 149 and 50 | Word pattern if the entry is only words, otherwise `line`. `swap` gives the fix, and `exceptions` become `not`. `Microsoft/SentenceCase`, `Google/ListCapitalization` and the entries of both `Spacing` files for a missing space join the code rule for sentence marks |
 | `occurrence`: the `SentenceLength` files of Microsoft, Openly, Red Hat and PlainLanguage, and `PlainLanguage/ParagraphLength` | 5 | The code rule for sentence length or paragraph length |
 | `repetition`: `RedHat/RepeatedWords`, `Elastic/Repetition` | 2 | The code rule for a repeated word |
 | `capitalization`: the `Headings` files of Google, Microsoft and Red Hat, `Openly/Titles`, and `Google/TableHeadings` | 5 | The code rule for capital letters in headings. The file for table headings gets a reason |
@@ -862,7 +862,7 @@ The reader replaces the `<!ENTITY ...>` names of the XML file before it parses t
 
 - `groups`: the title of each group.
 - `groupOf`: the group of a source, list or entry. The most specific key wins. A key such as `proselint:misc` also holds for each list below it, such as `misc.latin`. The same is true for `replaces` and `cannotApply`. The compiler stops if a list has no group.
-- `defaultOn`: the groups whose advice is on by default.
+- `defaultOn`: the groups whose advice is on by default. A rule whose sources all have `company: true` is off, also with a replacement.
 - `replaces`: whether the second field of a source, list or entry is a replacement. With `false`, the rule is advice. The most specific key wins, so one approved entry of GNU Diction can have a fix.
 - `cannotApply`: a reason written by hand, per source, list or entry.
 - `names`: the ID that a person chose for a rule. If the entry has several rules, the key is the entry, a colon and the ID that the compiler would give.
@@ -984,12 +984,12 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `de.passive` | `line` | `passive` | | `text-cli`, `humanizer-de` 39, `klartext` 20 | As in `text-cli`, with its 25 exceptions |
 | `en.sentence-length` | `line` | `length` | | Four Vale files | More than 25 words. The sources say 25, 30 and 32 |
 | `en.paragraph-length` | `line` | `length` | | `PlainLanguage/ParagraphLength` | More than 150 words. `slopless` counts 6 sentences, which stays a rule of its own |
-| `en.acronyms` | `note` | `length` | | Four Vale files | 3 to 5 capital letters without an explanation in the note. "Long Name (LN)" and "LN (Long Name)" are explanations. 267 exceptions |
+| `en.acronyms` | `note` | `length` | | Four Vale files | 3 to 5 capital letters without an explanation in the note. A Roman number such as "VIII" is none. "Long Name (LN)" and "LN (Long Name)" are explanations. 267 exceptions |
 | `en.heading-capitals` | `note` | `length` | | Four Vale files | A heading in title case. 291 exceptions. German needs word classes for this, so it has no such rule |
 | `en.heading-end` | `note` | `length` | | `HeadingPunctuation` of Google, Microsoft and Red Hat, `Openly/HeadingsPunctuation`, `Elastic/EndPuntuaction` | `.`, `!`, `?` or `:` at the end of a heading |
 | `en.heading-wording` | `note` | `length` | | `PlainLanguage/HowToHeadings`, `PlainLanguage/FAQ`, `HeadingColons` of Elastic and Microsoft, `Microsoft/HeadingAcronyms`, `RedHat/NoGerundsInTitles` | "How to" and "FAQ" as the start, a first word with "-ing", an acronym, and a small letter after a colon |
 | `en.mixed-quotes` | `note` | `signs` | | `Openly/QuoteType` | Straight and curly marks in one note |
-| `en.sentence-marks` | `line` | `signs` | Yes | The three sentence checks of `rousseau` | No space before the start, a space before the full stop, and a small first letter. Each problem has its own message |
+| `en.sentence-marks` | `line` | `signs` | Yes | The three sentence checks of `rousseau`, `Microsoft/SentenceCase`, `Google/ListCapitalization`, and the missing space of both `Spacing` files | No space before the start, a space before the full stop, and a small first letter. Each problem has its own message |
 | `en.consistent-spelling`, `en.consistent-spelling-lt` | `note` | `terms` | Only the second | The 14 pairs of proselint | Both spellings of a word in one note. The second rule has the 6 pairs that LanguageTool also reports |
 | `en.consistent-spacing` | `note` | `signs` | | `typography.punctuation.spacing` of proselint | One space after some sentences and two after others |
 | `en.exclamation-marks` | `note` | `signs` | | `typography.punctuation.exclamation` of proselint | The first exclamation mark above 30 in a million characters. One is always allowed |

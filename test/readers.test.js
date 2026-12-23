@@ -5,6 +5,7 @@ import { compile } from '../rules/compile.js';
 import { read as diction } from '../rules/readers/diction.js';
 import { read } from '../rules/readers/lists.js';
 import { rulesOf } from '../rules/readers/proselint.js';
+import { read as vale } from '../rules/readers/vale.js';
 import { createEngine } from '../src/engine.js';
 
 // Short samples in the form of the seven packages. The words are made up.
@@ -332,4 +333,114 @@ test('reads the source as data: a list that is no plain list of texts stops the 
   assert.throws(() => read({ ...FILES, 'package/e-prime.js': "var toBe = ['a', (globalThis.ran = true, 'b')];" }, { name: 'write-good' }), /toBe/);
   assert.throws(() => read({ ...FILES, 'package/e-prime.js': 'var other = [];' }, { name: 'write-good' }), /toBe/);
   assert.equal(globalThis.ran, false);
+});
+
+/** What the reader makes of one Vale file `Style/Check.yml`. The entries have no prefix. */
+function valeOf(yaml, check = 'Check') {
+  const { entries, rules } = vale({ [`Style/${check}.yml`]: yaml }, { name: 'vale' });
+  const short = (id) => id.replace(`vale:${check}:`, '');
+  return { entries: entries.map(({ id, ...rest }) => ({ ...rest, id: short(id) })), rules: rules.map(({ from, ...rule }) => ({ ...rule, from: from.map(short) })) };
+}
+const existence = (rest) => `extends: existence\nmessage: "Avoid '%s'."\nlevel: error\nlink: https://example.test\n${rest}`;
+const swap = (rest) => `extends: substitution\nmessage: "Use '%s' instead of '%s'."\nignorecase: true\naction:\n  name: replace\nswap:\n${rest}`;
+
+test('vale: a token of words is a word pattern for each text that it fits, and any other token is an expression', () => {
+  const { entries, rules } = valeOf(existence("ignorecase: true\ntokens:\n  - gr[ae]y box(?:es)?\n  - \\bme\\b\n  - 'auto-\\w+'\n  - '(?<!right-)click'"));
+  assert.deepEqual(entries.map((e) => e.id), ['gr[ae]y box(?:es)?', '\\bme\\b', 'auto-\\w+', '(?<!right-)click']);
+  const message = 'Avoid "{text}".';
+  assert.deepEqual(rules, [...['gray box', 'gray boxes', 'grey box', 'grey boxes'].map((pattern) => ({ from: ['gr[ae]y box(?:es)?'], pattern, message })), { from: ['\\bme\\b'], pattern: 'me', message },
+    { from: ['auto-\\w+'], line: '\\b(?:auto-\\w+)\\b', message }, { from: ['(?<!right-)click'], pattern: 'click', not: ['right-click'], message }]);
+});
+
+test('vale: a word with a hyphen has another pattern beside the same words with a space, so both get an ID', () => {
+  assert.deepEqual(valeOf(existence("ignorecase: true\ntokens:\n  - soft[- ]copy\n  - add-on")).rules.map((r) => r.pattern), [[{ word: ['soft-copy'] }], 'soft copy', 'add-on']);
+});
+
+test('vale: a token with very many texts stays one expression', () => {
+  const token = '(?:a|b|c|d|e) (?:f|g|h|i|j)';
+  assert.deepEqual(valeOf(existence(`ignorecase: true\ntokens:\n  - '${token}'`)).rules.map((r) => r.line), [`\\b(?:${token})\\b`]);
+});
+
+test('vale: without "ignorecase", upper and lower case matter', () => {
+  const { rules } = valeOf(existence("tokens:\n  - URL\n  - '[A-Z]\\w+'"));
+  assert.deepEqual(rules.map(({ from, message, ...rule }) => rule), [{ pattern: [{ word: [{ is: ['URL'] }] }] }, { line: '\\b(?:[A-Z]\\w+)\\b', case: true }]);
+});
+
+test('vale: with "nonword", the expression has no word limit and case matters only for letters', () => {
+  const { rules } = valeOf(existence("nonword: true\nexceptions:\n  - a/b\ntokens:\n  - ';'\n  - '\\d+B\\b'"));
+  assert.deepEqual(rules.map(({ from, message, ...rule }) => rule), [{ line: ';' }, { line: '\\d+B\\b', case: true }], 'Vale ignores "exceptions" here');
+});
+
+test('vale: "exceptions" become "not" with the same letters', () => {
+  assert.deepEqual(valeOf(existence("ignorecase: true\nexceptions:\n  - All Hands\ntokens:\n  - hands")).rules[0].not, [[{ word: [{ is: ['All'] }] }, { word: [{ is: ['Hands'] }] }]]);
+});
+
+test('vale: expressions that also fit other text of a note are replaced', () => {
+  const lines = (yaml, text) => valeOf(yaml).rules.flatMap(({ line, case: cased }) => [...text.matchAll(new RegExp(line, cased ? 'gu' : 'giu'))].map(([hit]) => hit));
+  assert.deepEqual(lines(existence("nonword: true\ntokens:\n  - '\\b\\d+s\\b(?<!\\b(?:19|20)\\d\\ds\\b)'"), 'In 30s, the 1860s and 1990s.'), ['30s']);
+  assert.deepEqual(lines(existence("nonword: true\ntokens:\n  - '\\.\\.\\.'"), 'Well... and ......'), ['...']);
+  assert.deepEqual(lines(existence("nonword: true\ntokens:\n  - '\\w!(?:\\s|$)'\n  - '\\w\\?(?:\\s|$)'"), 'Go! Why? a!b'), ['Go!', 'Why?']);
+  assert.deepEqual(valeOf(existence('ignorecase: true\ntokens:\n  - us')).rules[0].not, [[{ word: [{ is: ['US'] }] }]], 'the country');
+});
+
+test('vale: a message that only points to the word list of the company is left out', () => {
+  assert.equal('message' in valeOf('extends: existence\nmessage: "Don\'t use \'%s\'. See the A-Z word list for details."\ntokens:\n  - x').rules[0], false);
+});
+
+test('vale: "raw" stands before the tokens, and all entries of the file share one rule', () => {
+  const { entries, rules } = valeOf(existence("ignorecase: true\nraw:\n  - '\\bone\\s'\ntokens:\n  - miles\n  - cm"));
+  assert.deepEqual(entries.map((e) => e.id), ['\\bone\\s', 'miles', 'cm']);
+  assert.deepEqual(rules, [{ from: ['\\bone\\s', 'miles', 'cm'], line: '\\bone\\s\\b(?:miles|cm)\\b', message: 'Avoid "{text}".' }]);
+  assert.deepEqual(valeOf(existence("raw:\n  - '\\(s\\)'")).rules.map((r) => r.line), ['\\(s\\)']);
+});
+
+test('vale: "swap" gives the fix, "|" divides replacements, and "remove" is a word', () => {
+  const { entries, rules } = valeOf(swap("  '\\bprior to\\b': before\n  cell: phone|mobile phone\n  take away: remove\n  sales: seller or clerk"));
+  assert.deepEqual(entries.map((e) => e.id), ['\\bprior to\\b', 'cell', 'take away', 'sales']);
+  assert.deepEqual(rules.map((r) => [r.pattern, r.fix]), [['prior to', ['before']], ['cell', ['phone', 'mobile phone']], ['take away', ['remove']], ['sales', undefined]]);
+  assert.equal(rules[1].message, 'Consider "phone" or "mobile phone" instead of "{text}" if it means the same here.');
+});
+
+test('vale: of several forms, only those with the ending of the replacement get it, and "(s)" follows the form', () => {
+  const fixes = (yaml) => valeOf(swap(yaml)).rules.map((r) => [r.pattern, r.fix]);
+  assert.deepEqual(fixes('  reboot(?:s|ed|ing)?: restart'), [['reboot', ['restart']], ['reboots', undefined], ['rebooted', undefined], ['rebooting', undefined]]);
+  assert.deepEqual(fixes('  imbed(?:ded)?: embed'), [['imbed', ['embed']], ['imbedded', undefined]]);
+  assert.deepEqual(fixes('  fire(?:m[ae]n): firefighter(s)'), [['fireman', ['firefighter']], ['firemen', ['firefighters']]]);
+});
+
+test('vale: what must not stand beside a key becomes "not", and a dot that must follow belongs to the match', () => {
+  const { rules } = valeOf(swap("  '(?<!the )power up': turn on\n  'all of(?! a sudden| these)': all\n  'it''s(?=\\.)': it is"));
+  assert.deepEqual(rules.map((r) => [r.pattern, r.not, r.fix]), [['power up', ['the power up'], ['turn on']], ['all of', ['all of a sudden', 'all of these'], ['all']], ["it's.", undefined, ['it is.']]]);
+});
+
+test('vale: without "ignorecase", a pair wants the same letters, and other names stay free', () => {
+  assert.deepEqual(valeOf('extends: substitution\nmessage: m\nignorecase: false\nswap:\n  Ajax: AJAX').rules.map((r) => r.pattern), [[{ word: [{ is: ['Ajax'] }] }]]);
+  assert.deepEqual(valeOf(swap('  ie: that is')).rules[0].not, [[{ word: [{ is: ['IE'] }] }]]);
+  assert.throws(() => valeOf(existence("exceptions:\n  - x\ntokens:\n  - '\\w+'")), /exceptions/);
+});
+
+test('vale: a short form such as "it\'s" is no replacement before a sign', () => {
+  const [one, two] = ["  it is: it's", "  'it is(?!\\.)': it's"].map((yaml) => valeOf(swap(yaml)).rules[0].not);
+  assert.deepEqual([one, two], Array(2).fill(['it is.', 'it is,', 'it is;', 'it is:', 'it is!', 'it is?', 'it is)']));
+});
+
+test('vale: a file without tokens and pairs is one entry for a code rule, and so is each token for headings', () => {
+  for (const type of ['conditional\nfirst: x\nsecond: y', 'capitalization\nmatch: $sentence\nindicators:\n  - ":"\nexceptions:\n  - I', 'occurrence\nmax: 30\ntoken: x']) {
+    assert.deepEqual(valeOf(`extends: ${type}\nmessage: m`), { entries: [{ id: 'Check' }], rules: [] }, type);
+  }
+  assert.deepEqual(valeOf(existence("nonword: true\nscope: heading\ntokens:\n  - '[.]$'")), { entries: [{ id: '[.]$' }], rules: [] });
+});
+
+test('vale: what needs markup, word classes, a dictionary or a program has a reason', () => {
+  const reasons = (yaml) => valeOf(yaml).entries.map((e) => e.reason);
+  for (const scope of ['alt', 'link', 'table.header', "'raw & doc(pre)'"]) assert.match(reasons(existence(`scope: ${scope}\ntokens:\n  - x`))[0], /markup/, scope);
+  const raw = valeOf(existence("scope: raw\ntokens:\n  - '<img'\n  - 'MY_[A-Z]+'"));
+  assert.deepEqual([raw.entries.map((e) => 'reason' in e), raw.rules.length], [[true, false], 1]);
+  for (const [type, word] of [['sequence', /word class/], ['spelling', /spelling/i], ['script', /program/]]) assert.match(reasons(`extends: ${type}\nmessage: m`)[0], word);
+});
+
+test('vale: an unknown key, type or form of a pair stops the build', () => {
+  assert.throws(() => valeOf(existence('color: red\ntokens:\n  - x')), /Check.*color/);
+  assert.throws(() => valeOf('extends: other\nmessage: m'), /Check.*other/);
+  assert.throws(() => valeOf(swap("  '\\w+x': y")), /Check.*\\w\+x/);
 });

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
-import { consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, passive, readability, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
+import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, passive, readability, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import { FIRST } from '../src/limits.js';
 
 /** The marked texts, each with its place in the line. */
@@ -195,4 +195,44 @@ test('no code rule reads the parts of an address or a path as prose', () => {
   assert.deepEqual(marks(commaCount, 'en')('Go to https://example.com/1,2,3,4,5,6 now'), []);
   assert.deepEqual(marks(passive, 'en')('It is example.ly used, and src/is taken/was/used.'), []);
   assert.deepEqual(emptySection(note('# src/interface.js')), [{ id: 'l0', offset: 0, length: 16, whole: true }]);
+});
+
+test('sentence length: more than 25 words, and neither signs nor parts of words count', () => {
+  const words = (n) => `${'Word '.repeat(n - 1)}end.`;
+  const long = marks(sentenceLength, 'en');
+  assert.deepEqual([long(words(25)), long(words(26)), long(`${words(25)} ${words(26)}`)], [[], [[0, 'Word']], [[125, 'Word']]]);
+  assert.deepEqual(long(`It isn't here, (and) it's – "so" – gone: ${words(17)}`), []);
+  assert.deepEqual(long(`<seg/> ${words(25)}`), [[7, 'Word']], 'a link is one word, and another word has the mark');
+  assert.deepEqual(sentenceLength(words(26), { ...FIRST, sentenceWords: 26 }, 'en'), []);
+  assert.equal(sentenceLength(words(26), FIRST, 'en')[0].whole, true);
+});
+
+/** The marked texts of a rule for the whole note, each with its line. The texts are as in note(). */
+const placesIn = (rule, ...texts) => {
+  const lines = note(...texts);
+  return rule(lines).map((f) => [f.id, lines.find((l) => l.id === f.id).text.slice(f.offset, f.offset + f.length)]);
+};
+
+test('acronyms: the first place of each one that the note does not explain', () => {
+  assert.deepEqual(placesIn(acronyms, 'We use XYZ and ABCD.', null, 'XYZ again, and QRS.'), [['l0', 'XYZ'], ['l0', 'ABCD'], ['l2', 'QRS']]);
+  assert.deepEqual(placesIn(acronyms, 'WHO helps.', 'The World Health Organization (WHO) and IMF (International Monetary Fund).'), [], 'explained at any place');
+  assert.deepEqual(placesIn(acronyms, 'The API sends JSON. Part VIII. An OK, ABCDEF, XYZs, <seg/> and /opt/XYZ/bin.'), []);
+  assert.deepEqual(placesIn(acronyms, 'The codes: (XYZ).'), [['l0', 'XYZ']]);
+});
+
+test('heading capitals: a heading in which each long word has a capital', () => {
+  assert.deepEqual(placesIn(headingCapitals, '# How to Write a Better Report', 'How to Write a Better Report'), [['l0', 'How']]);
+  for (const text of ['Write a better report', 'A trip to Berlin with Anna', 'Windows, Docker and Linux', 'Use the Visual Studio Code', 'Install macOS', 'Plan: Next steps', 'Berlin', 'NASA and ESA', '1 History', '2.4 Distribution', '']) assert.deepEqual(placesIn(headingCapitals, `# ${text}`), [], text);
+  assert.equal(headingCapitals(note('# Write Better Reports'))[0].whole, true);
+});
+
+test('heading end: a sign of the sentence at the end of a heading', () => {
+  assert.deepEqual(placesIn(headingEnd, '# Start here.', '# Why?', '## Go! ', '# Steps:', 'Text.'), [['l0', '.'], ['l1', '?'], ['l2', '!'], ['l3', ':']]);
+  assert.deepEqual(placesIn(headingEnd, '# Start here', '# Wait...', '# See <seg/>', '# (Why?)', '# src/main.js'), []);
+});
+
+test('heading wording: an acronym, and a small letter after a colon', () => {
+  assert.deepEqual(placesIn(headingWording, '# The new CLI', '# Plan: next steps', 'The CLI: next'), [['l0', 'CLI'], ['l1', 'n']]);
+  assert.deepEqual(placesIn(headingWording, '# The Client', '# Plan: Next steps', '# NASDAQ', '# At 10:30'), []);
+  assert.deepEqual(headingWording(note('# The CLI', '# A: b')).map((f) => f.message), ['Avoid an acronym in a heading.', 'Consider a capital after the colon.']);
 });

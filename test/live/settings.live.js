@@ -101,7 +101,7 @@ export default async function (session) {
 
     console.log('a rule without a finding, and its limit');
     await session.key('End');
-    await type('as');
+    await type('as.');
     const hits = await session.evaluate(() => [...document.querySelector('.prose-host').shadowRoot.querySelectorAll('li p')].map((e) => e.textContent));
     assert.deepEqual(hits, ['Length and readability: This sentence has many commas. Consider two sentences.']);
     await go('Turn on');

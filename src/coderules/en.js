@@ -1,7 +1,7 @@
 // @ts-check
 // The code rules for English. Each one gives the places of one problem, and rules/manual/en.json has its message.
 import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
-import { isLink, latin, prose, sentences } from '../words.js';
+import { firstWord, isLink, latin, prose, sentences } from '../words.js';
 import { whole } from './any.js';
 
 const TO_BE = new Set(['am', 'are', 'were', 'being', 'is', 'been', 'was', 'be']);
@@ -113,3 +113,43 @@ export function exclamationMarks(lines) {
 export function straightQuotes(text) {
   return [...text.matchAll(/(?<![\p{L}\p{N}])"([^"]*)"/gu)].filter(([, inside]) => /^[\p{L}\p{N}\p{M}_\s]+$/u.test(inside)).map(({ 0: { length }, index }) => ({ offset: index, length }));
 }
+
+/** A sentence with many words. A link is one word, and "n't" is none. @param {string} text @param {import('../limits.js').Limits} limits @param {import('../words.js').Language} language @returns {import('./any.js').Found[]} */
+export const sentenceLength = (text, { sentenceWords }, language) => sentences(text, language)
+  .flatMap(({ words }) => (words.filter((w) => isLink(w) || (/^[\p{L}\p{N}]/u.test(w.text) && w.key !== "n't")).length > sentenceWords ? whole(words.find((w) => /^[\p{L}\p{N}]/u.test(w.text) && !isLink(w))) : []));
+
+/** The exceptions of the files "Acronyms" of Microsoft and Google. Both have the same ones. */
+const KNOWN = new Set(`API ASP CLI CPU CSS CSV DEBUG DOM DPI FAQ GCC GDB GET GPU GTK GUI HTML HTTP HTTPS IDE JAR JSON JSX LESS LLDB NET NOTE NVDA OSS PATH PDF PHP POST
+RAM REPL RSA SCM SCSS SDK SQL SSH SSL SVG TBD TCP TODO URI URL USB UTF XML XSS YAML ZIP`.split(/\s+/));
+
+/** The first place of each acronym that no place in the note explains: "Two Words (TW)" or "TW (Two Words)". "VIII" is a number. @param {import('./any.js').NoteLine[]} lines */
+export function acronyms(lines) {
+  const known = new Set(KNOWN);
+  for (const { text } of lines) for (const [, one, two] of text?.matchAll(/\p{Ll} \((\p{Lu}{3,5})\)|(?<![\p{L}\p{N}_])(\p{Lu}{3,5}) \(\p{Lu}?\p{Ll}/gu) ?? []) known.add(one ?? two);
+  return hitsIn(lines, /(?<![\p{L}\p{N}_])[A-Z]{3,5}(?![\p{L}\p{N}_])/gu).filter(({ hit }) => !known.has(hit) && !/^[IVX]+$/.test(hit) && known.add(hit)).map(({ id, offset, length }) => ({ id, offset, length }));
+}
+
+/** @param {import('./any.js').NoteLine[]} lines */
+const headings = (lines) => lines.filter(({ type }) => type === 'heading');
+
+/** The exceptions of the files "Headings" of Microsoft and Google that have one capital, at the start. */
+const NAMES = new Set('Azure Code Cosmos Docker Emmet Kubernetes Linux Marketplace Studio Visual Windows'.split(' '));
+
+/** Headings such as "Write a Better Report": more than a fifth of the words have a capital that they do not need, and each long word has one. @param {import('./any.js').NoteLine[]} lines */
+export const headingCapitals = (lines) => headings(lines).flatMap(({ id, text }) => {
+  const words = prose(text ?? '').join(' ').replace(/^[^\p{L}]+/u, '').match(/:|[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
+  // A word after a colon can have a capital, and "API", "GitHub" and "I" always have theirs.
+  const later = words.filter((word, i) => i && word !== ':' && words[i - 1] !== ':' && /^\p{L}[\p{Ll}'’-]*$/u.test(word) && word !== 'I' && !NAMES.has(word));
+  const extra = later.filter((word) => /^\p{Lu}/u.test(word));
+  if (extra.length * 5 <= words.length || later.some((word) => word.length > 3 && !extra.includes(word))) return [];
+  return whole(firstWord(text ?? '')).map((found) => ({ id, ...found }));
+});
+
+/** The sign at the end of a heading. @param {import('./any.js').NoteLine[]} lines */
+export const headingEnd = (lines) => hitsIn(headings(lines), /(?<=[\p{L}\p{N}])[.!?:](?=\s*$)/gu).map(({ id, offset, length }) => ({ id, offset, length }));
+
+/** Two checks of the words of a heading. @param {import('./any.js').NoteLine[]} lines */
+export const headingWording = (lines) => /** @type {[RegExp, string][]} */ ([
+  [/(?<![\p{L}\p{N}_])[A-Z]{2,4}(?![\p{L}\p{N}_])/gu, 'Avoid an acronym in a heading.'],
+  [/(?<=:\s)\p{Ll}/gu, 'Consider a capital after the colon.'],
+]).flatMap(([re, message]) => hitsIn(headings(lines), re).map(({ id, offset, length }) => ({ id, offset, length, message })));

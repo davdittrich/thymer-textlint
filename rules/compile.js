@@ -9,15 +9,16 @@ import { fetchSources, readCached } from './fetch.js';
 import { read as diction } from './readers/diction.js';
 import { read as lists } from './readers/lists.js';
 import { read as proselint } from './readers/proselint.js';
+import { read as vale } from './readers/vale.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'proselint';
-const READERS = { diction, lists, proselint };
+export const LAST = 'vale-google';
+const READERS = { diction, lists, proselint, vale };
 
 /** @typedef {import('../src/engine.js').Position} Position */
 /** @typedef {{ url: string, paths?: string[] }} SourceFile */
-/** @typedef {{ name: string, version: string, reader?: string, count?: number, language?: 'en' | 'de' | 'any', files: SourceFile[],
+/** @typedef {{ name: string, version: string, reader?: string, count?: number, language?: 'en' | 'de' | 'any', company?: boolean, files: SourceFile[],
  *   notices: { licence: string, copyright: string, file: string, archive?: string, note?: string }[] }} Source */
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
@@ -109,7 +110,7 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     /** The different patterns of an entry. A list can hold an entry twice. @type {Map<string, Set<string>>} */
     const patternsOf = new Map();
     for (const { from: [entry], pattern, line, not } of read.rules) patternsOf.set(entry, (patternsOf.get(entry) ?? new Set()).add(JSON.stringify([pattern ?? line, not])));
-    for (const { from, pattern: phrase, line, not: exceptions, fix: second, message } of read.rules) {
+    for (const { from, pattern: phrase, line, case: cased, not: exceptions, fix: second, message } of read.rules) {
       for (const name of from) if (!coverage[name]) throw new Error(`a rule of ${source.name} names "${name}" in "from", and no reader found this entry`);
       const [entry] = from;
       if (lookup(covered, entry)) continue; // the rule written by hand reports the same problem
@@ -119,7 +120,7 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       // Only an expression has no phrase.
       const pattern = line ?? positions(/** @type {string | Position[]} */ (phrase), language);
       const not = line === undefined ? exceptions?.map((e) => positions(e, language)) : exceptions;
-      const key = JSON.stringify([language, pattern, not]);
+      const key = JSON.stringify([language, pattern, not, cased]);
       let rule = byPattern.get(key);
       if (!rule) {
         const group = lookup(decisions.groupOf, entry);
@@ -130,15 +131,17 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
         const id = decisions.names[place] ?? first;
         if (ids.has(id)) throw new Error(`double ID ${id}: choose a name for ${place} in decisions.json`);
         ids.add(id);
-        rule = /** @type {WordRule | LineRule} */ ({ id, group, ...(line === undefined ? { pattern } : { line }), ...(not && { not }), ...(message && !fix && { message }), from: [], on: decisions.defaultOn.includes(group) });
+        rule = /** @type {WordRule | LineRule} */ ({ id, group, ...(line === undefined ? { pattern } : { line }), ...(cased && { case: cased }), ...(not && { not }), ...(message && !fix && { message }), from: [], on: false });
         byPattern.set(key, rule);
         rules[language].push(rule);
       }
       if (fix && !rule.fix) {
-        Object.assign(rule, { fix, on: true });
+        rule.fix = fix;
         delete rule.message; // it was advice, and the engine names the replacement
       }
       if (message && !rule.fix) rule.message ??= message;
+      // A rule with only company sources stays off.
+      rule.on ||= !source.company && Boolean(fix || decisions.defaultOn.includes(rule.group));
       for (const name of from) {
         if (!rule.from.includes(name)) rule.from.push(name);
         coverage[name].rules = [...new Set([...(coverage[name].rules ?? []), rule.id])];

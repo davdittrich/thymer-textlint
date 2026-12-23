@@ -1344,3 +1344,78 @@ The first of the two runs stopped with "Cannot read properties of null (reading 
 - That each of the 836 rules with a button fits each sentence. The agent that wrote the change read the list of pairs, and only a few of these rules gave a finding in the texts.
 - That the new rules find nothing new in the made-up note of the speed test. Its number of findings is the same as before, so the test shows only the cost of more rules.
 - The web client did not run, because it needs the owner's browser.
+
+## Vale: Microsoft and Google (ttl-zjn.25, 2026-12-23)
+
+Before the change, a sentence with 26 words, an acronym without an explanation and "Reboot the server" gave no finding.
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| Vale package `Microsoft` 0.16.0 | 1,067 | MIT, Joseph Kato | 1,204 | 50, all from earlier sources | 818 |
+| Vale package `Google` 0.8.0 | 397 | MIT, Joseph Kato | 312 | 10, all from earlier sources | 142 |
+
+- `npm run rules` counts each entry and gave the same files twice. No ID disappeared, and no ID has another pattern. English now has 9,973 rules (8,893 before). Of the 1,080 new ones, 5 are code rules and 1,075 are in the new group "Company style guides".
+- `rules/readers/vale.js` reads both packages. Its tests hold each type and each key that the two packages use. An unknown key or type stops the build.
+- 1,451 entries have a rule. The other 13 have a reason, because they read markup: 2 of Microsoft and 11 of Google.
+- No company rule is on. The same 1,619 English rules are on as before.
+- 32 rules of earlier sources had no replacement. They got the one of Microsoft or Google and stay off.
+- `yaml` 2.9.1 (ISC) reads the files as data. It is a build dependency and not in the plugin.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions. It also ran on the 12 articles about software of ttl-zjn.22, as they were on this day. The 14 texts have 6,681 lines (3,247 English, 3,434 German). The articles have 1,706. The texts were divided in another way than before, so only the two columns compare. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| 14 texts, start settings | 2,721, 40.7 per 100 lines | 2,721, 40.7 per 100 lines |
+| 14 texts, all rules on | 23,910, 357.9 per 100 lines | 31,624, 473.3 per 100 lines |
+| 12 articles about software, start settings | 2,461, 144.3 per 100 lines | 2,461, 144.3 per 100 lines |
+| 12 articles about software, all rules on | 11,359, 665.8 per 100 lines | 13,633, 799.1 per 100 lines |
+
+- The most frequent rules that only these packages have are off:
+  - sentence length: 2,482 findings in all English texts
+  - brackets: 1,652
+  - "I": 1,066
+  - the semicolon: 1,040
+- The agent that wrote the change read up to six places of each new rule that gave a finding. The first version had four kinds of wrong ones, and the rules no longer give them:
+  - "1860s" as a number with a unit
+  - "US" as the word "us"
+  - "World Wide Web" to "The web"
+  - "2.4 Distribution" as a heading with too many capitals
+- The rules for a whole note are not in these numbers. For them, each short line without a mark at its end stood for a heading.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 550 findings | All groups on, 2,495 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 729 ms | 734 ms |
+| B, both: LT | 734 ms | 749 ms |
+| B, both: Prose, first and last finding | 329 and 365 ms | 342 and 454 ms |
+| C, Prose alone, first and last finding | 320 and 358 ms | 338 and 433 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 5 and 8 ms | 5 and 17 ms |
+| C: the same at a quarter of the processor speed | 15 and 29 ms | 18 and 39 ms |
+
+**Size.** The plugin has 1,773,962 of 5,242,880 bytes. It had 1,599,377 before.
+
+**Live.** Each of the 11 files of `npm run test:live` passed in the desktop app, on the hidden screen, with this plugin. No full run passed all 11 in one go.
+
+| Full run | Files that passed | Stop |
+| --- | --- | --- |
+| 1 | 0 | `export.live.js`: "waited 15 seconds: the page and both plugins start again" (ttl-zjn.55) |
+| 2 | 3 | `quiet.live.js`: the same |
+| 3 | 5 | `settings.live.js`: the search for "commas" also found the new company rules |
+| 4 | 10 | `writer.live.js`: "Thymer did not create the line", the message of ttl-zjn.58. The file passed when it ran alone |
+| 5 | 3 | `quiet.live.js`: the same as in run 2 |
+
+- `settings.live.js` now searches for "commas.", and passed in run 4.
+- The stop of ttl-zjn.55 is older than this change. `quiet.live.js` alone, in turns, stopped in 1 of 5 runs with the last commit and in 1 of 6 runs with this change, which is too few to compare how often it happens.
+
+**Not proven:**
+
+- The noise in real notes. Public articles are a sample.
+- The rules for headings on real headings. A short line stood for each one.
+- That each of the 305 new company rules with a button fits each sentence. The agent that wrote the change read the list of pairs, and only a part of these rules gave a finding in the texts.
+- The web client. Its test needs the owner's browser and did not run.

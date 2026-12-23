@@ -61,7 +61,7 @@ export function fixes(alternatives) {
 }
 
 /** @typedef {import('../../src/engine.js').Position} Position */
-/** @typedef {{ from: string[], pattern?: string | Position[], line?: string, not?: (string | Position[])[], fix?: import('../../src/engine.js').Fix[], message?: string }} SourceRule a text is a phrase, also inside a list of positions. line: an expression in place of the pattern, and then each text in `not` is one too */
+/** @typedef {{ from: string[], pattern?: string | Position[], line?: string, case?: true, not?: (string | Position[])[], fix?: import('../../src/engine.js').Fix[], message?: string }} SourceRule a text is a phrase, also inside a list of positions. line: an expression in place of the pattern, and then each text in `not` is one too. case: upper and lower case matter in `line` */
 /** @typedef {{ bad: { text: string, start?: number, end?: number, fixes?: string[] }[], good?: string[] }} Examples start and end: the marked part of a wrong text */
 /** reason: why this entry has no rule. examples: by entry ID. @typedef {{ entries: { id: string, reason?: string }[], rules: SourceRule[], examples?: Record<string, Examples> }} Read */
 
@@ -198,7 +198,7 @@ const OFTEN_OTHER = new RegExp(`^(?:${[
 const OTHER_NAMES = {
   Unix: ['UNIX'], iOS: ['IOS'], GUI: ['Gui'], URI: ['Uri'], URIs: ['Uris'], "API['’]?s": ['Apis'], tilda: ['Tilda'], e2e: ['E2E'], "id['’]?s": ['IDS'], 'to-?do(s)?(?=[ ,.])': ['TODO', 'TODOS'], 'readme(s)?': ['README', 'READMEs'], AppStore: ['Appstore'],
   weblog: ['Weblog'],
-  grok: ['Grok'], ie: ['IE'], 'ie.': ['IE'], eg: ['EG'], 'eg.': ['EG'],
+  grok: ['Grok'], ie: ['IE'], 'ie.': ['IE'], eg: ['EG'], 'eg.': ['EG'], us: ['US'],
 };
 /** Phrases around an entry that have another meaning. @type {Record<string, (string | Position[])[]>} */
 const OTHER_PHRASES = {
@@ -206,7 +206,10 @@ const OTHER_PHRASES = {
   'outside of': ['the outside of'], furthermore: [[{ word: [{ re: '[\\p{L}\\p{N}].*' }] }, 'furthermore']],
 };
 /** What gives no finding of an entry. @param {string} entry @returns {(string | Position[])[]} */
-const exceptions = (entry) => [...(OTHER_NAMES[entry] ? [[{ word: [{ is: OTHER_NAMES[entry] }] }]] : []), ...(OTHER_PHRASES[entry] ?? [])];
+export const exceptions = (entry) => [...(OTHER_NAMES[entry] ? [[{ word: [{ is: OTHER_NAMES[entry] }] }]] : []), ...(OTHER_PHRASES[entry] ?? [])];
+
+/** The words of a phrase with exactly these letters. @param {string} phrase @returns {Position[]} */
+export const exact = (phrase) => sentences(phrase, 'en').flatMap((s) => s.words.map((w) => ({ word: [{ is: [w.text] }] })));
 
 /** Where a rule that only lowers a capital says nothing: after the start of the sentence or a sign, and beside a word with a capital, because "Internet Archive" and "Alexa Internet" are names. @param {string} word @returns {(string | Position[])[]} */
 export function notLowered(word) {
