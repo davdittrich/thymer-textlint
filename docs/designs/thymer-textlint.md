@@ -355,7 +355,7 @@ These numbers come from a measurement with LanguageTool's examples and Wikipedia
 
 - **Detection:** LT registers the highlight `lt-issue` when it starts and removes it when it stops. Without `CSS.highlights` in the browser, LT registers nothing, and LT then counts as not active. This plugin checks for that name every 2 seconds, which is one lookup in a list. If the answer changed, it checks the open notes again. This covers a late start, a stop and a reload of LT.
 - **Without LT:** the name never exists, so the LanguageTool rules stay on. The rest of this section has no effect.
-- **Notice:** if rules are off because LT is active, the panel says "Rules that LanguageTool also reports are off, because LT is active", with the setting beside it.
+- **Notice:** if rules are off because LT is active, the panel says "Rules that LanguageTool also reports are off, because LT is active", and names the settings as the place to change it.
 - **Setting "Rules that LanguageTool also reports":** "Automatic", "Always on" or "Always off". It covers exactly the rules with the mark `lt`. "Always off" has the same effect as an active LT.
 - **Limit:** the name does not show whether LT checks this note. Excluded collections, a stopped check and a missing key look like normal operation. LT's server can also use another version of the rules, and the user can disable a rule in LT. In all these cases a finding can be missing. The setting "Always on" prevents this, and the user guide says so.
 - **Cards:** our card opens 50 ms after LT's. If a card of LT is open at that moment, ours opens on the other side of the word. If that side has less than 120 pixels, our card stays closed, and the panel shows the finding. Our card keeps its side while it is open. If a card of LT appears while ours is open, ours closes. It opens again on the other side at the next movement of the pointer. The prototype tested the middle, top and bottom of three window heights, an LT underline inside a longer one of ours, and a late finding of LT. The cards did not cover each other or the word.
@@ -374,13 +374,14 @@ A **change** holds a line, its expected segments, its new segments and the numbe
 
 **A write can replace an edit** that another client makes in the same instant, because the SDK has no write with a condition. Thymer then reports that edit first and the write after it. If the line has the new text at the end, the message starts with the loss, and also appears as a message of 5 seconds. The revert list then holds the replaced text instead of the old one, so "Revert last change" brings it back. A revert that replaces something keeps that text on the list in the same way ([results](../probe-results.md#a-write-that-replaces-an-edit-ttl-zjn51-2026-12-22-thymer-1020)).
 
-Only a line that is gone or has another text drops its change for good. Every other change that did not work comes back as `kept` and counts as skipped, and a revert puts it back on its list. A closed note or a read or write without an answer ends the list, so no second 15-second wait follows. A rejected read, or a refused or rejected write, keeps its change, and the list goes on. The second reading stops at the first read without an answer. An unread line keeps its change, and its replaced edit goes on the list too. A deleted line in an open note is only skipped. If the writer returned it as `kept`, it would be on the revert list again after each click and block all older lists.
+Only a line that is gone or has another text drops its change for good. Every other change that did not work comes back as `kept` and counts as skipped, and a revert puts it back on its list. A closed note or a read or write without an answer ends the list, so no second 15-second wait follows. A rejected read, a line without segments, or a refused write keeps its change, and the list goes on. A write that ends with an error can have changed the line. So it counts as unknown, its old text goes on the revert list, and the list goes on. The second reading stops at the first read without an answer. An unread line keeps its change, and its replaced edit goes on the list too. A deleted line in an open note is only skipped. If the writer returned it as `kept`, it would be on the revert list again after each click and block all older lists.
 
 | Answer to the write | Counted as | On the revert list |
 | --- | --- | --- |
 | Success, Thymer reports the write, and the line has the new text at the second reading | Applied | Yes |
 | Success, but the line has another text at the second reading, or Thymer does not report the write, and 15 seconds pass without another report | Unknown | Yes |
-| Refused, or an error | Skipped | Only for a revert |
+| Refused | Skipped | Only for a revert |
+| An error | Unknown. The rest of the list goes on | Yes |
 | None within 15 seconds, as in LT | Unknown. The message says that the fix may not have applied. The rest of the list is not tried | Yes |
 
 All counts are numbers of findings, not lines. The writer handles one call after another, so two clicks never write from the same old text. After each call the checker checks the note at once, which refreshes the findings of the changed lines.
@@ -432,19 +433,19 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
 
 - **"Turned off"** is a closed list at the end. It holds each rule and group that the user disabled. In the sketch, capital letters show the present state of a group. A rule has the button "Turn on". While its group is off, this button is disabled and says "Group is off".
 - `[...]` holds "Turn off this rule" and, per finding, "Ignore here" and "Always allow this word". The card shows the same actions as buttons, without a menu, because LT's code closes the card after a click on any button. A finding on a whole sentence, section or note does not offer "Always allow this word". The engine removes overlaps before the checker hides a finding. So the same words do not get a new underline right after "Ignore here".
-- The panel shows the note that had the focus last, as LT does. The language button acts on this note.
+- The panel shows the note that had the focus last, as LT does. The list "Language" acts on this note.
 - The findings of a group appear in the order of the note. A group shows at most 100 findings, and a button shows 100 more. "Fix all" still includes all findings of the group. The button for a rule stands at the first finding of the rule. Both buttons appear only if at least two findings have exactly one replacement, and their number counts only these.
 - A redraw keeps the elements of a group whose findings, title and state did not change, and does not move them. Before, the layout of the whole list blocked the page several times during one check.
 - A second tab holds:
   - all groups and rules with a search field. Groups start closed, and a list shows at most 100 rules at a time. The worker sends the list of rules, so the page does not read the rule files
   - the limits, own words and patterns, and the allowed words
-  - the setting "Rules that LanguageTool also reports", the language for undecided notes, and the update notice
+  - the setting "Rules that LanguageTool also reports", the language for undecided notes, the colour of the underlines, and the update notice
   - the button "Show ignored findings again", which removes all dismissals
   - export and import
 - The settings tab and an import refuse a pattern that the engine cannot use, and say why. Examples are an expression that JavaScript cannot read, `\W` inside brackets, and `*` alone.
 - A group has three states: "off", "recommended" (each rule as delivered) and "all". The settings store them as `false`, no entry and `true`. A rule that the user enabled or disabled keeps its own entry, except that "off" for its group always wins.
-- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking", the number of findings, or an error text.
-- Commands: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". All actions work with the keyboard.
+- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking" (also while the first check of an opened note waits), or the number of findings. An error text and the message of the last action stand in one element at the top, which stays in view and in both tabs.
+- Commands: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". All actions work with the keyboard. While checking is off, the button "Check this note" is disabled, and the command only says that checking is off.
 - All texts from sources go into the page as text, never as HTML.
 - If the browser cannot draw underlines or cards, the panel works alone.
 
@@ -1178,10 +1179,10 @@ createChecker({ read, check, settings, clock, onFindings, onState })
 ```
 
 - `read(noteId)` returns LT's `NoteInput`, with `titleEditable: false` and the heading size as `level` and the number of parents as `depth` on each line. `checker.js` has its own type for such a line, because LT's type lacks both. `read` calculates `depth` from `parentId`. It returns null if checking is off, the note is gone, or no editor panel shows it.
-- `settings()` returns `{ allowed, dismissed, languages, undecided }`. The checker applies them in the order of [Note language](#note-language).
+- `settings()` returns `{ allowed, checking, dismissed, languages, undecided }`. The checker applies them in the order of [Note language](#note-language).
 - A `touch` during a check marks the note as changed, and the checker starts it again.
 - `onFindings(noteId, findings)` passes the visible findings after each batch, those with a fix first.
-- `onState(noteId, { kind, language, detail })` passes `off`, `checking`, `done` or `error`, and the language. `done` with the language null means an undecided language. `detail` is `{ skipped: ["<line ID>"], failedRules: ["<rule ID>"], noteRulesOff, error }`. `skipped` holds lines that are too long and lines that got no answer. `noteRulesOff` is true if the rules for the whole note got no answer. `error` is the text for `error`.
+- `onState(noteId, { kind, language, detail })` passes `off`, `checking`, `done` or `error`, and the language. The first call comes at once with the first `touch`, so the panel shows the note while its check waits. `done` with the language null means an undecided language. `detail` is `{ skipped: ["<line ID>"], failedRules: ["<rule ID>"], noteRulesOff, empty, error }`. `empty` is true if the note has no text besides its title. Then the panel does not ask for its language. `skipped` holds lines that are too long and lines that got no answer. `noteRulesOff` is true if the rules for the whole note got no answer. `error` is the text for `error`.
 - `plan` also completes a fix that deletes a word, as [Writing fixes](#writing-fixes) describes. It counts a finding without a safe result as skipped.
 - Typing does not postpone a check, because the check runs in the worker, and an underline appears only on unchanged text.
 
@@ -1208,7 +1209,7 @@ createStore(storage, workspaceId, onReset)  // onReset(name): a damaged entry wa
 
 | Entry | Shape |
 | --- | --- |
-| `general` | `{ checking: true, languageTool: "auto", undecided: "ask", updateNotice: false }`. `languageTool` is `auto`, `on` or `off`. `undecided` is `ask`, `en` or `de` |
+| `general` | `{ checking: true, languageTool: "auto", undecided: "ask", updateNotice: false, underline: "#1a73e8" }`. `languageTool` is `auto`, `on` or `off`. `undecided` is `ask`, `en` or `de`. `underline` is a colour of six hex digits |
 | `rules` | `{ state: { "<rule or group ID>": false }, limits: { commasEn: 4 } }`. A group has `false`, `true` or no entry, a rule the same. An absent ID means "as delivered" |
 | `own` | `[{ id, text, regex, fix, message, language, off }]` |
 | `allowed` | `["word"]`: a finding on exactly this text is hidden, but not one on a whole sentence, section or note |
@@ -1237,15 +1238,15 @@ renderSettings(root, model, actions)
 renderCard(root, finding, actions)
 ```
 
-Each function draws from its arguments alone and calls `actions` on a click. LT's `view.js` is the pattern for a redraw that keeps the focus and unsaved input, with one change. Inside a shadow root, `document.activeElement` is only the host, so `view.js` reads `root.getRootNode().activeElement`. `page.mjs` shows this.
+Each function draws from its arguments alone and calls `actions` on a click. LT's `view.js` is the pattern for a redraw that keeps the focus and unsaved input, with one change. Inside a shadow root, `document.activeElement` is only the host, so `view.js` reads `root.getRootNode().activeElement`. `page.mjs` shows this. If the control is gone, the nearest one that changes no note gets the focus. A second press of a key within 500 ms does nothing there, as the second click of a double-click.
 
 | Function | `model` or `finding` | Stage |
 | --- | --- | --- |
 | `renderPanel` | `title` of the shown note. `state`: `{ kind, language, detail }` from `onState`. `languageChoice`: `en`, `de` or `auto`, as the user chose. `groups`: `[{ id, title, findings }]`, sorted by the number of findings | 1 |
-| `renderPanel` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
-| `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. The setting beside this notice then always stands on "Automatic" | 6 |
+| `renderPanel`, and `renderSettings` for `notice` and `waiting` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
+| `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active | 6 |
 | `renderCard` | The finding | 2 |
-| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |
+| `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `failed`: the last request for the rules got no answer, so `groups` can be null or those of before. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |
 
 | Action | Called from | Stage |
 | --- | --- | --- |
@@ -1256,9 +1257,9 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `onRevert()` | Panel | 3 |
 | `onFixAll(picks)`: all findings of the group or rule, with `replacement: null` where there is not exactly one | Panel | 4 |
 | `onTab("findings" or "settings")` | Panel and settings | 5a |
-| `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings, and the panel for `languageTool` | 5a, and `languageTool` in 6 |
+| `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings | 5a, and `languageTool` in 6 |
 | `onAllowed(list)`, `onShowIgnored()` | Settings | 5a |
-| `onExport()`, `onImport(text)` | Settings | 5a |
+| `onExport()`, `onImport(text)`, and `onList()`, which asks for the rules again | Settings | 5a |
 
 What an action calls after it saved its setting:
 
@@ -1278,7 +1279,7 @@ The export downloads a file. The import opens the file dialog of the browser.
 
 | Event | Action |
 | --- | --- |
-| Start, `panel.focused`, `panel.navigated`, `panel.closed`, `reload` | Compare the open notes with the known ones. `activeId` is the note that had the focus last, and the panel shows it. `touch` new ones, `drop` closed ones. `reload` also calls `refresh` |
+| Start, `panel.focused`, `panel.navigated`, `panel.closed`, `reload` | Compare the open notes with the known ones. `activeId` is the note that had the focus last, and the panel shows it. "Go to line" moves the panel that had the focus last, if it still shows the note, and otherwise the first one that does. `touch` new ones, `drop` closed ones. `reload` also calls `refresh` |
 | `lineitem.created`, `.updated`, `.deleted`, `.undeleted`, `record.updated` | `touch` the note if an editor panel shows it, also for an edit from another device. A deleted note: `drop` |
 | `lineitem.moved`, `record.moved`, or an event without a note | `touch` all open notes |
 | `keydown`, `beforeinput`, `input`, `cut`, `paste` and `drop` on `window` in the capture phase, `lineitem.updated` | Store the time for the writer |
@@ -1343,7 +1344,7 @@ All files are new, except `docs/probe-results.md`. In the column "Stage", 5 mean
 | `src/writer.js` | 3, 4 | As above. Several lines in stage 4 |
 | `plugin.js` | 1 to 6 | The plugin class. The commands "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off" in stage 1. The revert lists in stage 3. Card adapters and observer in stage 2, the switch for LT in stage 6 |
 | `src/panel.css` | 1, 5a | Styles of the panel in stage 1, and of the settings tab in stage 5a. The build puts them into the bundle |
-| `plugin.css` | 1, 2 | An empty file in stage 1, because the manifest names it. In stage 2, the dashed underline in the blue `#1a73e8`, and the card. The red wavy line belongs to LT. `.prose-card` needs the rules of LT's `.lt-card` for position and size, with `margin: 0`, `box-sizing`, `max-width` and `overflow-y` |
+| `plugin.css` | 1, 2 | An empty file in stage 1, because the manifest names it. In stage 2, the dashed underline, and the card. The colour is the variable `--prose-underline`, which `plugin.js` sets on the page from the settings and removes at the unload. The first colour is the blue `#1a73e8`. The red wavy line belongs to LT. `.prose-card` needs the rules of LT's `.lt-card` for position and size, with `margin: 0`, `box-sizing`, `max-width` and `overflow-y` |
 | `dist/plugin.js` | 1 to 6 | Committed bundle |
 | `docs/probe-results.md` | 0 to 6 | The results of the trials |
 

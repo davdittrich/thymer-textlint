@@ -91,7 +91,7 @@ export async function shows(session, title, expected) {
   await until(async () => {
     texts = await session.evaluate(() => {
       const root = document.querySelector('.prose-host')?.shadowRoot.querySelector('.prose-panel');
-      return [...root?.querySelectorAll('h2, p, h3') ?? []].map((e) => e.textContent);
+      return [...root?.querySelectorAll('h2, p:not([role=status]), h3') ?? []].map((e) => e.textContent);
     });
     return JSON.stringify(texts) === JSON.stringify([title, ...expected]);
   }, `the panel shows: ${expected.join(' | ')}`).catch((error) => {

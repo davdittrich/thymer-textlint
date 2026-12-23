@@ -11,6 +11,8 @@ import { createWriter, IDLE_MS } from './src/writer.js';
 
 const PANEL = 'prose-panel';
 const HIGHLIGHT = 'prose-issue';
+/** The variable of plugin.css for the colour of the underlines. */
+const COLOUR = '--prose-underline';
 /** Our card opens this much after LT's, in ms. */
 const LATER_MS = 50;
 /** The least room for our card beside LT's, and the gap that LT's code leaves at the edge of the window, in pixels. */
@@ -110,6 +112,8 @@ function createUnderlines(actions) {
       refresh('follow');
     },
   });
+  const page = document.documentElement;
+  const paint = (/** @type {string} */ colour) => page.style.setProperty(COLOUR, colour);
   // A scroll event does not bubble, so this listens in the capture phase.
   document.addEventListener('scroll', later, true);
   window.addEventListener('resize', later);
@@ -117,10 +121,10 @@ function createUnderlines(actions) {
     document.removeEventListener('scroll', later, true);
     window.removeEventListener('resize', later);
     cancelAnimationFrame(frame);
+    page.style.removeProperty(COLOUR);
     marks.stop();
   };
-  if (typeof document.body.showPopover !== 'function') return { set: marks.set, stop };
-  const page = document.documentElement;
+  if (typeof document.body.showPopover !== 'function') return { set: marks.set, paint, stop };
   // LT's code ignores a finger. A tap becomes a resting pointer, but on the page and not on the word, so only our `at` finds the word.
   const onTap = (/** @type {MouseEvent} */ e) => {
     const { target, clientX, clientY } = e;
@@ -167,6 +171,7 @@ function createUnderlines(actions) {
   observer.observe(document.body, { childList: true });
   return {
     set: marks.set,
+    paint,
     stop() {
       document.removeEventListener('click', onTap, true);
       document.removeEventListener('pointerleave', onLift, true);
@@ -182,6 +187,7 @@ export class Plugin extends AppPlugin {
   /** @type {Map<string, import('./src/checker.js').State>} */ states = new Map();
   /** The notes that a panel showed at the last event. @type {Set<string>} */ shownIds = new Set();
   /** The note that had the focus last. Copy of `activeId` in LT's plugin.js, with its rules in `focus` and `sync`. @type {string | null} */ activeId = null;
+  /** The ID of the panel with a note that had the focus last. @type {string | null} */ lastPanel = null;
   /** @type {PluginPanel | null} */ panel = null;
   /** Null in a browser without `CSS.highlights`. The panel then works alone. @type {ReturnType<typeof createUnderlines> | null} */ underlines = null;
   /** The damaged entries that the store reset. @type {Set<keyof Entries>} */ reset = new Set();
@@ -203,6 +209,7 @@ export class Plugin extends AppPlugin {
   /** Each rule by its ID, for the settings and the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
   /** Whether the worker was asked for the rules. */ asking = false;
   /** Whether `rules` belong to the present configuration, or the answer that comes will. */ listed = false;
+  /** Whether the last request for the rules got no answer. */ listFailed = false;
   /** Whether LT ran at the last look. */ ltActive = false;
   /** The next look. @type {any} */ look = null;
   /** Set by `onUnload`: a late answer then has no effect. */ unloaded = false;
@@ -221,7 +228,7 @@ export class Plugin extends AppPlugin {
     onFixAll: (picks) => { this.fix(picks); },
     onRevert: () => { this.revert(); },
     onJump: ({ lineId }) => { this.jump(this.activeId ?? '', lineId); },
-    onCheckNow: () => this.checkNow(),
+    onCheckNow: () => this.askCheck(),
     onGeneral: (change) => this.general(change),
     onLanguage: (choice) => this.chooseLanguage(this.activeId ?? '', choice),
     onGroup: (group, value) => this.setGroup(group, value),
@@ -230,6 +237,7 @@ export class Plugin extends AppPlugin {
     onDisallowWord: (word) => { this.save('allowed', (old) => old.filter((w) => w !== word)); this.checker?.filter(); },
     onOwn: (own) => this.saveOwn(own),
     onRemoveOwn: (id) => { this.save('own', (old) => old.filter((o) => o.id !== id)); this.checkNow(); },
+    onList: () => { this.listFailed = false; this.render(); },
     onExport: () => this.exportAll(),
     onImport: (text) => this.importAll(text),
     onShowIgnored: () => { this.save('dismissed', () => []); this.checker?.filter(); },
@@ -244,10 +252,11 @@ export class Plugin extends AppPlugin {
     this.watchLt();
     this.configure();
     if (globalThis.CSS?.highlights) this.underlines = createUnderlines(this.actions);
+    this.paint();
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
-      settings: () => ({ languages: store.get('languages'), undecided: store.get('general').undecided, allowed: store.get('allowed'), dismissed: store.get('dismissed') }),
+      settings: () => ({ languages: store.get('languages'), ...store.get('general'), allowed: store.get('allowed'), dismissed: store.get('dismissed') }),
       clock: globalThis,
       onFindings: (id, findings) => { this.findings.set(id, findings); this.render(); },
       onState: (id, state) => { this.states.set(id, state); this.render(); },
@@ -267,7 +276,7 @@ export class Plugin extends AppPlugin {
     // Thymer keeps our panel open while the plugin starts again, and does not call the function above for it.
     this.panel ??= this.ui.getPanels().find((p) => this.showsUs(p)) ?? null;
     this.commands = /** @type {const} */ ([
-      ['Prose: Check this note', () => this.checkNow()],
+      ['Prose: Check this note', () => this.askCheck()],
       ['Prose: Open panel', () => this.enter()],
       ['Prose: Turn checking on or off', () => this.general({ checking: !this.store?.get('general').checking })],
     ]).map(([label, onSelected]) => this.ui.addCommandPaletteCommand({ label, icon: 'check', onSelected }));
@@ -365,7 +374,14 @@ export class Plugin extends AppPlugin {
     const { state = {}, limits } = this.store?.get('rules') ?? {};
     this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits, own: this.store?.get('own') ?? [], ltOff: this.ltOff() });
     this.listed = false;
+    this.listFailed = false;
     if (this.tab === 'settings') this.askRules();
+  }
+
+  /** The user asks for a check. */
+  askCheck() {
+    if (this.store?.get('general').checking) this.checkNow();
+    else this.toast('Checking is off in this browser.');
   }
 
   /** Checks all lines of all open notes, because one worker serves them all. */
@@ -382,9 +398,15 @@ export class Plugin extends AppPlugin {
     if (this.tab === 'settings') this.render();
   }
 
+  /** Gives the underlines the colour of the settings. */
+  paint() {
+    if (this.store) this.underlines?.paint(this.store.get('general').underline);
+  }
+
   /** Saves a general setting. @param {Partial<Entries['general']>} change */
   general(change) {
     this.save('general', (old) => ({ ...old, ...change }));
+    if ('underline' in change) this.paint();
     if ('undecided' in change) this.checker?.refresh();
     if ('checking' in change) this.toast(`Checking is ${change.checking ? 'on' : 'off'} in this browser.`);
     if ('checking' in change || 'languageTool' in change) this.checkNow();
@@ -431,6 +453,8 @@ export class Plugin extends AppPlugin {
   importAll(text) {
     if (this.unloaded || !this.store) return;
     const result = this.store.importAll(text);
+    // Also after an error: the browser can keep a part of the file.
+    this.paint();
     if ('ok' in result) {
       this.imported = 'Prose imported all settings.';
       for (const old of [this.reset, this.unsaved, this.stoppedOwn]) old.clear();
@@ -490,9 +514,9 @@ export class Plugin extends AppPlugin {
     ];
   }
 
-  /** Gets the rules for the present configuration. If the worker does not answer, the next redraw asks again. */
+  /** Gets the rules for the present configuration. If the worker does not answer, only the user or a changed setting asks again. */
   async askRules() {
-    if (this.asking || this.listed) return;
+    if (this.asking || this.listed || this.listFailed) return;
     this.asking = true;
     /** @type {import('./src/worker-client.js').List | null} */
     let answer;
@@ -503,8 +527,8 @@ export class Plugin extends AppPlugin {
     } while (!this.listed);
     this.asking = false;
     this.listed = Boolean(answer);
-    if (!answer) return;
-    this.rules = new Map(answer.rules.map((rule) => [rule.id, rule]));
+    this.listFailed = !answer;
+    if (answer) this.rules = new Map(answer.rules.map((rule) => [rule.id, rule]));
     this.render();
   }
 
@@ -545,6 +569,7 @@ export class Plugin extends AppPlugin {
     const id = panel?.getActiveRecord()?.guid;
     if (!id) return;
     this.activeId = id;
+    this.lastPanel = panel.getId();
     this.render();
   }
 
@@ -555,11 +580,9 @@ export class Plugin extends AppPlugin {
   async read(noteId) {
     if (!this.store?.get('general').checking || !this.shown().has(noteId)) return null;
     const record = this.data.getRecord(noteId);
-    if (!record) throw new Error('Thymer did not give the note.');
+    if (!record) throw new Error('no note');
     // getLineItems also returns the lines of embedded notes. They belong to other notes.
-    const all = await within(record.getLineItems(false));
-    if (all === 'timeout') throw new Error('Thymer did not answer, so the note was not read.');
-    const items = all.filter((i) => i.record.guid === noteId);
+    const items = (await sdk(record.getLineItems(false))).filter((i) => i.record.guid === noteId);
     // It gives all lines of one depth before the next, and the lines of a section stand under its heading.
     const ids = new Set(items.map((i) => i.guid));
     /** The lines under each line, and under null those of the note itself. @type {Map<string | null, typeof items>} */
@@ -629,23 +652,28 @@ export class Plugin extends AppPlugin {
   /** Writes the changes, and says how many findings got them. @param {'applied' | 'reverted'} what @param {Change[]} changes @param {number} skipped @param {(result: import('./src/writer.js').Result) => void} keep */
   async act(what, changes, skipped, keep) {
     this.acting++;
-    this.render();
-    const result = await /** @type {NonNullable<typeof this.writer>} */ (this.writer).apply(changes);
-    if (this.unloaded) return;
-    this.acting--;
-    keep(result);
-    skipped += result.skipped;
-    const lost = result.lost.length;
-    this.notice = [
-      ...(lost ? [`${lost} edit${lost === 1 ? '' : 's'} came at the same moment and ${lost === 1 ? 'was' : 'were'} replaced. "Revert last change" brings ${lost === 1 ? 'it' : 'them'} back.`] : []),
-      `${result.applied} fix${result.applied === 1 ? '' : 'es'} ${what}, ${skipped} skipped.`,
-      ...(result.unknown ? [`${result.unknown} may not have ${what === 'applied' ? 'applied' : 'been reverted'}.`] : []),
-      ...(skipped ? ['A fix is skipped if the text changed, if no safe fix exists, or if Thymer does not answer.'] : []),
-      ...(what === 'applied' && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []),
-    ].join(' ');
-    if (lost || !this.panelOpen()) this.toast(this.notice);
-    for (const id of new Set(changes.map((c) => c.noteId))) if (this.shownIds.has(id)) this.checker?.touch(id, { now: true });
-    this.render();
+    this.notice = '';
+    try {
+      this.render();
+      const result = await /** @type {NonNullable<typeof this.writer>} */ (this.writer).apply(changes);
+      if (this.unloaded) return;
+      keep(result);
+      skipped += result.skipped;
+      const lost = result.lost.length;
+      this.notice = [
+        ...(lost ? [`${lost} edit${lost === 1 ? '' : 's'} came at the same moment and ${lost === 1 ? 'was' : 'were'} replaced. "Revert last change" brings ${lost === 1 ? 'it' : 'them'} back.`] : []),
+        `${result.applied} fix${result.applied === 1 ? '' : 'es'} ${what}, ${skipped} skipped.`,
+        ...(result.unknown ? [`${result.unknown} may not have ${what === 'applied' ? 'applied' : 'been reverted'}.`] : []),
+        ...(skipped ? ['A fix is skipped if the text changed, if no safe fix exists, or if Thymer does not answer.'] : []),
+        ...(what === 'applied' && result.undo.length ? ['Ctrl+Z does not undo it reliably. Use "Revert last change".'] : []),
+      ].join(' ');
+      if (lost || !this.panelOpen()) this.toast(this.notice);
+      for (const id of new Set(changes.map((c) => c.noteId))) if (this.shownIds.has(id)) this.checker?.touch(id, { now: true });
+    } finally {
+      // Also after an error, or "Revert last change" would stay off until the reload.
+      this.acting--;
+      this.render();
+    }
   }
 
   /** Whether the panel shows our type. A test copy of this plugin has the same type, but another ID. @param {PluginPanel} panel */
@@ -688,12 +716,12 @@ export class Plugin extends AppPlugin {
     if (this.panelOpen()) this.takeFocus();
   }
 
-  /** Puts the focus on the first button of the panel. */
+  /** Puts the focus on the first button of the panel that works. */
   takeFocus() {
     // The command palette gives the focus back to the note when it closes.
     setTimeout(() => {
       const element = !this.unloaded && this.panelOpen() && this.panel?.getElement();
-      const [button] = (element && element.querySelector(':scope > .prose-host')?.shadowRoot?.querySelectorAll('button')) || [];
+      const button = [...(element && element.querySelector(':scope > .prose-host')?.shadowRoot?.querySelectorAll('button')) || []].find((b) => !b.disabled);
       if (!this.entering || !element || !button) return;
       this.entering = false;
       // The editor of Thymer takes the focus back, unless it goes to a text field. From there it can go on.
@@ -705,9 +733,10 @@ export class Plugin extends AppPlugin {
     }, 0);
   }
 
-  /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note. @param {string} noteId @param {string | null} lineId */
+  /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note, at best the one that had the focus last. @param {string} noteId @param {string | null} lineId */
   async jump(noteId, lineId) {
-    const panel = this.ui.getPanels().find((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
+    const panels = this.ui.getPanels().filter((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
+    const panel = panels.find((p) => p.getId() === this.lastPanel) ?? panels[0];
     if (!panel) return this.toast('Open the note first.');
     try {
       // For the title, the first line of the note: navigateTo scrolls only to a line, and the title stands above it.
@@ -780,6 +809,7 @@ export class Plugin extends AppPlugin {
     const rules = this.rules && [...this.rules.values()];
     renderSettings(root, {
       notices: this.notices(),
+      failed: this.listFailed,
       groups: rules && Object.entries(PROSE_GROUPS).filter(([id]) => id !== 'own').map(([id, title]) => ({ id, title, state: groupState(state[id]), rules: rules.filter((r) => r.group === id) })),
       limits: Object.entries(LIMITS).map(([name, { label }]) => ({ name, label, value: values[/** @type {keyof typeof LIMITS} */ (name)] })),
       general,
@@ -788,6 +818,8 @@ export class Plugin extends AppPlugin {
       allowed,
       dismissed: dismissed.length,
       imported: this.imported,
+      notice: this.notice,
+      waiting: this.acting > 0,
     }, this.panelActions);
   }
 

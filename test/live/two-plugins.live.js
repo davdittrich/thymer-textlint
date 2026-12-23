@@ -241,6 +241,13 @@ export default async function (session) {
     const styles = await session.evaluate((id) => ['prose-issue', 'lt-issue'].map((name) => window.proseCards.style(name, id)), ids[MIDDLE]);
     console.log(`both underlines on "${ours.text}": ${styles.join(' | ')}`);
     assert.deepEqual(styles, ['underline dashed rgb(26, 115, 232)', 'underline wavy rgb(217, 48, 37)']);
+    const colour = (value) => session.evaluate((underline, id) => {
+      window.proseTest.general({ underline });
+      return ['prose-issue', 'lt-issue'].map((name) => window.proseCards.style(name, id));
+    }, value, ids[MIDDLE]);
+    assert.deepEqual(await colour('#008000'), ['underline dashed rgb(0, 128, 0)', 'underline wavy rgb(217, 48, 37)'], 'the underline of Prose alone has the chosen colour');
+    assert.deepEqual(await colour('#1a73e8'), styles);
+    console.log('another colour from the settings: Prose follows at once, LT keeps its own');
 
     console.log('one word, both cards');
     assert.equal((await places('window'))[0], 'above', 'in the middle, both cards are open');

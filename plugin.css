@@ -1,6 +1,6 @@
-/* The underlines. LT's are red and wavy, and both show on one word. */
+/* The underlines. LT's are red and wavy, and both show on one word. The user can choose the colour in the settings. */
 ::highlight(prose-issue) {
-  text-decoration: underline dashed #1a73e8;
+  text-decoration: underline dashed var(--prose-underline, #1a73e8);
   text-decoration-skip-ink: none;
 }
 /* The card at an underlined word. LT's code puts it into the body and places it. The rules for position and size are those of LT's card. */

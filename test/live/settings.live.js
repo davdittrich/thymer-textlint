@@ -115,7 +115,19 @@ export default async function (session) {
     await finds('any.comma-count');
     assert.equal((await focused()).name, 'Commas in a German sentence');
 
+    console.log('the colour of the underlines');
+    // A colour field opens a window of the system, so this sets the value as the browser does after it.
+    await session.evaluate((label) => {
+      const input = [...document.querySelector('.prose-host').shadowRoot.querySelectorAll('label')].find((l) => l.firstChild.data === label).querySelector('input');
+      input.value = '#008000';
+      input.dispatchEvent(new Event('change'));
+    }, 'Colour of the underlines');
+    const colour = () => session.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--prose-underline'));
+    assert.equal(await colour(), '#008000');
+
     await reload(session);
+    await until(async () => await colour() === '#008000', 'the page has the chosen colour after the reload');
+    console.log('  the page has the chosen colour, also after a reload');
     await show(session, note);
     await session.evaluate(() => window.proseTest.open());
     await finds('any.comma-count');
