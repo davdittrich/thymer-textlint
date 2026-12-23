@@ -43,14 +43,21 @@ test('checks an opened note once, after 300 ms', async () => {
   assert.deepEqual(log.requests, [{ language: 'en', lines: [{ id: 'title', text: 'Title' }, { id: 'l1', text: 'We utilize it.' }] }]);
   const [[id, [finding]]] = log.findings;
   assert.deepEqual([id, finding.recordId, finding.lineId, finding.matchedText, finding.ruleId, finding.categoryId], ['n1', 'n1', 'l1', 'utilize', 'en.utilize', 'wordy']);
-  assert.deepEqual(log.states, [['checking', null], ['checking', 'en'], ['done', 'en']].map(([kind, language]) => ['n1', { kind, language, detail: { skipped: [], failedRules: [], noteRulesOff: false } }]));
+  assert.deepEqual(log.states, [['checking', null], ['checking', 'en'], ['done', 'en']].map(([kind, language]) => ['n1', { kind, language, detail: { skipped: [], failedRules: [], noteRulesOff: false, empty: !language } }]));
+});
+
+test('says whether the note has text besides its title', async () => {
+  for (const [lines, empty] of [[[], true], [[line('l1', ' ')], true], [[line('l1', '', { type: 'block' }), line('c1', 'x = 1', { parentId: 'l1' })], true], [[line('l1', 'Milk.')], false]]) {
+    const { log } = await opened({ note: { title: 'Title', lines } });
+    assert.deepEqual([log.states.at(-1)[1].kind, log.states.at(-1)[1].detail.empty], ['done', empty]);
+  }
 });
 
 test('an opened note has a state from the first moment, and an edit gives it no new one', async () => {
   for (const [checking, kind] of [[true, 'checking'], [false, 'off']]) {
     const { checker, log } = setup({ settings: { checking } });
     checker.touch('n1');
-    assert.deepEqual(log.states, [['n1', { kind, language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false } }]]);
+    assert.deepEqual(log.states, [['n1', { kind, language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false, empty: true } }]]);
     checker.touch('n1');
     assert.equal(log.states.length, 1);
   }
@@ -166,7 +173,7 @@ test('skips only the line that hangs, and the next check does not send its text 
   const { checker, clock, log } = await opened({ note, check: hangs });
   assert.deepEqual(log.requests.map((r) => r.lines.length), [20, 5, 0, 1, 1, 1, 1, 1]);
   assert.equal(log.findings.at(-1)[1].length, 24);
-  assert.deepEqual(log.states.at(-1)[1], { kind: 'done', language: 'en', detail: { skipped: ['l22'], failedRules: [], noteRulesOff: false } });
+  assert.deepEqual(log.states.at(-1)[1], { kind: 'done', language: 'en', detail: { skipped: ['l22'], failedRules: [], noteRulesOff: false, empty: false } });
 
   // Also not from another line.
   note.lines[3] = line('l3', 'HANG');
@@ -493,7 +500,7 @@ test('no answer for the whole note: its rules stay off until refresh(), the stat
   whole = async () => null;
   await edit(it, () => { lines.push(line('l2', 'Plain.')); });
   assert.deepEqual([it.log.requests.slice(1).map(texts), it.log.notes.length, shown()], [[['Plain.'], []], 2, ['en.utilize']]);
-  assert.deepEqual(it.log.states.at(-1)[1], { kind: 'done', language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: true } });
+  assert.deepEqual(it.log.states.at(-1)[1], { kind: 'done', language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: true, empty: false } });
   await edit(it, () => { lines.push(line('l3', 'Also plain.')); });
   assert.deepEqual([it.log.notes.length, it.log.states.at(-1)[1].detail.noteRulesOff], [2, true]);
   // Also not after the note was closed and opened again.

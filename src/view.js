@@ -403,7 +403,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
     ...messages,
     el(doc, 'h2', title),
     ...(state.kind === 'error' ? [] : [el(doc, 'p', status(state, groups))]),
-    ...(state.kind === 'done' && !state.language ? [el(doc, 'p', 'Which language does this note have? Until you choose one, only the rules for all languages check it.')] : []),
+    ...(state.kind === 'done' && !state.language && !state.detail.empty ? [el(doc, 'p', 'Which language does this note have? Until you choose one, only the rules for all languages check it.')] : []),
     ...tools,
     ...(lines.length ? [el(doc, 'p', `Not checked, because the line has more than ${MAX_LENGTH.toLocaleString('en')} characters or got no answer:`), ...lines] : []),
     ...(failedRules.length ? [el(doc, 'p', `These rules failed. They stay off until "Check this note": ${failedRules.join(', ')}`)] : []),

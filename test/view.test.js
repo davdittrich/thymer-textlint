@@ -42,6 +42,10 @@ test('asks for the language of an undecided note', () => {
   assert.equal(text(draw(undecided('off'))), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change | Settings`);
 });
 
+test('asks for no language while the note has no text', () => {
+  assert.equal(text(draw({ state: { ...state('done', { empty: true }), language: null } })), `My note | Undecided language: 0 findings | ${BUTTONS}`);
+});
+
 test('the language of the note is a list with the choice of the user, and a redraw keeps its focus', () => {
   const chosen = [];
   const actions = { ...none, onLanguage: (language) => chosen.push(language) };

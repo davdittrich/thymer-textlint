@@ -24,10 +24,10 @@ const KEEP_LENGTH = 80;
 /** level: the heading size, or 0. depth: the number of parents in the note. @typedef {import('thymer-languagetool/src/text.js').RawLine & { level: number, depth: number }} RawLine */
 /** @typedef {import('thymer-languagetool/src/text.js').NoteInput & { lines: RawLine[] }} NoteInput */
 /**
- * skipped: the lines that are not checked. failedRules: the rules that threw an error. noteRulesOff: the rules for the whole note got no answer.
+ * skipped: the lines that are not checked. failedRules: the rules that threw an error. noteRulesOff: the rules for the whole note got no answer. empty: no text was read besides the title.
  * error: the text for `error`.
  * @typedef {{ kind: 'off' | 'checking' | 'done' | 'error', language: import('./words.js').Language,
- *   detail: { skipped: string[], failedRules: string[], noteRulesOff: boolean, error?: string } }} State
+ *   detail: { skipped: string[], failedRules: string[], noteRulesOff: boolean, empty: boolean, error?: string } }} State
  */
 /**
  * checked: `findings` belong to these segments. Until then, they are those of the text before. whole: the findings of the rules for the whole note.
@@ -205,7 +205,7 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     const old = () => note.run !== mine;
     const show = () => pass(noteId, note);
     const state = (/** @type {State['kind']} */ kind, /** @type {string} */ error = '') => onState(noteId, {
-      kind, language: note.language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), ...(error && { error }) },
+      kind, language: note.language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), empty: ![...note.lines.keys()].some((id) => id !== TITLE), ...(error && { error }) },
     });
     /** Whether an answer came for this check. @param {Line[]} lines */
     const send = async (lines) => {
@@ -330,7 +330,7 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     const note = known ?? { timer: null, raw: [], lines: new Map(), language: null, kept: null, run: null, changed: false };
     notes.set(noteId, note);
     // The panel shows the note while its first check waits.
-    if (!known) onState(noteId, { kind: settings().checking ? 'checking' : 'off', language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false } });
+    if (!known) onState(noteId, { kind: settings().checking ? 'checking' : 'off', language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false, empty: true } });
     if (note.run) note.changed = true;
     else if (now) run(noteId, note);
     else note.timer ??= clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
