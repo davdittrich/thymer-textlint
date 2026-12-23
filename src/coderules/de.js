@@ -1,6 +1,6 @@
 // @ts-check
 // The code rules for German. Each one gives the places of one problem, and rules/manual/de.json has its message. The word lists and numbers are those of text-cli 0.7.0, and from `connectorPile` on those of humanizer-de 0d6f4f9e.
-import { beginning, latin, sentences, withoutLinks } from '../words.js';
+import { beginning, isRead, latin, sentences, withoutLinks } from '../words.js';
 import { whole } from './any.js';
 import { even, isItem, isParagraph, markLine, parts, plain, WORD } from './shared.js';
 
@@ -110,7 +110,7 @@ export const searchAddress = (line) => [...line.matchAll(/(?:https?:\/\/)?(?:www
 
 /** humanizer-de 29. The mark is the last word. @param {NoteLine[]} lines */
 export function cutOff(lines) {
-  const line = beginning(lines).filter(({ text }) => text === null || text.trim()).at(-1);
+  const line = lines.filter(({ text }) => text === null || text.trim()).at(-1);
   const text = line?.text?.trimEnd() ?? '';
   const found = placesOf(text, WORD);
   const end = found.at(-1);
@@ -152,7 +152,7 @@ export const colonHeadings = (lines) => from(2, beginning(lines).filter(({ type,
 export function evenParagraphs(lines) {
   const read = beginning(lines).filter((line) => isParagraph(line) && line.text?.trim());
   const sizes = read.map(({ text }) => parts(/** @type {string} */ (text), 'de').length);
-  return sizes.length >= 4 && Math.min(...sizes) >= 2 && Math.max(...sizes) - Math.min(...sizes) <= 2 ? markLine(read[0]) : [];
+  return isRead(lines) && sizes.length >= 4 && Math.min(...sizes) >= 2 && Math.max(...sizes) - Math.min(...sizes) <= 2 ? markLine(read[0]) : [];
 }
 
 /** The first words that are no subject: the word list of rhythm_lint.py. */

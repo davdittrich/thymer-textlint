@@ -29,7 +29,7 @@ export function unmatchedPair(text) {
   const open = new Map([...PAIRS.values(), ...INWARDS.values()].map((end) => [end, []]));
   for (const { 0: mark, index } of text.matchAll(MARK)) {
     const end = PAIRS.get(mark) ?? INWARDS.get(mark);
-    if (!open.get(mark)?.pop() && end) open.get(end)?.push({ offset: index, lone: INWARDS.has(mark) });
+    if (!open.get(mark)?.pop() && end && !(mark === '"' && /[\p{L}\p{N}]/u.test(text[index - 1] ?? ''))) open.get(end)?.push({ offset: index, lone: INWARDS.has(mark) });
   }
   return [...open.values()].flat().filter((o) => !o.lone).map(({ offset }) => ({ offset, length: 1 }));
 }

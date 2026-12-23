@@ -1,6 +1,6 @@
 // @ts-check
 // The checks of slopless 0.2.42 that need code, with its word lists and numbers. rules/manual/en.json has their messages.
-import { beginning, firstWord } from '../words.js';
+import { beginning, firstWord, isRead } from '../words.js';
 import { whole } from './any.js';
 import { isParagraph, markLine, parts, plain, withHidden } from './shared.js';
 import { THIN } from './thinness.js';
@@ -204,8 +204,10 @@ const notes = new WeakMap();
 function paragraphs(lines) {
   const known = notes.get(lines);
   if (known) return known;
-  const filled = beginning(lines).filter(({ text }) => text?.trim());
-  const found = filled.flatMap(({ id, type, text }, i) => (type === 'heading' ? [] : [{ id, first: (filled[i - 1]?.type ?? 'heading') === 'heading', last: (filled[i + 1]?.type ?? 'heading') === 'heading', sentences: parts(text ?? '', 'en').map((s) => ({ ...s, ...view(s.text) })) }]));
+  const read = beginning(lines);
+  const filled = read.filter(({ text }) => text?.trim());
+  const next = lines.slice(read.length).find(({ text }) => text?.trim());
+  const found = filled.flatMap(({ id, type, text }, i) => (type === 'heading' ? [] : [{ id, first: (filled[i - 1]?.type ?? 'heading') === 'heading', last: ((filled[i + 1] ?? next)?.type ?? 'heading') === 'heading', sentences: parts(text ?? '', 'en').map((s) => ({ ...s, ...view(s.text) })) }]));
   notes.set(lines, found);
   return found;
 }
@@ -269,10 +271,11 @@ const COMPRESSION = /the (?:whole trick|core fact|useful part|important part|pra
 /** @param {NoteLine[]} lines */
 export function boilerplateConclusion(lines) {
   const all = paragraphs(lines).flatMap(({ id, sentences }) => sentences.map((s) => ({ id, s })));
+  const end = isRead(lines) ? all.length - 3 : all.length;
   return all.filter(({ s }, i) => {
     const text = clean(s, /^(?:(?:ultimately|overall|in the end|in short), |and |but )/);
     const { low, w, words } = text;
-    const atEnd = i >= all.length - 3 && ((words.length <= 12 && FORMULA_CLOSE.test(w)) || (FRAME_CLOSE.test(w) && !isConcrete(text)) || (/most important|deepest|powerful/.test(low) && /insight|reason|idea|step|method/.test(low)) || AUTHORITY_CLOSE.test(low));
+    const atEnd = i >= end && ((words.length <= 12 && FORMULA_CLOSE.test(w)) || (FRAME_CLOSE.test(w) && !isConcrete(text)) || (/most important|deepest|powerful/.test(low) && /insight|reason|idea|step|method/.test(low)) || AUTHORITY_CLOSE.test(low));
     return atEnd || /the practical response is plain|^the basic rule is simple\.?$/.test(low) || (COMPRESSION.test(low) && !isConcrete(text));
   }).flatMap(({ id, s }) => markOf(id, s));
 }
@@ -338,9 +341,8 @@ function isEvidenceLimit(a, b) {
   const head = a.w.match(EVIDENCE_CLAIM)?.[1].trim();
   const [, pronoun, rest] = b.w.match(/^ (it|that|this|these|they|those) (.*)$/) ?? [];
   if (!head || !pronoun) return false;
-  const fits = PLURAL.test(head) === pronoun.startsWith('the') || PLURAL.test(head) === (pronoun === 'those');
   const same = PLURAL.test(head) === /^the|^those/.test(pronoun);
-  return (fits && same && TELLS_LITTLE.test(rest)) || ((same || head === 'data') && NO_VERDICT.test(rest) && !/\d/.test(b.low) && !isCorrection(b));
+  return (same && TELLS_LITTLE.test(rest)) || ((same || head === 'data') && NO_VERDICT.test(rest) && !/\d/.test(b.low) && !isCorrection(b));
 }
 
 /** @param {View} a @param {View} b */
@@ -368,8 +370,10 @@ const ADVERBS = `(?:${ADVERB})*(?!${ADVERB})`;
 const DO_NOT = "(?:(?:do|does|did) not |(?:don't|doesn't|didn't) )";
 const ACT_NOT = `(?:(?:do|does|did) not |${any("don't doesn't didn't can't couldn't hadn't hasn't haven't mightn't mustn't needn't shan't shouldn't won't wouldn't")})`;
 const NEGATION = any("not never isn't aren't wasn't weren't don't doesn't didn't can't couldn't hadn't hasn't haven't mightn't mustn't needn't shan't shouldn't won't wouldn't cannot");
-const CONNECTOR = any('because if since though until when while');
-const CONNECTORS = new Set(split('because if since though until when while after'));
+const JOINING = 'because if since though until when while';
+const CONNECTOR = any(JOINING);
+const HAS_CONNECTOR = one(JOINING);
+const CONNECTORS = new Set(split(`${JOINING} after`));
 const PRONOUN_IS = '(?:i am|(?:he|she|this|that) is|it (?:is|was)|they (?:are|were)|(?:you|we) are) ';
 /** The subject before a negated verb: one to eight words. @param {string} not */
 const subject = (not) => `((?:(?!${not})[^ |]+ ){1,8}?)${not}`;
@@ -402,7 +406,7 @@ function isStaged(a, b, text) {
   const { who = '', rest = '' } = negated(full(a)) ?? {};
   if ((a.words.length <= 6 && b.words.length <= 6) || FRAMING.test(` ${who}`) || FRAMING.test(` ${rest.split(' ').slice(0, 4).join(' ')} `)) return true;
   const next = full(b);
-  const reason = one('because if since though until when while').test(a.w);
+  const reason = HAS_CONNECTOR.test(a.w);
   return !(RELATES.test(next) || (!a.w.includes(' caused ') && next.includes(' caused by ')) || (reason && (EXPLAINS.test(next) || digits(b) + count(b, QUANTITY) > 0 || TIME.test(next))) || (EXPLAINS.test(next) && hasReference(a, b, text)));
 }
 
@@ -449,7 +453,7 @@ function isInlineReframe(s) {
   if (at < 0) return false;
   if (/^ not because .* but because /.test(w) && ABSTRACT.test(w)) return true;
   const after = ` ${words.slice(at + 1).map(({ key }) => key).join(' ')} `;
-  if (one('because if since though until when while').test(after)) return false;
+  if (HAS_CONNECTOR.test(after)) return false;
   if (own?.rest.startsWith('just ') && (own.rest.includes(` ${own.who}${own.verb} `) || own.rest.includes(` it ${own.verb} `))) return true;
   if (words[at].key !== 'not' || ABOUT_TEXT.test(w) || /^ (?:all|any|every|only|too) /.test(after)) return false;
   const isAbstract = ABSTRACT.test(w);
@@ -490,7 +494,7 @@ function isPairReframe(a, b) {
   const next = second.replace(/^ instead /, ' ');
   // "The board did not vote. It set the policy."
   const actor = own?.short && /^\S+ing /.test(own.rest) ? own.who : first.match(ACTED_NOT)?.[1];
-  const rest = actor && a.words.length <= 14 && !one('because if since though until when while').test(first) && calmNext ? afterSubject(actor, next, /^ (?:they|it|he|she) /) : undefined;
+  const rest = actor && a.words.length <= 14 && !HAS_CONNECTOR.test(first) && calmNext ? afterSubject(actor, next, /^ (?:they|it|he|she) /) : undefined;
   if (rest && SETS_POLICY.test(rest)) return true;
   if (b.text.endsWith(':')) return false;
   if (rest && ACTS.test(rest)) return true;
@@ -498,7 +502,7 @@ function isPairReframe(a, b) {
   const text = `${a.text} ${b.text}`;
   if (STAGED_PAIRS.some((re, i) => re.test(both) && (i !== 2 || !/\d/.test(text)))) return true;
   if (SAME_VERB.test(both) && (calmNext || b.words.every(({ key }) => !CONNECTORS.has(key) || (!calm && a.w.includes(` ${key} `))))) return true;
-  if (own && /(?:^| )(?:agent|assistant|engine|model|system|tool) $/.test(own.who) && /^\S+ing /.test(own.rest) && NEVER_MET.test(second) && b.words.length <= 10 && !one('because if since though until when while').test(second)) return true;
+  if (own && /(?:^| )(?:agent|assistant|engine|model|system|tool) $/.test(own.who) && /^\S+ing /.test(own.rest) && NEVER_MET.test(second) && b.words.length <= 10 && !HAS_CONNECTOR.test(second)) return true;
   if (/^ not (?:a|an|the) /.test(first) && a.words.length <= 8 && (STARTS_PRONOUN.test(second) || /^ (?:a|an|the) /.test(second))) return true;
   if (/^ the problem is not | not the problem $/.test(first) && b.words.length <= 8 && / (?:is|was|are|were) $/.test(second)) return true;
   const was = first.match(NO_LONGER)?.[1].replace(/\S+ $/, '');
@@ -1060,8 +1064,10 @@ export const semanticThinness = sentencesThat((s) => {
 
 /** Each term that has a word, and whether the note has it. @param {NoteLine[]} lines @param {string[]} list */
 function termsIn(lines, list) {
-  const all = beginning(lines).map(({ text }) => view(plain(text ?? '')).w).join('|');
-  return list.map((term) => ({ term: `"${term}"`, w: view(term).w })).filter(({ w }) => w.trim()).map(({ term, w }) => ({ term, has: all.includes(w) }));
+  if (!isRead(lines)) return [];
+  const words = (/** @type {string} */ text) => view(text.replaceAll('-', ' '));
+  const all = lines.map(({ text }) => words(text ?? ''));
+  return list.map((term) => ({ term: `"${term}"`, ...words(term) })).filter(({ words }) => words.length).map(({ term, w, low }) => ({ term, has: all.some((line) => line.w.includes(w) && line.low.includes(low)) }));
 }
 /** @param {ReturnType<typeof termsIn>} all */
 const missing = (all) => all.filter(({ has }) => !has).map(({ term }) => term).join(', ');

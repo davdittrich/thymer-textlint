@@ -115,3 +115,5 @@ export function beginning(lines) {
   let size = 0;
   return lines.filter(({ text }) => (size += text?.length ?? 0) <= READ);
 }
+/** Whether a rule reads all prose of the note. If not, it says nothing about its end, or about what it lacks. A skipped line, as one over 5,000 characters, has no text. @param {{ type: string, text: string | null }[]} lines */
+export const isRead = (lines) => beginning(lines).length === lines.length && !lines.some(({ type, text }) => text === null && /^(?:text|task|heading|quote|[ou]list|table-cell)$/.test(type));

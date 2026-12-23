@@ -1,6 +1,6 @@
 // @ts-check
 // The 17 checks of slop.py in remove-slop-skill (3006c5d5), with its word lists and numbers. rules/manual/any.json and de.json have their messages.
-import { beginning, withoutLinks } from '../words.js';
+import { beginning, isRead, withoutLinks } from '../words.js';
 import { whole } from './any.js';
 import { even, isItem, isParagraph, markLine, parts, plain, withHidden, WORD } from './shared.js';
 
@@ -174,7 +174,7 @@ export function evenList(lines) {
       sizes.push((texts[i].match(WORD)?.length ?? 0) + Number(read[i].type === 'olist'));
     }
     i--;
-    if ([3, 5, 7, 10].includes(count) && Math.min(...sizes) > 0 && Math.max(...sizes) <= 1.5 * Math.min(...sizes)) found.push(...markLine(read[start]));
+    if ((i + 1 < read.length || isRead(lines)) && [3, 5, 7, 10].includes(count) && Math.min(...sizes) > 0 && Math.max(...sizes) <= 1.5 * Math.min(...sizes)) found.push(...markLine(read[start]));
   }
   /** The first place of an expression in the note. @param {RegExp} re */
   const place = (re) => {

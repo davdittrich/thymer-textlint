@@ -975,3 +975,33 @@ test('slopless: the lists of terms are empty at first, and one finding names wha
   assert.deepEqual([recommended(0), recommended(1)], [[], []]);
   assert.match(recommended(2)[0], /1 .*2/);
 });
+
+test('unmatched pair: a mark of inches opens no pair', () => {
+  assert.deepEqual(marks(unmatchedPair, 'de')('Ein 27" Monitor steht hier.'), []);
+});
+
+test('slopless terms: a term with signs in an address or a quotation counts as present', () => {
+  const run = (text, term) => slopless.requiredTerms(note(text), { ...FIRST, requiredTerms: [term] }, 'en').length;
+  for (const [text, term] of [['We use Node.js here.', 'Node.js'], ['See example.com today.', 'example.com'], ['It is in src/old/api now.', 'src/old/api'], ['Der „Wert“ zählt.', 'Wert'], ['We drink green-tea.', 'green tea']]) assert.equal(run(text, term), 0, term);
+  assert.equal(run('We use Node.js here.', 'Node js'), 1);
+});
+
+test('a note that is longer than the rules read: no finding about its end or about what it lacks', () => {
+  // 22 lines of 4,500 characters are 99,000, and a line of 10,000 more is after the cut.
+  const filler = (n) => Array(n).fill('word '.repeat(900));
+  const rest = 'word '.repeat(2000);
+  const two = 'Es regnet. Es stürmt.';
+  assert.deepEqual(placesIn(german.cutOff, ...filler(21), 'Die Gründung der Stadt war', rest, 'Ende.'), []);
+  assert.deepEqual(placesIn(slopless.falseQuestion, ...filler(22), 'Isn’t that the whole point?', rest), []);
+  assert.deepEqual(placesIn(slopless.affirmationClosers, ...filler(22), 'We go, and that’s the key.', rest), []);
+  assert.equal(placesIn(slopless.falseQuestion, ...filler(22), 'Isn’t that the whole point?', `# ${rest}`).length, 1, 'a heading after the cut ends the section');
+  assert.deepEqual(placesIn(slopless.boilerplateConclusion, ...filler(22), 'Ultimately, this is the point of it.', rest), []);
+  assert.deepEqual(placesIn(german.evenParagraphs, two, two, two, two, `# ${'word '.repeat(20000)}`, 'Es taut.'), []);
+  const items = (n) => list('ulist', ...Array(n).fill(`So ${'gut '.repeat(4899)}`));
+  assert.deepEqual(places(slop.evenList, items(8), 'de'), []);
+  assert.equal(places(slop.evenList, [...list('ulist', 'So gut', 'So gut', 'So gut'), ...note(...filler(22), rest)], 'de').length, 1, 'a list before the cut');
+  const lacks = (...texts) => slopless.requiredTerms(note(...texts), { ...FIRST, requiredTerms: ['milk'] }, 'en').length;
+  assert.equal(lacks(...filler(22), rest, 'milk'), 0);
+  assert.equal(slopless.requiredTerms([...note('We go.'), { ...note('')[0], id: 'n', text: null }], { ...FIRST, requiredTerms: ['milk'] }, 'en').length, 0, 'a line that was too long to read');
+  assert.equal(lacks('We go.', null), 1, 'an image has no prose');
+});
