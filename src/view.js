@@ -386,7 +386,11 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
   const off = state.kind === 'off';
   const tools = [
     ...part('language', languageChoice, () => [languages(doc, languageChoice, actions)]),
-    ...part('check', '', () => [button(doc, 'Check this note', 'check', () => actions.onCheckNow())]),
+    ...part('check', off, () => {
+      const check = button(doc, 'Check this note', 'check', () => actions.onCheckNow());
+      check.disabled = off;
+      return [check];
+    }),
     ...part('checking', off, () => [button(doc, `Turn checking ${off ? 'on' : 'off'}`, 'checking', () => actions.onGeneral({ checking: off }))]),
     ...part('revert', undoTitle, () => {
       const revert = writing(doc, `Revert last change${undoTitle === null ? '' : ` in "${undoTitle}"`}`, 'revert', () => actions.onRevert());

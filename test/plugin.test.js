@@ -458,6 +458,26 @@ test('checking stays off after a reload, reads no note and starts no worker, unt
   assert.deepEqual(thymer.toasts, ['Checking is off in this browser.', 'Checking is on in this browser.']);
 });
 
+test('while checking is off, "Check this note" says so and starts no check, also if another tab turned it off', async () => {
+  const thymer = start(NOTE);
+  await thymer.plugin.open();
+  await thymer.check();
+  const workers = thymer.workers.length;
+  thymer.storage.setItem('thymer-prose:ws1:general', '{"checking":false}');
+  thymer.press('Check this note');
+  await thymer.command('Prose: Check this note');
+  assert.deepEqual([thymer.toasts, thymer.workers.length, thymer.workers.at(-1).ended], [Array(2).fill('Checking is off in this browser.'), workers, false]);
+});
+
+test('the command "Prose: Open panel" puts the focus on a button that works, also while checking is off', async () => {
+  const thymer = start(NOTE, { storage: fakeStorage([['thymer-prose:ws1:general', '{"checking":false}']]) });
+  const moves = [];
+  thymer.doc.onFocus = (el) => moves.push(el.textContent || el.tagName);
+  await thymer.command('Prose: Open panel');
+  await thymer.check(0);
+  assert.deepEqual(moves, ['INPUT', 'Turn checking on']);
+});
+
 test('the panel says when the browser does not save a setting, until it saves it', async () => {
   const thymer = start(NOTE);
   await thymer.plugin.open();

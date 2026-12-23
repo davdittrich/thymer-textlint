@@ -29,6 +29,7 @@ test('shows each state', () => {
   assert.equal(text(draw({ state: state('checking') })), `My note | English: checking | ${BUTTONS}`);
   assert.equal(text(draw({ state: state('error', { error: 'No answer.' }) })), `No answer. | My note | ${BUTTONS}`);
   assert.equal(text(draw({ state: state('off') })), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change | Settings`);
+  for (const kind of ['off', 'done']) assert.equal(all(draw({ state: state(kind) })).find((e) => e.textContent === 'Check this note').disabled, kind === 'off');
   assert.equal(text(draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.')] }] })), `My note | English: 1 finding | ${BUTTONS} | A (1) | ${STATES} | F. | Go to line | …`);
   assert.equal(text(draw({})), `My note | English: 0 findings | ${BUTTONS}`);
 });

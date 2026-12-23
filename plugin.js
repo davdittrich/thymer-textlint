@@ -226,7 +226,7 @@ export class Plugin extends AppPlugin {
     onFixAll: (picks) => { this.fix(picks); },
     onRevert: () => { this.revert(); },
     onJump: ({ lineId }) => { this.jump(this.activeId ?? '', lineId); },
-    onCheckNow: () => this.checkNow(),
+    onCheckNow: () => this.askCheck(),
     onGeneral: (change) => this.general(change),
     onLanguage: (choice) => this.chooseLanguage(this.activeId ?? '', choice),
     onGroup: (group, value) => this.setGroup(group, value),
@@ -273,7 +273,7 @@ export class Plugin extends AppPlugin {
     // Thymer keeps our panel open while the plugin starts again, and does not call the function above for it.
     this.panel ??= this.ui.getPanels().find((p) => this.showsUs(p)) ?? null;
     this.commands = /** @type {const} */ ([
-      ['Prose: Check this note', () => this.checkNow()],
+      ['Prose: Check this note', () => this.askCheck()],
       ['Prose: Open panel', () => this.enter()],
       ['Prose: Turn checking on or off', () => this.general({ checking: !this.store?.get('general').checking })],
     ]).map(([label, onSelected]) => this.ui.addCommandPaletteCommand({ label, icon: 'check', onSelected }));
@@ -372,6 +372,12 @@ export class Plugin extends AppPlugin {
     this.client?.configure({ rules: PROSE_RULES, groups: PROSE_GROUPS, state, limits, own: this.store?.get('own') ?? [], ltOff: this.ltOff() });
     this.listed = false;
     if (this.tab === 'settings') this.askRules();
+  }
+
+  /** The user asks for a check. */
+  askCheck() {
+    if (this.store?.get('general').checking) this.checkNow();
+    else this.toast('Checking is off in this browser.');
   }
 
   /** Checks all lines of all open notes, because one worker serves them all. */
@@ -707,12 +713,12 @@ export class Plugin extends AppPlugin {
     if (this.panelOpen()) this.takeFocus();
   }
 
-  /** Puts the focus on the first button of the panel. */
+  /** Puts the focus on the first button of the panel that works. */
   takeFocus() {
     // The command palette gives the focus back to the note when it closes.
     setTimeout(() => {
       const element = !this.unloaded && this.panelOpen() && this.panel?.getElement();
-      const [button] = (element && element.querySelector(':scope > .prose-host')?.shadowRoot?.querySelectorAll('button')) || [];
+      const button = [...(element && element.querySelector(':scope > .prose-host')?.shadowRoot?.querySelectorAll('button')) || []].find((b) => !b.disabled);
       if (!this.entering || !element || !button) return;
       this.entering = false;
       // The editor of Thymer takes the focus back, unless it goes to a text field. From there it can go on.
