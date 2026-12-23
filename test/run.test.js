@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
 import vm from 'node:vm';
 import { setImmediate as flush, setTimeout as sleep } from 'node:timers/promises';
 import { closeProgram, connectOrStart, hiddenDesktop, hiddenWeb, open, runClients, startDesktop, startWeb, thymerTarget } from './live/run.js';
@@ -197,6 +198,26 @@ test('gives hot reload back to the plugin that had it, also after a stopped run'
   assert.deepEqual([...page.storage].filter(([key]) => key.startsWith('hotreload-') && page.storage.get(key)), before);
   await sleep(5);
   assert.equal(page.reloads(), 2);
+});
+
+test('gets the answer of a page function also when the browser frees its memory just after the function ends', async () => {
+  const page = fakePage();
+  const session = await openOn(page);
+  setFlagsFromString('--expose-gc');
+  const globals = vm.createContext({ setTimeout, queueMicrotask, collect: vm.runInNewContext('gc') });
+  // As the debugger of Chromium 150, this holds the promise only weakly until its answer is on the way.
+  const weakly = (promise) => {
+    const held = new WeakRef(promise);
+    const { promise: answer, resolve } = Promise.withResolvers();
+    promise.then((value) => resolve(held.deref() ? { result: { value } } : { exceptionDetails: { text: 'Promise was collected' } }));
+    return answer;
+  };
+  page.client.Runtime.evaluate = ({ expression }) => weakly(vm.runInContext(expression, globals));
+  assert.equal(await session.evaluate(async () => {
+    await new Promise((done) => { setTimeout(done, 1); });
+    queueMicrotask(() => collect());
+    return 'the end';
+  }), 'the end');
 });
 
 test('loads the page again only when Thymer has saved its changes', async () => {

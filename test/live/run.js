@@ -262,6 +262,17 @@ async function answerLt({ Network, Fetch }, net) {
 }
 
 /**
+ * Runs in the page, on the answer of a function. The debugger of Chromium 150 holds a promise only weakly. If the browser
+ * frees its memory between the end of the promise and the answer, the debugger says "Promise was collected". So this
+ * keeps the promise until the answer is on its way. A promise that nothing can end still gives that error.
+ */
+const kept = (answer) => {
+  const keep = () => { setTimeout(() => answer); };
+  answer?.then?.(keep, keep);
+  return answer;
+};
+
+/**
  * Runs `fn(plugin, ...args)` in the page, with any loaded plugin as the first argument. The debugger finds the plugins
  * in memory, so this needs no hot reload.
  */
@@ -272,7 +283,7 @@ async function withPlugin({ Runtime }, fn, ...args) {
   const { objects } = await Runtime.queryObjects({ prototypeObjectId: base.objectId });
   const { result, exceptionDetails } = await Runtime.callFunctionOn({
     objectId: objects.objectId,
-    functionDeclaration: `async function (...args) { return (${fn})(this.find((p) => p.data?.createGlobalPlugin && p.getWorkspaceGuid), ...args); }`,
+    functionDeclaration: `function (...args) { return (${kept})((${fn})(this.find((p) => p.data?.createGlobalPlugin && p.getWorkspaceGuid), ...args)); }`,
     arguments: args.map((value) => ({ value })), awaitPromise: true, returnByValue: true,
   });
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text);
@@ -297,7 +308,7 @@ async function enableHotReload(client, evaluate, { timeoutMs, settleMs }) {
 
 /** Runs functions in the page of a debugger client. */
 const evaluator = ({ Runtime }) => async (fn, ...args) => {
-  const { result, exceptionDetails } = await Runtime.evaluate({ expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true });
+  const { result, exceptionDetails } = await Runtime.evaluate({ expression: `(${kept})((${fn})(...${JSON.stringify(args)}))`, awaitPromise: true, returnByValue: true });
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description?.split('\n')[0] ?? exceptionDetails.text);
   return result.value;
 };
