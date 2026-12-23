@@ -50,6 +50,16 @@ test('a rule that "off" names stays in the plugin and is off', () => {
   assert.throws(() => run([['words', 'very']], { decisions: { off: { 'en.very': '9' } } }), /"en\.very" in "off"/);
 });
 
+test('a rule that "on" names is on, also with the replacement of a company', () => {
+  const sources = [source('one', { company: true }), source('two')];
+  const state = (on) => run([['words', 'very', { pattern: 'very', fix: ['too'] }], ['words', 'so']], { sources, last: 'two', decisions: { groupOf: { one: 'weak', two: 'weak' }, replaces: { one: true, two: false }, on } }).rules.en.map((r) => [r.id, r.on, r.fix]);
+  assert.deepEqual(state([]), [['en.very', false, ['too']], ['en.so', false, undefined]]);
+  assert.deepEqual(state(['en.very'])[0], ['en.very', true, ['too']]);
+  assert.throws(() => state(['en.so']), /"en\.so" in "on" of decisions\.json/, 'it has no replacement');
+  assert.throws(() => state(['en.lost']), /"en\.lost" in "on"/);
+  assert.throws(() => state(['en.very', 'en.very']), /"en\.very" in "on"/, 'it is on');
+});
+
 test('a replacement that another rule finds brings the replacements of that rule', () => {
   const entries = [['long', 'in regards to', { pattern: 'in regards to', fix: ['in regard to'] }], ['long', 'in regard to', { pattern: 'in regard to', fix: ['regarding', 'on'] }], ['long', 'regarding', { pattern: 'regarding', fix: ['about'] }]];
   const fixes = (decisions) => run(entries, { decisions: { replaces: { one: true }, ...decisions } }).rules.en.map((r) => [r.fix, r.first]);

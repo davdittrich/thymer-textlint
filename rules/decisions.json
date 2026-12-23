@@ -1283,6 +1283,27 @@
     "lt.en.GERMAN_QUOTES.3": "110 to 120 ms, and only on a line of 5,000 opening quotation marks",
     "lt.en.UNIT_SPACE.3": "100 to 110 ms, and only on a line of 5,000 digits. LanguageTool has it off, so it is off here too"
   },
+  "on": [
+    "en.despite-the-fact-that",
+    "en.in-spite-of-the-fact-that",
+    "en.a-large-number-of",
+    "en.for-the-duration-of",
+    "en.during-the-time-that",
+    "en.the-question-as-to-whether",
+    "en.can-not",
+    "en.as-a-matter-of-fact",
+    "en.previous-to",
+    "en.in-the-vicinity-of",
+    "en.inside-of",
+    "en.preventative",
+    "en.administrate",
+    "en.has-the-ability-to",
+    "en.has-the-capacity-to",
+    "en.make-reference-to",
+    "en.made-reference-to",
+    "en.in-some-cases",
+    "en.take-into-account"
+  ],
   "off": {
     "en.it-is": "8.5 per 100 lines",
     "lt.en.EN_ELLIPSIS.2": "7.0 per 100 lines. It wants \" . . .\" for three dots after a word",
@@ -1580,6 +1601,49 @@
         },
         {}
       ]
+    ],
+    "en.a-large-number-of": [
+      "of the",
+      "of these",
+      "of those",
+      "of them",
+      "of us",
+      "of you",
+      "of which",
+      "of whom",
+      "of my",
+      "of your",
+      "of his",
+      "of her",
+      "of its",
+      "of our",
+      "of their"
+    ],
+    "en.can-not": [
+      "not only",
+      "not just",
+      "not merely",
+      "not simply"
+    ],
+    "en.inside-of": [
+      "the inside",
+      "an inside",
+      "its inside",
+      "his inside",
+      "her inside",
+      "my inside",
+      "your inside",
+      "our inside",
+      "their inside"
+    ],
+    "en.in-some-cases": [
+      "cases of",
+      "cases where",
+      "cases when",
+      "cases in which"
+    ],
+    "en.previous-to": [
+      "the previous"
     ]
   }
 }

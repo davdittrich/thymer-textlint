@@ -58,3 +58,19 @@ test('no replacement of a word or a comma changes the meaning', () => {
   assert.deepEqual(found('de', ['Es erweitert weder die Rechte, noch vermindert es die Gefahr.', 'Sie hat weder angerufen, noch hat sie geschrieben.', 'Sie mag weder Regen, noch Schnee.', 'Das ist weder gut, noch für sie wichtig.']), [[], [], [['Regen']], [['gut']]]);
   assert.deepEqual(found('en', ['Take it incase it rains.', 'We nevertheless met.', 'They procure tools.']), [[], [['even so', 'still']], [['buy', 'get']]]);
 });
+
+test('the rules that a person turned on read right, and leave out what they would break', () => {
+  const rules = built('en').filter((rule) => rule.on);
+  const engine = createEngine({ rules, groups: {}, language: 'en' });
+  const fixed = (/** @type {string} */ text) => engine.lines([text])[0].reduceRight((t, m) => (m.replacements.length ? t.slice(0, m.offset) + m.replacements[0].value + t.slice(m.offset + m.length) : t), text);
+  for (const [text, right] of [
+    ['Despite the fact that it rained, we met.', 'Although it rained, we met.'], ['We met in spite of the fact that it rained.', 'We met although it rained.'],
+    ['We saw a large number of birds.', 'We saw many birds.'], ['She slept for the duration of the film.', 'She slept during the film.'], ['He read during the time that she slept.', 'He read while she slept.'],
+    ['The question as to whether it works is open.', 'Whether it works is open.'], ['We can not wait.', 'We cannot wait.'], ['As a matter of fact, it works.', 'In fact, it works.'],
+    ['It broke previous to the update.', 'It broke before the update.'], ['He lives in the vicinity of the lake.', 'He lives close to the lake.'], ['It is inside of the box.', 'It is inside the box.'],
+    ['Take preventative action.', 'Take preventive action.'], ['They administrate the server.', 'They administer the server.'], ['It has the ability to fly.', 'It can fly.'], ['It has the capacity to grow.', 'It can grow.'],
+    ['Please make reference to the book.', 'Please refer to the book.'], ['He made reference to the book.', 'He referred to the book.'], ['In some cases, it fails.', 'Sometimes, it fails.'], ['Take into account the wind.', 'Consider the wind.'],
+    ['Compare the previous to the current value.', 'Compare the earlier to the current value.'],
+  ]) assert.equal(fixed(text), right);
+  for (const text of ['A large number of the birds left.', 'You can not only walk but also run.', 'Paint the inside of the box.', 'It fails in some cases of flu.', 'It fails in some cases where the disk is full.']) assert.equal(fixed(text), text);
+});

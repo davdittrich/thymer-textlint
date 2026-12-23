@@ -881,6 +881,7 @@ The reader replaces the `<!ENTITY ...>` names of the XML file before it parses t
 - `names`: the ID that a person chose for a rule. If the entry has several rules, the key is the entry, a colon and the ID that the compiler would give.
 - `corrected`: what a reader changes in an entry with a mistake, and why. It is a note for people. A test checks that each entry has a rule.
 - `slow`: a reason why a rule that needs over 100 ms may stay.
+- `on`: the IDs of rules that a person has read and turned on. An independent source flags the phrase, and only a company or a part of LanguageTool that is off gives the replacement. The compiler stops if no rule with this ID is off and has a replacement.
 - `off`: a rule that is off at first, with its findings per 100 lines or a wrong result. It stays in the plugin. The compiler stops if no rule with this ID is on.
 
 **Groups of the lists in stage 1.** [Part 6 of the decisions file](../research-sources-decisions.md#6-group-of-every-list-after-stage-1) has the groups of all later lists:
