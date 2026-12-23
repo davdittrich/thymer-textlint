@@ -2,13 +2,12 @@
 // Finds slow rules: each expression alone, and each complete rule through the real engine, on lines of 5,000 characters without a sentence end.
 // The work runs in a separate thread, because an expression that hangs can only be ended from outside.
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
+import { MAX_LENGTH } from '../src/checker.js';
 
 /** What a rule may need for one line, or for one note, in ms. */
 const LIMIT = 100;
 /** Without an answer for one text in this time, the thread ends. In ms. */
 const HANGS = 2000;
-/** The longest line that the plugin checks. */
-const SIZE = 5000;
 const NOTE = 500;
 const ENGINE = new URL('../src/engine.js', import.meta.url).href;
 
@@ -16,7 +15,7 @@ const ENGINE = new URL('../src/engine.js', import.meta.url).href;
 /** @typedef {{ rule?: Rule, expression?: { source: string, flags: string }, language?: 'en' | 'de' | null, texts: string[], engine: string }} Job */
 /** @typedef {{ worst?: number, error?: string }} Answer worst: after the last text, in ms. An empty answer: one text is done */
 
-const fill = (/** @type {string} */ part) => part.repeat(Math.ceil(SIZE / part.length)).slice(0, SIZE);
+const fill = (/** @type {string} */ part) => part.repeat(Math.ceil(MAX_LENGTH / part.length)).slice(0, MAX_LENGTH);
 const SENTENCE_END = /[.!?…]/;
 /** Marks that open or close something, and the simplest words. The prototype lacked the opening quotation marks: a rule can start again at each of them. */
 const BASE = ['a', 'A', '1', '-', 'a ', '1,', 'a, ', 'was ', 'was quickly ', ...'„“”"\'‘«»‹›()[]{}', '( ', '()', '„“'];

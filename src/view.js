@@ -1,14 +1,14 @@
 // @ts-check
 // Draws the panel from its arguments alone. Each text of a note or a source goes in through textContent, never as HTML.
 import { TITLE } from 'thymer-languagetool/src/text.js';
-import { hasFix, isWhole } from './checker.js';
+import { hasFix, isWhole, MAX_LENGTH } from './checker.js';
 import { isLimit, isList, isShare } from './limits.js';
 import { refusal } from './own.js';
+import { LT_CHOICES } from './store.js';
 
 const LANGUAGES = { en: 'English', de: 'German' };
-/** The setting for the rules that LanguageTool also reports, and its choices. */
+/** The setting for the rules that LanguageTool also reports. */
 const LT_LABEL = 'Rules that LanguageTool also reports';
-const LT_CHOICES = { auto: 'Automatic', on: 'Always on', off: 'Always off' };
 /** A list shows so many findings or rules, and so many more after each click. A long list blocks the page. */
 const STEP = 100;
 /** No export has so many bytes, because a browser stores less than that. */
@@ -379,7 +379,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
     ...action,
     ...(state.kind === 'done' && !state.language ? [el(doc, 'p', 'Which language does this note have? Until you choose one, only the rules for all languages check it.')] : []),
     ...tools,
-    ...(lines.length ? [el(doc, 'p', 'Not checked, because the line has more than 5,000 characters or got no answer:'), ...lines] : []),
+    ...(lines.length ? [el(doc, 'p', `Not checked, because the line has more than ${MAX_LENGTH.toLocaleString('en')} characters or got no answer:`), ...lines] : []),
     ...(failedRules.length ? [el(doc, 'p', `These rules failed. They stay off until "Check this note": ${failedRules.join(', ')}`)] : []),
     ...(noteRulesOff ? [el(doc, 'p', 'The rules for the whole note got no answer. They stay off until "Check this note".')] : []),
     ...sections(root, groups, actions),

@@ -3,6 +3,9 @@
 import { isLimit, LIMITS } from './limits.js';
 import { refusal } from './own.js';
 
+/** The choices for the rules that LanguageTool also reports, with their labels. */
+export const LT_CHOICES = { auto: 'Automatic', on: 'Always on', off: 'Always off' };
+
 /**
  * languageTool: the rules that LanguageTool also reports are off while it runs, always on, or always off.
  * undecided: the language of a note that has too few common words. updateNotice: look for a newer version at each start. languages: what the user chose, by note ID.
@@ -10,7 +13,7 @@ import { refusal } from './own.js';
  * own: the patterns of the user.
  * dismissed: the keys of hidden findings, from `dismissalKey` in checker.js.
  * @typedef {{
- *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de', updateNotice: boolean, languageTool: 'auto' | 'on' | 'off' },
+ *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de', updateNotice: boolean, languageTool: keyof typeof LT_CHOICES },
  *   languages: Record<string, 'en' | 'de'>,
  *   rules: { state: Record<string, boolean>, limits?: Partial<import('./limits.js').Limits> },
  *   own: import('./own.js').Own[],
@@ -42,7 +45,7 @@ function damaged(value, isGood) {
 const named = (key) => (key === undefined ? null : `"${key}"`);
 const isText = (/** @type {unknown} */ value) => typeof value === 'string';
 /** The general settings that are not on or off. @type {Record<string, unknown[]>} */
-const CHOICES = { undecided: ['ask', 'en', 'de'], languageTool: ['auto', 'on', 'off'] };
+const CHOICES = { undecided: ['ask', 'en', 'de'], languageTool: Object.keys(LT_CHOICES) };
 /** The name of the first damaged item of a stored list, or of a stored object together with the first values, or null. @type {{ [K in keyof Entries]: (value: any) => string | null }} */
 const DAMAGE = {
   general: ({ checking, undecided, updateNotice, languageTool }) => damaged({ checking, undecided, updateNotice, languageTool }, (value, key) => (CHOICES[key] ?? [true, false]).includes(value)),
