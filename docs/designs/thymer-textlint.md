@@ -934,6 +934,7 @@ Word patterns and `line` rules without a message use one of three texts. A code 
 | --- | --- |
 | With a replacement | `Use "{fix}" instead of "{text}".` |
 | With an empty replacement | `Delete "{text}".` The button says the same, as in LT |
+| With a replacement that is not safe as a click | `Consider "{fix}" instead of "{text}".` or `Consider the sentence without "{text}".` |
 | Without a replacement | `{group title}: consider another word for "{text}".` |
 
 `{text}` is the marked text, for a word pattern, a `line` rule and an own pattern alike. It can also stand in the message of a rule from a source, but not in one of an own pattern. `{fix}` is the first replacement.

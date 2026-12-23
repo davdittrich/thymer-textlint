@@ -868,6 +868,14 @@ test('languagetool: an expression for the line fits any spaces, or with "exact" 
   assert.deepEqual([line('sehr [a b] schlecht').line, line('a b', 'type="exact"').line, line('a', 'case_sensitive="yes"').case], ['sehr(?:\\s+)[a b](?:\\s+)schlecht', 'a b', true]);
 });
 
+test('languagetool: a replacement takes the text inside <match>, and reads the escaped signs of Java', () => {
+  const fix = (match) => createEngine({ rules: [{ ...one('<pattern><token>Schlecht</token></pattern>', { examples: '', message: `<suggestion>${match}</suggestion>` }), id: 'x' }], groups: {}, language: 'de' }).lines(['Es ist Schlecht.'])[0][0].replacements[0].value;
+  assert.equal(fix('<match no="1" case_conversion="alllower">ZU</match> Hause'), 'zu Hause');
+  assert.equal(fix('<match no="1">gut</match>'), 'gut');
+  assert.equal(fix('<match no="1" regexp_match="(S)chlecht" regexp_replace="$1\\.\\$1"/>'), 'S.$1');
+  assert.throws(() => fix('<match no="1" regexp_match="S" regexp_replace="T">gut</match>'));
+});
+
 test('languagetool: a "(?i)" in a replacement gets both cases of each letter, and position 0 is the whole match of an expression', () => {
   const rule = one('<regexp>so</regexp>', { examples: '', message: '<suggestion><match no="0" regexp_match="(?i)s[oa]ß\\-\\w\\p{Lu}" regexp_replace="x"/></suggestion>' });
   assert.deepEqual(rule.fix, [[{ n: 0, find: '[sS][oaOA]ß-\\w\\p{Lu}', put: 'x', case: true }]]);

@@ -243,7 +243,12 @@ test('an adverb stays if a word beside it needs it', () => {
 
 test('a finding without a safe replacement is advice', () => {
   const [[found]] = createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: ['basically'], fix: [''] }], groups, language: 'en' }).lines(['Basically, we go.']);
-  assert.deepEqual([found.message, found.replacements], ['Wordy phrases: consider another word for "Basically".', []]);
+  assert.deepEqual([found.message, found.replacements], ['Consider the sentence without "Basically".', []]);
+  const advice = (text, rule) => createEngine({ rules: [{ id: 'x', group: 'wordy', ...rule }], groups, language: 'en' }).lines([text])[0].map((m) => [m.message, m.replacements]);
+  const unsafe = [['Consider "choice" instead of "option".', []]];
+  assert.deepEqual(advice('We have an option.', { pattern: ['option'], fix: ['choice'] }), unsafe);
+  assert.deepEqual(advice('We have an option.', { line: 'option', fix: ['choice'] }), unsafe);
+  assert.deepEqual(advice('We have an option.', { pattern: ['option'], fix: ['choice', 'item'] }), [['Use "item" instead of "option".', [{ value: 'item' }]]]);
 });
 
 test('"a" and "an" before the match must still fit, otherwise the replacement is left out', () => {
@@ -465,6 +470,7 @@ test('an own pattern has its own message, or the standard one, and the group "My
   for (const regex of [false, true]) {
     assert.deepEqual(lines({ regex }), [{ offset: 2, length: 3, message: 'Use "car" instead of "bar".', replacements: [{ value: 'car' }], rule: { id: 'own.1', category: { id: 'own', name: 'My patterns' } } }]);
     assert.equal(lines({ regex, fix: '' })[0].message, 'My patterns: consider another word for "bar".');
+    assert.equal(lines({ regex, fix: 'art' })[0].message, 'Consider "art" instead of "bar".');
     assert.equal(lines({ regex, message: 'No bars.' })[0].message, 'No bars.');
   }
 });

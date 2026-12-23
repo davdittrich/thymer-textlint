@@ -461,7 +461,7 @@ test('the committed files hold each entry of the included sources once', () => {
   // The noise limit: above it a rule is off, and stays in the plugin.
   assert.deepEqual([...json('built/any.json'), ...json('built/en.json'), ...json('built/de.json')].filter((r) => ['en.it-is', 'lt.en.EN_ELLIPSIS.2', 'en.very', 'en.there-is'].includes(r.id)).map((r) => [r.id, r.on]).sort(), [['en.it-is', false], ['en.there-is', true], ['en.very', true], ['lt.en.EN_ELLIPSIS.2', false]]);
   // Each rule of LanguageTool passes its own examples, or its entry has a reason.
-  assert.deepEqual(['de', 'en-grammar', 'en-style'].map((name) => coverage.filter(([id, e]) => id.startsWith(`languagetool-${name}:`) && e.rules).length), [2645, 1649, 271]);
+  assert.deepEqual(['de', 'en-grammar', 'en-style'].map((name) => coverage.filter(([id, e]) => id.startsWith(`languagetool-${name}:`) && e.rules).length), [2649, 1649, 271]);
   assert.deepEqual([...json('built/de.json'), ...json('built/en.json')].filter((r) => r.from.every((id) => id.startsWith('languagetool-')) && r.on && !r.lt).map((r) => r.id), [], 'what LanguageTool has off stays off');
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
@@ -476,6 +476,8 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual(['They allocate memory.', 'It moves relative to the wall.', 'a type of tea', 'milk in lieu of cream', 'These require help.', 'They notify users.', 'They provide tea.'].map((text) => swaps('en', text)), [[], [], [], [], ['need'], ['tell'], ['give', 'offer']]);
   assert.deepEqual(['In the event of rain, we stay.', 'a box for the purpose of storage', 'It is requested that you call.', 'It appears that he left.', 'It may afford an opportunity to rest.', 'We planted tea and like planting tea.', 'We waited for a period of time.', 'We waited for a period of two weeks.', 'It takes a minimum of two hours.', 'Use the maximum amount.'].map((text) => swaps('en', text)),
     [[], [], [], [], [], [], [], ['for'], [], ['greatest', 'largest']]);
+  assert.deepEqual(['All of you know.', 'We ate all of it.', 'It rained all of a sudden.', 'The books, all of which are old, burned.', 'All of my friends came.', 'She has failed to win.', 'He failed to win.', 'He provided that information.', 'Send it not later than Friday.', 'The benefit from this is small.', 'The driver is responsible for the crash.', 'He won by virtue of his age.'].map((text) => swaps('en', text)),
+    [[], [], [], [], ['All'], [], ['didn’t'], [], ['by'], [], [], ['by']]);
   assert.deepEqual(['Nach 10 min wenden.', 'Es dauert 10 min.', 'Er kam 10 min später.', 'Bitte max 5 Personen.'].map((text) => swaps('de', text)), [[], [], [], ['max.', 'maximal']]);
   assert.deepEqual(['Wir denken an einen Montag.', 'Wir denken an diesen Montag.', 'Wir kommen an Montag.', 'Wir kommen an letzten Montag.'].map((text) => swaps('de', text)), [[], [], ['am'], ['am']]);
   // The rest are advice: only a replacement turns a rule of these lists on.
@@ -527,7 +529,7 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual(['An .exe file', 'It weighs 10MB', 'Go; stop', 'A CEO’s car', 'Take read/write access', 'Two cats and 3 dogs', 'From one miles', 'Red, green and blue.'].map(firm),
     [['An .exe file'], ['10MB'], [';'], ['CEO’s'], ['read/write'], ['3 dogs'], ['one miles'], ['Red, green and blue.']]);
   const de = json('built/de.json');
-  assert.deepEqual([de.length, de.filter((r) => r.line).length], [472 + 2643, 331 + 297]);
+  assert.deepEqual([de.length, de.filter((r) => r.line).length], [472 + 2647, 331 + 297]);
   assert.deepEqual(de.find((r) => r.id === 'de.viele'), { id: 'de.viele', group: 'weak', pattern: ['viele'], not: [['zu', 'viele']], from: ['weasel-words-german:list:viele'], on: false });
   // text-cli: its remarks are never a replacement. A phrase that an earlier source also has keeps the group of that source.
   const textCli = de.filter((r) => !r.code && r.from.some((id) => id.startsWith('text-cli:')));

@@ -76,6 +76,9 @@ const bothCases = (source) => source.replace(SIGN, (sign) => {
   return /^\p{L}$/u.test(sign) && both(sign).length > 1 ? `[${both(sign)}]` : sign;
 });
 
+/** A replacement of Java for JavaScript: "\\." is a dot there, and "\\$" a dollar sign. @param {string} put */
+const javaPut = (put) => put.replace(/\\(.)/g, (_, sign) => (sign === '$' ? '$$' : sign));
+
 /** An expression of Java for JavaScript, or a reason if it cannot read it. @param {string} source */
 function expression(source) {
   // JavaScript allows fewer escapes. In a set, "\-" must keep its sign.
@@ -205,11 +208,12 @@ function partsOf(e, count, first) {
     if (node.nodeType !== 1) continue;
     const child = /** @type {Element} */ (node);
     if (child.tagName === 'match') {
-      const [find, letters] = [attribute(child, 'regexp_match'), attribute(child, 'case_conversion')];
+      const [find, letters, text] = [attribute(child, 'regexp_match'), attribute(child, 'case_conversion'), (child.textContent ?? '').trim()];
+      if (find && text) throw new Reason('It changes a fixed text with an expression');
       if (child.hasAttribute('postag')) throw new Reason(FORMS);
       if (child.hasAttribute('include_skipped')) throw new Reason('Its replacement needs the skipped words');
       if (letters === 'notashkeel') throw new Reason('It uses "notashkeel", which is only for Arabic');
-      add({ ...place(child.getAttribute('no') ?? ''), ...(find && { find: find.startsWith('(?i)') ? bothCases(expression(find.slice(4))) : expression(find), put: attribute(child, 'regexp_replace') ?? '', case: true }), ...(letters && letters !== 'none' && { letters: /** @type {Part['letters']} */ (letters) }) });
+      add({ ...place(child.getAttribute('no') ?? ''), ...(find && { find: find.startsWith('(?i)') ? bothCases(expression(find.slice(4))) : expression(find), put: javaPut(attribute(child, 'regexp_replace') ?? ''), case: true }), ...(text && { find: '^.+$', put: text, case: true }), ...(letters && letters !== 'none' && { letters: /** @type {Part['letters']} */ (letters) }) });
     } else if (child.tagName === 'suggestion') {
       const quoted = /["„“»«‚‘']$/.test(typeof parts.at(-1) === 'string' ? /** @type {string} */ (parts.at(-1)) : '');
       for (const part of [quoted ? '' : '"', partsOf(child, count, first), quoted ? '' : '"'].flat()) add(part);

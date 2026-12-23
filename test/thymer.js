@@ -117,7 +117,7 @@ export function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeSt
       for (let i = 0; i < 10; i++) await settle();
     },
     /** The marked words of the findings in the panel. */
-    found: () => [...thymer.shows().matchAll(/(?:consider another word for|instead of|Delete|text-cli on) "([^"]+)"[.:]/g)].map(([, word]) => word),
+    found: () => [...thymer.shows().matchAll(/(?:consider another word for|the sentence without|instead of|Delete|text-cli on) "([^"]+)"[.:]/g)].map(([, word]) => word),
     restart() { thymer.plugin.onUnload(); thymer.plugin = load(); },
     fire: (name, ev = {}) => { for (const [id, fn] of handlers) if (id.startsWith(`${name}#`)) fn(ev); },
     /** Runs the waiting check to its end. */

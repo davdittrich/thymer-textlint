@@ -15,8 +15,22 @@ test('each rule finds the examples of its sources, and nothing in their correct 
     const found = (text) => (rule.scope === 'note' ? note([{ id: 'a', type: 'heading', level: 1, depth: 0, text, bold: [] }]).map(({ match }) => match) : lines([text])[0]);
     // The mark of a whole sentence is its first word, and that is also where the source reports it. An example of LanguageTool also has the end and the replacements.
     const right = ({ text, start, end, fixes }) => found(text).some(({ offset, length, replacements }) => (offset === start || (start === undefined && id.startsWith('lt.')))
-      && (!id.startsWith('lt.') || ((end === undefined || offset + length === end) && (!fixes || replacements.some(({ value }) => fixes.includes(value))))));
+      && (!id.startsWith('lt.') || ((end === undefined || offset + length === end) && (!fixes || (replacements.length && replacements.every(({ value }) => fixes.includes(value)))))));
     return [...bad.filter((example) => !right(example)), ...good.filter((text) => found(text).length).map((text) => ({ good: text }))].map((item) => ({ id, ...item }));
   });
   assert.deepEqual(wrong, []);
+});
+
+test('no replacement leads to a finding that restores the old text', { timeout: 60_000 }, () => {
+  const examples = built('examples');
+  for (const language of ['en', 'de']) {
+    const rules = [...built(language), ...built('any')].filter((rule) => rule.on);
+    const engine = createEngine({ rules, groups: {}, language });
+    const texts = [...new Set(rules.flatMap(({ id }) => examples[id]?.bad ?? []).map(({ text }) => text)), ...(language === 'en' ? ['Write a todo.', 'Write a to-do.', 'Write two todos.', 'Write two to-dos.'] : [])];
+    const changes = (/** @type {string[]} */ lines) => engine.lines(lines).map((matches, i) => matches.flatMap((m) => m.replacements.map(({ value }) => ({ id: m.rule.id, text: lines[i].slice(0, m.offset) + value + lines[i].slice(m.offset + m.length) }))));
+    const first = changes(texts).flatMap((list, i) => list.map((change) => ({ ...change, old: texts[i] })));
+    assert.ok(first.length > 1000);
+    const second = changes(first.map(({ text }) => text));
+    assert.deepEqual(first.flatMap(({ id, old }, i) => second[i].filter(({ text }) => text === old).map((back) => `${id} and ${back.id}: ${old}`)), []);
+  }
 });

@@ -1331,7 +1331,11 @@
     "en.afford-an-opportunity": "wrong: The break may allow to rest.",
     "lt.de.MAX_MIN_PUNKT.3": "wrong: Nach 10 min wenden.",
     "lt.de.MAX_MIN_PUNKT.4": "wrong: Es dauert 10 min.",
-    "lt.de.MAX_MIN_PUNKT.5": "wrong: Er kam 10 min später."
+    "lt.de.MAX_MIN_PUNKT.5": "wrong: Er kam 10 min später.",
+    "en.terminology.list.1d4aed66": "wrong: Write a to-do. LanguageTool leads from \"todo\" to \"to-do\", as dictionaries write it",
+    "en.provided-that": "wrong: He provided that information.",
+    "en.benefit-from": "wrong: The benefit from this is small.",
+    "en.is-responsible-for": "wrong: The driver is responsible for the crash."
   },
   "dropped": {
     "en.require": {
@@ -1398,6 +1402,12 @@
     },
     "en.maximum": {
       "most": "Use the most amount."
+    },
+    "en.not-later-than": {
+      "before": "Send it before Friday, for \"not later than Friday\"."
+    },
+    "en.by-virtue-of": {
+      "under": "He won under his age."
     }
   },
   "except": {
@@ -1421,6 +1431,34 @@
     "lt.en.TEEM_TEAM.1": [
       "planting tea",
       "world tea"
+    ],
+    "en.all-of": [
+      "of me",
+      "of us",
+      "of you",
+      "of him",
+      "of her",
+      "of it",
+      "of them",
+      "of mine",
+      "of ours",
+      "of yours",
+      "of theirs",
+      "of which",
+      "of whom",
+      "of whose",
+      "of what",
+      "of a",
+      "of an"
+    ],
+    "en.failed-to": [
+      "has failed",
+      "have failed",
+      "had failed",
+      "having failed",
+      "’ve failed",
+      "'ve failed",
+      "never failed"
     ]
   }
 }

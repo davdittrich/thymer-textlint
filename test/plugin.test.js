@@ -160,7 +160,7 @@ test('the panel lists the findings of a group with a replacement first', async (
   await thymer.plugin.open();
   await thymer.check();
   assert.equal(thymer.shows(), `My note | English: 2 findings | ${BUTTONS} | Wordy phrases (2) | ${STATES} | Use "use" instead of "utilize". | Replace with "use" | Go to line | …`
-    + ' | Wordy phrases: consider another word for "Put simply". | Go to line | …');
+    + ' | Consider the sentence without "Put simply". | Go to line | …');
 });
 
 test('shows the first findings while the check goes on', async () => {

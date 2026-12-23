@@ -275,8 +275,9 @@ function ownMatches({ id, fix, message }, re, line, group, language) {
     if (place && words.slice(place[0], place[1] + 1).some(isLink)) return [];
     const value = fix.replace(/\$([1-9])/g, (sign, n) => (n < hit.length ? hit[n] ?? '' : sign));
     // Only spaces can take the place of spaces. For other text, that would be a deletion.
-    const good = value && (value.trim() || !old.trim()) && value !== old && safeInLine(value, line, words, offset, end, language);
-    return [{ offset, length: old.length, message: message || messageOf(old, good ? value : undefined, group), replacements: good ? [{ value }] : [], rule: { id, category: { id: 'own', name: group } } }];
+    const sound = value && (value.trim() || !old.trim()) && value !== old;
+    const good = sound && safeInLine(value, line, words, offset, end, language);
+    return [{ offset, length: old.length, message: message || messageOf(old, good ? value : undefined, group, sound ? value : undefined), replacements: good ? [{ value }] : [], rule: { id, category: { id: 'own', name: group } } }];
   });
 }
 
@@ -294,9 +295,10 @@ function resolve(found) {
   return out.sort((a, b) => a.offset - b.offset);
 }
 
-/** @param {string} old @param {string | undefined} fix the first replacement @param {string} group its title */
-function messageOf(old, fix, group) {
-  if (fix === undefined) return `${group}: consider another word for "${old}".`;
+/** @param {string} old @param {string | undefined} fix the first replacement @param {string} group its title @param {string} [unsafe] a replacement that a click cannot make, because the words around must change too */
+function messageOf(old, fix, group, unsafe) {
+  if (fix === undefined && unsafe) return `Consider "${unsafe}" instead of "${old}".`;
+  if (fix === undefined) return unsafe === '' ? `Consider the sentence without "${old}".` : `${group}: consider another word for "${old}".`;
   return fix ? `Use "${fix}" instead of "${old}".` : `Delete "${old}".`;
 }
 
@@ -409,7 +411,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
       const fixed = language === 'en' && rule.group !== 'own' && inTitle(words, from, to);
       const replacements = fixes.filter((f) => (!fixed || /\p{L}\p{Lu}/u.test(f) || f.toLowerCase() === old.toLowerCase()) && safe(f, words, from, to, language)).map((value) => ({ value }));
       return [{ order, match: {
-        offset, length: end - offset, message: message?.(wordAt) || (rule.group === 'own' ? rule.message : textOf(rule, old)) || messageOf(old, replacements[0]?.value, name), replacements,
+        offset, length: end - offset, message: message?.(wordAt) || (rule.group === 'own' ? rule.message : textOf(rule, old)) || messageOf(old, replacements[0]?.value, name, fixes[0]), replacements,
         rule: { id: rule.id, category: { id: rule.group, name } },
       } }];
     };
@@ -438,7 +440,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
       if (fix && !fixes.length) return [];
       const replacements = fixes.filter((f) => safeInLine(f, line, words, index, index + old.length, language)).map((value) => ({ value }));
       return [{ order, match: {
-        offset: index, length: old.length, message: message?.(group) || textOf(rule, old) || messageOf(old, replacements[0]?.value, groups[rule.group]), replacements,
+        offset: index, length: old.length, message: message?.(group) || textOf(rule, old) || messageOf(old, replacements[0]?.value, groups[rule.group], fixes[0]), replacements,
         rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
       } }];
     });
