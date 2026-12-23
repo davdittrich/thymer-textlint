@@ -8,7 +8,7 @@ import * as slopless from './coderules/slopless.js';
 import { FIRST } from './limits.js';
 import { expression, phrase } from './own.js';
 import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
-import { isLink, latin, sentences } from './words.js';
+import { composed, hyphens, isLink, latin, sentences } from './words.js';
 
 /** @typedef {string | { at: 'start' | 'end' } | { re: string, case?: true } | { is: string[] }} Test a word in any case, the start of the sentence, its last word, an expression for the whole word, or words with exactly these letters. case: upper and lower case matter */
 /** @typedef {string | { word?: Test[], but?: Test[], before?: Test[], after?: Test[], min?: number, max?: number, gap?: number, space?: boolean }} Position word: one of these tests must fit, and without it each word does. but, before, after: none may fit the word, the one before it, or one after it up to the next position.
@@ -281,6 +281,9 @@ function ownMatches({ id, fix, message }, re, line, group, language) {
   });
 }
 
+/** Moves a finding from the composed form of a line to its place in the text of the note. @param {ReturnType<typeof composed>} form @returns {(match: Match) => Match} */
+const inText = (form) => (match) => (form ? { ...match, offset: form.at[match.offset], length: form.at[match.offset + match.length] - form.at[match.offset] } : match);
+
 /**
  * One finding per problem, in the order of the line: the patterns of the user first, then fixes before advice, then the longer, the earlier, and the first rule.
  * @param {Found[]} found @returns {Match[]}
@@ -458,6 +461,8 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
   return {
     /** The findings in each line. An expression of the user runs over all lines at once, so there are two calls of `onRun` for it. @param {string[]} texts */
     lines(texts) {
+      const forms = texts.map(composed);
+      texts = texts.map((text, i) => forms[i]?.text ?? text);
       /** @type {Found[][]} */
       const found = texts.map(() => []);
       if (texts.length) for (const { own: o, order, re } of expressions) {
@@ -465,12 +470,18 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
         attempt(o, () => texts.map((line, i) => { for (const match of ownMatches(o, re, line, groups.own, language)) found[i].push({ order, match }); }));
         onRun(null);
       }
-      return texts.map((line, i) => [...resolve([...found[i], ...wordMatches(line), ...lineMatches(line)]), ...runCode('line', line).map((f) => f.match)].sort((a, b) => a.offset - b.offset));
+      // An expression of the user sees the hyphens of the note. The other rules know only "-".
+      return texts.map(hyphens).map((line, i) => [...resolve([...found[i], ...wordMatches(line), ...lineMatches(line)]), ...runCode('line', line).map((f) => f.match)].sort((a, b) => a.offset - b.offset).map(inText(forms[i])));
     },
     /** The findings of the rules that need the whole note. @param {import('./coderules/any.js').NoteLine[]} lines @returns {{ id: string, matches: Match[] }[]} */
     note(lines) {
-      const found = runCode('note', lines);
-      return lines.map(({ id }) => ({ id, matches: found.filter((f) => f.id === id).map((f) => f.match) })).filter((l) => l.matches.length);
+      const forms = lines.map(({ text }) => (text === null ? null : composed(text)));
+      const found = runCode('note', lines.map((line, i) => {
+        const at = forms[i]?.at;
+        const place = (/** @type {number} */ n) => (at ? at.findIndex((old) => old >= n) : n);
+        return { ...line, text: line.text === null ? null : hyphens(forms[i]?.text ?? line.text), bold: at ? line.bold.map(([start, end]) => /** @type {[number, number]} */ ([place(start), place(end)])) : line.bold };
+      }));
+      return lines.map(({ id }, i) => ({ id, matches: found.filter((f) => f.id === id).map((f) => inText(forms[i])(f.match)) })).filter((l) => l.matches.length);
     },
   };
 }

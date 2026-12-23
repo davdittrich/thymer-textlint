@@ -28,7 +28,7 @@ const PERCENT = 10;
 
 /** The language with more common words than the other, if they are enough of all words. Each word of another language takes one away. Null: undecided. @param {string[]} texts @returns {import('./words.js').Language} */
 export function detect(texts) {
-  const words = texts.flatMap(prose).flatMap((text) => text.toLowerCase().match(/\p{L}+/gu) ?? []);
+  const words = texts.flatMap(prose).flatMap((text) => text.normalize().toLowerCase().match(/\p{L}+/gu) ?? []);
   const [de, en] = [WORDS.de, WORDS.en].map((common) => words.filter((word) => common.has(word)).length);
   const others = words.filter((word) => OTHERS.has(word) || FOREIGN.test(word)).length;
   if (de === en || (Math.max(de, en) - others) * 100 < PERCENT * words.length) return null;

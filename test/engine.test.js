@@ -585,3 +585,36 @@ test('a finding says that its first replacement is the usual one, but not if tha
   assert.deepEqual(marks({ first: true }, 'We have an option.'), [[undefined, ['idea']]]);
   assert.deepEqual(marks({}, 'The option is good.'), [[undefined, ['choice', 'idea']]]);
 });
+
+/** Each finding in a German line, with its text there. */
+const inGerman = (options, text) => createEngine({ rules: [], groups, language: 'de', ...options }).lines([text])[0].map((m) => [text.slice(m.offset, m.offset + m.length), m.replacements.map((r) => r.value)]);
+
+test('a rule finds a word with divided letters, and the finding has its place in the real text', () => {
+  const text = 'Früher für die Bücher: über die Brücke, für die Grüße.'.normalize('NFD');
+  const found = [['über'.normalize('NFD'), ['auf']], ['Grüße'.normalize('NFD'), ['Wünsche']]];
+  assert.deepEqual(inGerman({ rules: [{ id: 'a', group: 'wordy', pattern: ['über'], fix: ['auf'] }, { id: 'b', group: 'wordy', line: 'Grüße', fix: ['Wünsche'] }] }, text), found);
+  const own = [{ id: 'own.1', text: 'über', regex: false, fix: 'auf' }, { id: 'own.2', text: 'Grüße', regex: true, fix: 'Wünsche' }];
+  assert.deepEqual(inGerman({ own: own.map((o) => ({ ...o, text: o.text.normalize('NFD'), message: '', language: 'any', off: false })) }, text), found);
+  // A mark that no letter takes stays, and moves nothing.
+  assert.deepEqual(inGerman({ rules: [{ id: 'a', group: 'wordy', pattern: ['über'], fix: ['auf'] }] }, 'x\u0304\u0301 ü\u0332 ❤\uFE0F über da'.normalize('NFD')), [found[0]]);
+});
+
+test('a rule finds a word with a non-breaking hyphen, and an expression of the user sees that hyphen', () => {
+  const text = 'Eine E‑Mail und ein Add‑on.';
+  assert.deepEqual(inGerman({ rules: [{ id: 'a', group: 'wordy', pattern: ['E-Mail'], fix: ['Nachricht'] }, { id: 'b', group: 'wordy', line: 'Add-on', fix: ['Zusatz'] }] }, text), [['E‑Mail', ['Nachricht']], ['Add‑on', ['Zusatz']]]);
+  const own = (pattern, regex) => inGerman({ own: [{ id: 'own.1', text: pattern, regex, fix: '', message: '', language: 'any', off: false }] }, text).map(([found]) => found);
+  assert.deepEqual([own('e‑mail', false), own('e-mail', false), own('l‑on|d‑on', true), own('d-on', true)], [['E‑Mail'], ['E‑Mail'], ['d‑on'], []]);
+});
+
+test('a rule for the whole note reads divided letters too, and marks the real place', () => {
+  const engine = createEngine({ rules: [{ id: 'x', group: 'wordy', scope: 'note', code: 'manyBold', message: 'Bold.' }], groups, language: 'de' });
+  const text = 'über Größe hinaus'.normalize('NFD');
+  const [start, end] = [text.indexOf('G'), text.indexOf(' hinaus')];
+  const lines = Array.from({ length: 8 }, (_, i) => ({ id: `l${i}`, type: 'text', level: 0, depth: 0, text, bold: [[start, end]] }));
+  const found = engine.note(lines);
+  assert.ok(found.length);
+  for (const { matches } of found) for (const m of matches) assert.deepEqual([m.offset, m.offset + m.length], [start, end]);
+  const verb = createEngine({ rules: [{ id: 'y', group: 'wordy', scope: 'note', code: 'insteadOfIs', message: 'Verb.' }], groups, language: 'de' });
+  const has = 'Größe: verfügt über viel.'.normalize('NFD');
+  assert.deepEqual(verb.note(['a', 'b'].map((id) => ({ id, type: 'text', level: 0, depth: 0, text: has, bold: [] }))).flatMap((l) => l.matches.map((m) => has.slice(m.offset, m.offset + m.length))), Array(2).fill('verfügt über'.normalize('NFD')));
+});

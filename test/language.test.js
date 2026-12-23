@@ -10,6 +10,7 @@ test('English and German, also as one sentence, in capitals, and with umlauts', 
   assert.equal(detect([DE]), 'de');
   assert.equal(detect([DE.toUpperCase()]), 'de');
   assert.equal(detect(['Tee für Gäste']), 'de');
+  assert.equal(detect(['Tee für Gäste'.normalize('NFD')]), 'de');
 });
 
 test('undecided without common words, without any word, and in a tie', () => {

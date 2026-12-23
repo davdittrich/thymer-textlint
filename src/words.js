@@ -79,6 +79,28 @@ export function sentences(text, language) {
   });
 }
 
+/** A mark that stands behind its letter, as Mac files and some PDFs write "ü". */
+const MARK = /[\u0300-\u036f]/;
+/**
+ * The text with each letter and its marks as one sign, because the rules know only this form. `at` holds the place in `text` of each sign, and its end. Null: the text has this form.
+ * @param {string} text @returns {{ text: string, at: number[] } | null}
+ */
+export function composed(text) {
+  if (!MARK.test(text)) return null;
+  let out = '';
+  /** @type {number[]} */
+  const at = [];
+  for (const { 0: letter, index } of text.matchAll(/[^\u0300-\u036f]?[\u0300-\u036f]+|[^\u0300-\u036f]+?(?=[^\u0300-\u036f][\u0300-\u036f]|$)/gu)) {
+    const one = letter.length > 1 && MARK.test(letter) ? letter.normalize() : letter;
+    // Marks that the letter does not take stay behind it.
+    for (let i = 0; i < one.length; i++) at.push(index + (i && letter.length - one.length + i));
+    out += one;
+  }
+  return { text: out, at: [...at, text.length] };
+}
+/** The text with "-" for each non-breaking hyphen. @param {string} text */
+export const hyphens = (text) => text.replaceAll('‑', '-');
+
 /** Whether a word is a link, an address or a path. No rule reports a part of it. @param {Word} w */
 export const isLink = (w) => Boolean(w.address || w.text === SEGMENT_MARK);
 

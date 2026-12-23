@@ -1,6 +1,6 @@
 // @ts-check
 // The user's own phrases and expressions: what the engine can use, and why not.
-import { isLink, latin, sentences } from './words.js';
+import { hyphens, isLink, latin, sentences } from './words.js';
 
 /**
  * regex: `text` is an expression, or else a phrase. fix, message: '' if there is none. language: `any` also runs in an undecided note.
@@ -24,7 +24,7 @@ function wildcard(word) {
 
 /** The pattern of a phrase. Throws the reason if it can never fit. @param {string} text @param {import('./words.js').Language} language @returns {import('./engine.js').Position[]} */
 export function phrase(text, language) {
-  const [{ words }, more] = sentences(text.trim().replaceAll('*', STAR), language);
+  const [{ words }, more] = sentences(hyphens(text.normalize()).trim().replaceAll('*', STAR), language);
   if (!words.length) throw new Error('Type a phrase first.');
   if (more) throw new Error('A phrase cannot go over the end of a sentence.');
   if (words.some(isLink)) throw new Error('Prose does not check links, addresses and paths, such as node.js.');
@@ -35,7 +35,7 @@ export function phrase(text, language) {
 }
 
 /** The expression of the user. Throws if it is not readable. @param {string} text */
-export const expression = (text) => new RegExp(latin(text), 'giu');
+export const expression = (text) => new RegExp(latin(text.normalize()), 'giu');
 
 /** Why the engine cannot use a pattern, or ''. @param {Pick<Own, 'text' | 'regex' | 'language'>} own */
 export function refusal({ text, regex, language }) {
