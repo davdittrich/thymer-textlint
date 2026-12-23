@@ -717,4 +717,5 @@ async function main(args, env) {
   });
 }
 
-if (import.meta.main) await main(process.argv.slice(2), process.env);
+// No top-level await: the live files import this module, and an await here would keep that import from ever ending.
+if (import.meta.main) void main(process.argv.slice(2), process.env);
