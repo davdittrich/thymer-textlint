@@ -336,6 +336,13 @@ test('a code rule that throws is reported once, and the others still run', () =>
   assert.deepEqual(failed, ['any.line', 'any.note']);
 });
 
+test('a code rule can give each problem its own message', () => {
+  const marks = { id: 'en.sentence-marks', group: 'length', code: 'sentenceMarks', scope: 'line', message: 'General.' };
+  const messages = createEngine({ rules: [marks, CODE[1]], groups: { length: 'Length' }, language: 'en' }).lines(['the cat, a, b, c, d, e .'])[0].map((m) => m.message);
+  assert.equal(new Set(messages).size, 3);
+  assert.ok(messages.includes(CODE[1].message) && !messages.includes('General.'));
+});
+
 test('a limit of the user replaces the first value, and the other limits keep theirs', () => {
   const count = (limits, language) => createEngine({ rules: [CODE[1]], groups: { length: 'Length' }, language, limits }).lines(['a, b, c, d'])[0].length;
   assert.deepEqual([count(undefined, 'en'), count({ commasEn: 2 }, 'en'), count({ commasEn: 3 }, 'en'), count({ commasEn: 2 }, 'de'), count({ commasEn: 2 }, null)], [0, 1, 0, 0, 0]);

@@ -163,6 +163,30 @@ test('stop-words: one entry per line, a replacement after ">", and two corrected
     ['Typically: Usually', 'buried the hatchet: ', 'Web 2.0: ', 'etc: ', 'frequently: often', 'ie: that is', 'outside of: outside', 'grok: understand', 'etc: and so on', 'Furthermore: What’s more']);
 });
 
+// Short samples in the form of @textlint-rule/rousseau.
+const ROUSSEAU = {
+  'package/lib/en/index.js': 'module.exports = { so: require("./so"), weasel: require("./weasel"), passive: require("./passive"), simplicity: require("./simplicity"), adverbs: require("./adverbs"), "sentence:start": require("./sentence-start") };',
+  'package/lib/en/data/weasel.js': 'module.exports = { exceptions: ["many"], list: ["is a number", "many"] };',
+  'package/lib/en/data/passive.js': 'module.exports = { list: [{ value: "awoken", replace: "awoke" }] };',
+  'package/lib/en/data/adverbs.js': 'module.exports = ["dail"];',
+  'package/lib/en/data/simpler.js': `module.exports = [${[['a number of', 'Many, some'], ['\uFEFFaccrue', 'Add\uFEFF, gain'], ['aforementioned', 'Remove'], ['in terms of', 'omit\uFEFF; for, as, with'], ['null and void', 'use either null or void'],
+    ['indicate', 'say, state, or show'], ['in some instances ', 'sometimes'], ['for the purpose of,', 'to']].map(([value, replace]) => JSON.stringify({ value, replace }))}];`,
+};
+
+test('rousseau: four lists and the checks, without U+FEFF, and each replacement starts with a small letter', () => {
+  const { entries, rules } = read(ROUSSEAU, { name: 'rousseau' });
+  assert.deepEqual(entries.map((e) => e.id.replace('rousseau:', '')), ['weasel:is a number', 'weasel:many', 'passive:awoken', 'simplicity:a number of', 'simplicity:accrue', 'simplicity:aforementioned', 'simplicity:in terms of',
+    'simplicity:null and void', 'simplicity:indicate', 'simplicity:in some instances', 'simplicity:for the purpose of,', 'adverbs:daily', 'check:so', 'check:sentence:start']);
+  assert.deepEqual(rules.map(({ from: [id], ...rule }) => rule), [
+    { pattern: 'is a number' }, { pattern: 'many', not: ['too many'] },
+    { pattern: 'a number of', fix: ['many', 'some'] }, { pattern: 'accrue', fix: ['add', 'gain'] }, { pattern: 'aforementioned', fix: [''] },
+    // "omit; for" is a remark, and so are the rest of its texts.
+    { pattern: 'in terms of' }, { pattern: 'null and void' }, { pattern: 'indicate', fix: ['say', 'state', 'show'] },
+    { pattern: 'in some instances', fix: ['sometimes'] }, { pattern: 'for the purpose of', fix: ['to'] }, { pattern: 'daily' },
+    { pattern: [{ word: [{ at: 'start' }] }, 'so'] },
+  ]);
+});
+
 /** What the reader makes of lines of GNU Diction, without the ID of the only list. */
 const dictionOf = (...lines) => {
   const { entries, rules } = diction({ 'diction-1.14/en': `${lines.join('\n')}\n` }, { name: 'd' });

@@ -5,14 +5,14 @@ import { firstWord, sentences } from '../words.js';
 
 /** @typedef {import('../words.js').Language} Language */
 /** @typedef {import('../limits.js').Limits} Limits */
-/** @typedef {{ offset: number, length: number, whole?: boolean }} Found whole: the mark stands for a whole sentence, section or note */
+/** @typedef {{ offset: number, length: number, whole?: boolean, message?: string }} Found whole: the mark stands for a whole sentence, section or note. message: in place of that of the rule */
 /**
  * text: null if the line is not checked. level: the heading size, or 0. depth: the number of parents in the note. bold: start and end of each bold part.
  * @typedef {{ id: string, type: string, level: number, depth: number, text: string | null, bold: [number, number][] }} NoteLine
  */
 
 /** The first word that is no link, as the mark of the whole. @param {{ start: number, text: string } | undefined} word @returns {Found[]} */
-function whole(word) {
+export function whole(word) {
   return word ? [{ offset: word.start, length: word.text.length, whole: true }] : [];
 }
 

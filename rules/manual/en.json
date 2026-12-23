@@ -1,3 +1,5 @@
 [
-  {"id": "en.passive", "group": "passive", "code": "passive", "scope": "line", "message": "This may be passive voice. Consider an active verb.", "from": ["write-good:passive:passive", "writing-style:passive:passive"]}
+  {"id": "en.passive", "group": "passive", "code": "passive", "scope": "line", "message": "This may be passive voice. Consider an active verb.", "from": ["write-good:passive:passive", "writing-style:passive:passive", "rousseau:passive"]},
+  {"id": "en.readability", "group": "length", "code": "readability", "scope": "line", "message": "This sentence is hard to read. Consider a shorter one.", "from": ["rousseau:check:readibility"]},
+  {"id": "en.sentence-marks", "group": "signs", "code": "sentenceMarks", "scope": "line", "lt": true, "message": "Check the spaces and the first letter of this sentence.", "from": ["rousseau:check:sentence:start", "rousseau:check:sentence:end", "rousseau:check:sentence:uppercase"]}
 ]

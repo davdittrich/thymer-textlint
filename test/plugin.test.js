@@ -1221,6 +1221,23 @@ test('a changed limit changes the findings, and stays after a reload', async () 
   assert.deepEqual(ids(thymer), []);
 });
 
+test('both limits of the reading score can be changed', async () => {
+  const [words, score] = ['Words that an English sentence may have before it counts as hard to read', 'Reading score that an English sentence may have'];
+  const text = `${Array(15).fill('Tables').join(' ')}.`; // 15 words, score 14.9
+  const thymer = start({ n1: { title: 'My note', lines: [['l1', text]] } }, { storage: fakeStorage([['thymer-prose:ws1:rules', '{"state":{"any.repeated-word":false,"en.readability":true}}'], ['thymer-prose:ws1:languages', '{"n1":"en"}']]) });
+  await thymer.plugin.open();
+  await thymer.check();
+  assert.deepEqual(ids(thymer), ['l1']);
+  await press(thymer, 'Settings');
+  assert.deepEqual([words, score].map((label) => fieldOf(thymer, label).value), ['14', '12']);
+  for (const [label, strict, loose] of [[words, '14', '15'], [score, '14', '15']]) {
+    await enter(thymer, label, loose);
+    assert.deepEqual(ids(thymer), [], label);
+    await enter(thymer, label, strict);
+    assert.deepEqual(ids(thymer), ['l1'], label);
+  }
+});
+
 test('two tabs that change different limits both keep their change', async () => {
   const storage = fakeStorage();
   const [one, two] = [start(COMMAS, { storage }), start(COMMAS, { storage })];

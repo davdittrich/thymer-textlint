@@ -18,6 +18,9 @@ function valueOf(body, name) {
   return statements.flatMap((s) => (s.type === 'VariableDeclaration' ? s.declarations : [])).find((d) => d.id.type === 'Identifier' && d.id.name === name)?.init;
 }
 
+/** What `module.exports` holds. @param {string} code */
+const exported = (code) => parse(code, { ecmaVersion: 'latest' }).body.map((s) => (s.type === 'ExpressionStatement' && s.expression.type === 'AssignmentExpression' ? s.expression.right : undefined))[0];
+
 /** @param {import('acorn').Node | null | undefined} node @param {string} name @returns {string[]} */
 function texts(node, name) {
   return items(node, name).map((e) => text(e, name));
@@ -65,10 +68,9 @@ export function fixes(alternatives) {
 /** @param {string} name @param {string[]} texts */
 const phrases = (name, texts) => texts.map((entry) => ({ list: name, entry, pattern: entry }));
 
-/** The words of a `weasel.js`. Its exceptions give no finding after the word `too`. @param {string} code @param {string} name @param {string} too */
-function weasels(code, name, too) {
-  const exceptions = list(code, 'exceptions');
-  return phrases(name, list(code, 'weasels')).map((e) => (exceptions.includes(e.entry) ? { ...e, not: [`${too} ${e.entry}`] } : e));
+/** The words of a `weasel.js`. Its exceptions give no finding after the word `too`. @param {string} name @param {string[]} words @param {string[]} exceptions @param {string} too */
+function weasels(name, words, exceptions, too) {
+  return phrases(name, words).map((e) => (exceptions.includes(e.entry) ? { ...e, not: [`${too} ${e.entry}`] } : e));
 }
 
 /** The words of retext-equality that have a hyphen or an apostrophe in a text. The source removes these signs from the text before it compares. */
@@ -266,19 +268,20 @@ function term(node) {
 /** A position for these words. A word with a hyphen is a list, because "life-cycle" and "life cycle" would get the same ID, and so is "'s", because the compiler would cut it in two. @param {string[]} words @returns {Position} */
 const one = (words) => (words.length > 1 || /['-]/.test(words[0]) ? { word: words } : words[0]);
 
+const START = { word: [{ at: /** @type {const} */ ('start') }] };
+
 /** rules: if the entry has more than one. @type {Record<string, (files: Record<string, string>) => (Partial<Omit<SourceRule, 'from'>> & { list: string, entry: string, rules?: Omit<SourceRule, 'from'>[] })[]>} */
 const SOURCES = {
   'write-good': (files) => {
-    const start = { word: [{ at: /** @type {const} */ ('start') }] };
     return [
-      ...weasels(files['package/weasel.js'], 'weasel', 'too'),
+      ...weasels('weasel', list(files['package/weasel.js'], 'weasels'), list(files['package/weasel.js'], 'exceptions'), 'too'),
       // The list holds stems, and the expression of the source adds the "y".
       ...phrases('adverb', [...list(files['package/adverbs.js'], 'adverbs').map((stem) => `${stem}y`), ...list(files['package/adverbs.js'], 'weakens')]),
       ...phrases('too-wordy', list(files['package/too-wordy.js'], 'wordyWords')),
       ...phrases('cliches', list(files['package/cliches.js'], 'cliches')),
       ...phrases('e-prime', list(files['package/e-prime.js'], 'toBe')),
-      { list: 'so', entry: 'so', pattern: [start, 'so'] },
-      { list: 'there-is', entry: 'there-is', pattern: [start, 'there', { word: ['is', 'are'] }] },
+      { list: 'so', entry: 'so', pattern: [START, 'so'] },
+      { list: 'there-is', entry: 'there-is', pattern: [START, 'there', { word: ['is', 'are'] }] },
       { list: 'passive', entry: 'passive' },
       { list: 'illusion', entry: 'illusion' },
     ];
@@ -328,7 +331,30 @@ const SOURCES = {
     // The source takes "bur(y|ied) the hatchet" as a text.
     return { list: 'list', entry, rules: (entry.includes('|') ? expand(entry) : [entry]).map((pattern) => ({ pattern, ...(not.length && { not }), ...(fix && { fix }) })) };
   }),
-  'weasel-words-german': (files) => weasels(files['package/weasel.js'], 'list', 'zu'),
+  'weasel-words-german': (files) => weasels('list', list(files['package/weasel.js'], 'weasels'), list(files['package/weasel.js'], 'exceptions'), 'zu'),
+  rousseau: (files) => {
+    const file = (/** @type {string} */ name) => exported(files[`package/lib/en/${name}.js`]);
+    const weasel = Object.fromEntries(pairs(file('data/weasel'), 'weasel'));
+    /** Some texts hold the invisible character U+FEFF. @param {import('acorn').Expression | import('acorn').SpreadElement | null} node @param {string} name */
+    const clean = (node, name) => text(node, name).replaceAll('\uFEFF', '').trim();
+    /** @param {import('acorn').Expression | undefined} node @param {string} name */
+    const objects = (node, name) => items(node, name).map((item) => Object.fromEntries(pairs(/** @type {import('acorn').Expression} */ (item), name)));
+    const lists = {
+      weasel: weasels('weasel', texts(weasel.list, 'weasel'), texts(weasel.exceptions, 'weasel'), 'too'),
+      // src/coderules/en.js has these words. The second text is the past tense, and no replacement.
+      passive: objects(Object.fromEntries(pairs(file('data/passive'), 'passive')).list, 'passive').map(({ value }) => ({ list: 'passive', entry: clean(value, 'passive') })),
+      simplicity: objects(file('data/simpler'), 'simplicity').map(({ value, replace }) => {
+        const [entry, better] = [clean(value, 'simplicity'), clean(replace, 'simplicity')];
+        // With ";", the text is a remark about several replacements.
+        const fix = better.includes(';') ? undefined : fixes(better.split(', ').map((s) => (s.charAt(0).toLowerCase() + s.slice(1)).replace(/^omit$/, 'remove').replace(/^or /, '')));
+        return { list: 'simplicity', entry, pattern: entry.replace(/,$/, ''), ...(fix && { fix }) };
+      }),
+      // The list holds stems, and the expression of the source adds the "y".
+      adverbs: phrases('adverbs', texts(file('data/adverbs'), 'adverbs').map((stem) => `${stem}y`)),
+    };
+    const checks = pairs(file('index'), 'checks').map(([name]) => name).filter((name) => !Object.hasOwn(lists, name));
+    return [...Object.values(lists).flat(), ...checks.map((entry) => ({ list: 'check', entry, ...(entry === 'so' && { pattern: [START, 'so'] }) }))];
+  },
 };
 
 /** @param {Record<string, string>} files path -> text @param {{ name: string }} source @returns {Read} */

@@ -11,7 +11,7 @@ import { read as lists } from './readers/lists.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'stop-words';
+export const LAST = 'rousseau';
 const READERS = { diction, lists };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -21,7 +21,7 @@ const READERS = { diction, lists };
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
  *   corrected?: Record<string, string>, slow?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay */
-/** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports */
+/** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: import('../src/engine.js').Fix[], message?: string }} WordRule */
 /** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, fix?: undefined }} LineRule */
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
@@ -80,8 +80,8 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
   /** @type {Map<string, WordRule | LineRule>} */
   const byPattern = new Map();
   const ids = new Set();
-  /** The ID of the rule written by hand that reports an entry. @type {Map<string, string>} */
-  const covered = new Map();
+  /** The ID of the rule written by hand that reports an entry or a whole list. @type {Record<string, string>} */
+  const covered = {};
   /** By entry. @type {[string, Examples][]} */
   const given = [];
 
@@ -92,7 +92,7 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       if (ids.has(rule.id)) throw new Error(`double ID ${rule.id} in rules/manual/`);
       ids.add(rule.id);
       rules[language].push({ ...rule, on: decisions.defaultOn.includes(rule.group) });
-      for (const entry of rule.from) covered.set(entry, rule.id);
+      for (const entry of rule.from) covered[entry] = rule.id;
     }
   }
 
@@ -110,7 +110,7 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     for (const { from, pattern: phrase, line, not: exceptions, fix: second, message } of read.rules) {
       for (const name of from) if (!coverage[name]) throw new Error(`a rule of ${source.name} names "${name}" in "from", and no reader found this entry`);
       const [entry] = from;
-      if (covered.has(entry)) continue; // the rule written by hand reports the same problem
+      if (lookup(covered, entry)) continue; // the rule written by hand reports the same problem
       const replaces = lookup(decisions.replaces, entry);
       if (second && replaces === undefined) throw new Error(`"replaces" in decisions.json does not say whether ${entry} has a replacement`);
       const fix = replaces ? second : undefined;
@@ -143,10 +143,11 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       }
     }
   }
-  for (const [entry, id] of covered) if (!coverage[entry]) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);
+  const found = Object.keys(coverage);
+  for (const [entry, id] of Object.entries(covered)) if (!found.some((name) => name === entry || name.startsWith(`${entry}:`))) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);
   const missing = [];
   for (const [entry, item] of Object.entries(coverage)) {
-    const byHand = covered.get(entry);
+    const byHand = lookup(covered, entry);
     if (byHand) item.rules = [byHand];
     if (item.rules) delete item.reason;
     else item.reason = lookup(decisions.cannotApply, entry) || item.reason;

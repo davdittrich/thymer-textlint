@@ -142,6 +142,13 @@ test('an entry with neither a rule nor a reason stops the build, and a reader ca
   assert.deepEqual(run([['words', 'lost', { reason: 'needs word-class data' }]]).coverage, { 'one:words:lost': { reason: 'needs word-class data' } });
 });
 
+test('a rule written by hand can name a whole list in "from"', () => {
+  const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: ['one:words'] };
+  const { rules, coverage } = run([['words', 'taken'], ['words', 'seen', null], ['long', 'very']], { manual: { any: [rule] } });
+  assert.deepEqual([rules.en.map((r) => r.id), coverage], [['en.very'], { 'one:words:taken': { rules: ['any.check'] }, 'one:words:seen': { rules: ['any.check'] }, 'one:long:very': { rules: ['en.very'] } }]);
+  assert.throws(() => run([['long', 'very']], { manual: { any: [rule] } }), /one:words/);
+});
+
 test('a name in "from" that no reader found stops the build', () => {
   const rule = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: ['one:words:vary'] };
   assert.throws(() => run([['words', 'very']], { manual: { any: [rule] } }), /any\.check.*one:words:vary/);
@@ -297,13 +304,13 @@ test('each German replacement of GNU Diction fits the same place in three senten
 
 test('the committed files hold each entry of the included sources once', () => {
   const json = (path) => JSON.parse(readFileSync(new URL(`../rules/${path}`, import.meta.url), 'utf8'));
-  assert.equal(LAST, 'stop-words');
+  assert.equal(LAST, 'rousseau');
   const sources = json('sources.json').map((s) => s.name);
   const notice = readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8').match(/^## .+/gm).map((line) => line.slice(3));
   assert.deepEqual(notice.filter((name) => sources.includes(name)), sources.slice(0, sources.indexOf(LAST) + 1));
   const coverage = Object.entries(json('built/coverage.json'));
   for (const [name, count] of [['write-good', 1191], ['weasel-words-german', 28], ['retext-simplify', 327], ['max-comma', 1], ['no-empty-section', 1], ['no-unmatched-pair', 1],
-    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015]]) {
+    ['writing-style', 36], ['alex', 2220], ['hedges', 162], ['fillers', 83], ['plainlanguage', 237], ['diction-en', 702], ['diction-de', 78], ['terminology', 343], ['stop-words', 2015], ['rousseau', 516]]) {
     assert.equal(coverage.filter(([id]) => id.startsWith(`${name}:`)).reduce((sum, [, { n = 1 }]) => sum + n, 0), count, name);
     assert.equal(json('sources.json').find((s) => s.name === name).count, count, name);
   }
@@ -313,11 +320,12 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual([...json('built/any.json'), ...json('built/en.json')].filter((r) => r.code).map((r) => [r.id, r.scope, r.group, r.on, Boolean(r.lt)]), [
     ['any.unmatched-pair', 'line', 'pairs', true, true], ['any.repeated-word', 'line', 'repeat', true, true], ['any.comma-count', 'line', 'length', false, false],
     ['any.empty-section', 'note', 'sections', true, false], ['en.passive', 'line', 'passive', true, false],
+    ['en.readability', 'line', 'length', false, false], ['en.sentence-marks', 'line', 'signs', false, true],
   ]);
   const en = json('built/en.json');
   const rule = (id) => en.find((r) => r.id === id);
   assert.deepEqual(rule('en.in-order-to'), {
-    id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to', 'plainlanguage:list:in order to', 'diction-en:list:in order to', 'stop-words:list:in order to'], on: true, fix: ['to'],
+    id: 'en.in-order-to', group: 'wordy', pattern: ['in', 'order', 'to'], from: ['write-good:too-wordy:in order to', 'retext-simplify:list:in order to', 'plainlanguage:list:in order to', 'diction-en:list:in order to', 'stop-words:list:in order to', 'rousseau:simplicity:in order to'], on: true, fix: ['to'],
   });
   assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
   assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
@@ -334,6 +342,18 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.deepEqual(['en.typically', 'en.github', 'en.http'].map((id) => rule(id).fix), [['usually'], ['GitHub'], ['HTTP']]);
   // Each phrase that would break a sentence is advice in the end.
   assert.deepEqual(Object.entries(json('decisions.json').replaces).filter(([id, yes]) => id.startsWith('stop-words:') && !yes).flatMap(([id]) => coverage.find(([key]) => key === id)[1].rules).filter((id) => rule(id).on), ['en.during-the-period', 'en.for-the-purpose-of']);
+  // The lists of rousseau join rules that exist. Its 90 participles are in the code rule alone, so "I have taken" gives no finding.
+  const rousseau = (list) => coverage.filter(([id]) => id.startsWith(`rousseau:${list}:`));
+  assert.deepEqual(['weasel', 'passive', 'simplicity', 'adverbs', 'check'].map((list) => rousseau(list).reduce((sum, [, { n = 1 }]) => sum + n, 0)), [26, 90, 194, 200, 6]);
+  assert.deepEqual(en.filter((r) => !r.code && r.from.every((id) => id.startsWith('rousseau:'))).map((r) => r.id), ['en.daily', 'en.monthly', 'en.nightly', 'en.weekly', 'en.yearly']);
+  const so = coverage.find(([id]) => id === 'write-good:so:so')[1].rules;
+  assert.deepEqual(Object.fromEntries(rousseau('check').map(([id, { rules }]) => [id.slice(15), rules])), {
+    so, 'lexical-illusion': ['any.repeated-word'], readibility: ['en.readability'], 'sentence:start': ['en.sentence-marks'], 'sentence:end': ['en.sentence-marks'], 'sentence:uppercase': ['en.sentence-marks'],
+  });
+  const all = createEngine({ rules: [...json('built/any.json').filter((r) => r.scope === 'line'), ...en], groups: {}, language: 'en' });
+  const passive = (text) => all.lines([text])[0].filter((m) => m.rule.category.id === 'passive').length;
+  for (const [id, { rules }] of rousseau('passive')) assert.deepEqual([rules, passive(`It was ${id.slice(17)}.`), passive(`I have ${id.slice(17)} it.`)], [['en.passive'], 1, 0], id);
+  assert.deepEqual(all.lines(['I have taken.']), [[]]);
   // An English entry of GNU Diction alone turns nothing on, and "said" gets no "the".
   assert.deepEqual(en.filter((r) => r.on && r.from.every((id) => id.startsWith('diction-en:'))), []);
   assert.deepEqual(['en.said', 'en.some', 'en.such', 'en.subject', 'en.this-command'].filter((id) => rule(id).on), []);

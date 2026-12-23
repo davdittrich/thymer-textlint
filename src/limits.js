@@ -1,10 +1,12 @@
 // @ts-check
 // The limits of the code rules. The rules and the settings tab both take them from here.
 
-/** The name of a limit, with its label and its first value. Each one is a number of marks. */
+/** The name of a limit, with its label and its first value. Each one is a whole number. */
 export const LIMITS = {
   commasEn: { label: 'Commas in an English sentence', first: 4 },
   commasDe: { label: 'Commas in a German sentence', first: 6 },
+  readabilityWords: { label: 'Words that an English sentence may have before it counts as hard to read', first: 14 },
+  readabilityScore: { label: 'Reading score that an English sentence may have', first: 12 },
 };
 
 /** @typedef {Record<keyof typeof LIMITS, number>} Limits */

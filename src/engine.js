@@ -210,7 +210,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
   const codeRules = /** @type {CodeRule[]} */ (rules.filter((rule) => 'code' in rule));
   /** What the code rules of a scope find. No finding is removed, because each rule reports another problem. @param {CodeRule['scope']} scope @param {unknown[]} args */
   const runCode = (scope, ...args) => codeRules.filter((rule) => rule.scope === scope).flatMap((rule) => attempt(rule, () => CODE[rule.code](...args, all, language).map((found) => ({ id: found.id, match: {
-    offset: found.offset, length: found.length, message: rule.message, ...(found.whole && { shortMessage: 'whole' }), replacements: [],
+    offset: found.offset, length: found.length, message: found.message ?? rule.message, ...(found.whole && { shortMessage: 'whole' }), replacements: [],
     rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
   } }))));
 

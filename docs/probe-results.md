@@ -1227,3 +1227,61 @@ In the articles about software, "smartphone" to "mobile phone" and "website" to 
 - That a replacement fits each sentence. In the title of a book, such as "Inventing the Internet", the button still offers a small letter.
 - The noise in real notes. Public articles are a sample.
 - The web client did not run, because it needs the owner's browser.
+
+## Rousseau (ttl-zjn.23, 2026-12-23)
+
+Before the change, a sentence with a small first letter gave no finding, and no rule gave a reading score.
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| `textlint-rule-rousseau` 1.4.8 with `@textlint-rule/rousseau` 2.0.4 | 516 | MIT, azu; Apache-2.0, FriendCode Inc. | 405 | 200 | 7 |
+
+- `npm run rules` counts each entry (26 weasel words, 90 participles, 194 simple words, 200 adverbs and 6 checks) and gave the same files twice. No ID disappeared, and no ID has another pattern. English now has 6,308 rules (6,301 before).
+- Each entry has a rule. The new rules are `en.readability`, `en.sentence-marks` and five adverbs such as "daily". All are off at first.
+- Each of the 90 participles gives one finding of passive voice after "It was" and none after "I have".
+- No simple word brings a new replacement. Each one that has a replacement in the source already had one from an earlier source.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions, and on the 12 articles about software of ttl-zjn.22, as they were on this day. This copy has 5,303 lines (2,632 English, 2,671 German) and 4,987 lines, because the texts were divided in another way. So the rates differ from the older sections. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| 14 texts, start settings | 2,691, 50.7 per 100 lines | 2,691, 50.7 per 100 lines |
+| 14 texts, all rules on | 20,605, 388.6 per 100 lines | 22,956, 432.9 per 100 lines |
+| 12 articles about software, start settings | 2,757, 55.3 per 100 lines | 2,757, 55.3 per 100 lines |
+| 12 articles about software, all rules on | 11,187, 224.3 per 100 lines | 13,162, 263.9 per 100 lines |
+
+- Readability gives 2,206 and 1,880 of the new findings, or 84 and 38 per 100 English lines. These texts and "Walden" have long sentences.
+- The sentence marks give 110 and 55. The agent that wrote the change read a sample of them. Most are list items with a small first letter. Wrong ones are names such as "npm", "goose" and "Rocket.Chat", and a line of a poem.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 550 findings | All groups on, 2,405 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 739 ms | 739 ms |
+| B, both: LT | 748 ms | 752 ms |
+| B, both: Prose, first and last finding | 338 and 379 ms | 347 and 463 ms |
+| C, Prose alone, first and last finding | 330 and 370 ms | 332 and 425 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 3 and 4 ms | 6 and 14 ms |
+| C: the same at a quarter of the processor speed | 19 and 43 ms | 23 and 40 ms |
+
+The first of the two runs stopped with "Cannot read properties of null (reading 'getBoundingClientRect')", because the test did not find the panel of Prose. The second run passed without a change. The cause is not known.
+
+**Size.** The plugin has 1,209,748 of 5,242,880 bytes (1,193,516 before).
+
+**Live.** The last full run of `npm run test:live` passed all 11 test files in the desktop app, on the hidden screen. Three full runs before it stopped, with the same plugin:
+
+- Two times, `speed.live.js` stopped with "Thymer did not create the line", while it wrote the 500 lines of its note. At this point, the test has not loaded Prose yet.
+- One time, `quiet.live.js` stopped with "waited 15 seconds: the page and both plugins start again", the known fault of ttl-zjn.55.
+
+The computer had other work during all runs. The causes are not known, and no run compared the last commit.
+
+**Not proven:**
+
+- The noise in real notes. Public articles are a sample.
+- That each finding of the sentence marks is right. Only a sample was read.
+- The web client did not run, because it needs the owner's browser.

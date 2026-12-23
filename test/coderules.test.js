@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
-import { passive } from '../src/coderules/en.js';
+import { passive, readability, sentenceMarks } from '../src/coderules/en.js';
 import { FIRST } from '../src/limits.js';
 
 /** The marked texts, each with its place in the line. */
@@ -102,6 +102,55 @@ test('passive voice: one adverb may stand between, the participles of rousseau c
   assert.deepEqual(voice('It WAS  quickly Taken, and it was being judged.'), [[3, 'WAS  quickly Taken'], [34, 'being judged']]);
   for (const word of ['beaten', 'shaved', 'undergone', 'withdrawn']) assert.equal(voice(`It was ${word}.`).length, 1, word);
   for (const text of ['It was <seg/> taken.', 'It was. Taken by surprise, he left.', 'It was not a well-kept secret.', 'It was red-headed.', 'We have taken it.']) assert.deepEqual(voice(text), [], text);
+});
+
+test('readability: the cases of rousseau, and the first word stands for the sentence', () => {
+  const hard = marks(readability, 'en');
+  const [one, two] = ['Rousseau highlights long, complex sentences and common errors; if you see a warning highlight, shorten the sentence or split it.',
+    'If you see an error highlight, your sentence is so dense and complicated that your readers will get lost trying to follow its meandering, splitting logic — try editing this sentence to remove the error.'];
+  assert.deepEqual(hard(`${one} ${two}`), [[0, 'Rousseau'], [one.length + 1, 'If']]);
+  assert.deepEqual(readability(one, FIRST, 'en'), [{ offset: 0, length: 8, whole: true }]);
+  // A sentence with a link is still one sentence.
+  assert.deepEqual(hard('When an x86-based computer is turned on, it begins a complex path to get to the stage where control is transferred to our kernel\'s "main" routine (<seg/>). For this course, we are only going to consider the BIOS boot method and not it\'s successor (UEFI).'), [[0, 'When']]);
+  for (const text of ['', '<seg/>', '...', 'I go to the shop to buy a cup of tea and a bun for us all.', 'Internationalization considerations notwithstanding.']) assert.deepEqual(hard(text), [], text);
+});
+
+test('readability: both limits, the word count of the source, and no address in it', () => {
+  // 15 words with 5 letters each and a dot: 4.75 * 76 / 15 + 0.5 * 15 - 21.43 = 10.14.
+  const text = `${Array(15).fill('Words').join(' ')}.`;
+  const count = (t, limits) => readability(t, { ...FIRST, ...limits }, 'en').length;
+  assert.deepEqual([count(text), count(text, { readabilityScore: 11 }), count(text, { readabilityScore: 10 }), count(text, { readabilityScore: 10, readabilityWords: 15 })], [0, 0, 1, 0]);
+  // "well-read" is two words and "don't" is one.
+  assert.deepEqual([`${text.slice(0, -6)} well-read.`, `${text.slice(0, -6)} don't.`].map((t) => count(t, { readabilityScore: 5, readabilityWords: 15 })), [1, 0]);
+  assert.equal(count(`Go to https://example.com/${'a'.repeat(300)} ${Array(14).fill('and').join(' ')}.`), 0);
+});
+
+/** The marked texts, each with its place and its message. */
+const told = (text) => sentenceMarks(text, FIRST, 'en').map((f) => [f.offset, text.slice(f.offset, f.offset + f.length), /space before this sentence|space before the full stop|small letter/.exec(f.message)[0]]);
+
+test('sentence marks: the cases of rousseau', () => {
+  assert.deepEqual(told('Hello Barney.The bird in the word./nThis is after a new line.'), [[6, 'Barney.The', 'space before this sentence']]);
+  assert.deepEqual(told('Hello Barney. The bird in the word .'), [[30, 'word .', 'space before the full stop']]);
+  assert.deepEqual(told('The bird in the word !'), []);
+  assert.deepEqual(told('hello Barney. The bird in the word !'), [[0, 'hello', 'small letter']]);
+  assert.deepEqual(told('Hello Barney! the bird in the word !'), [[14, 'the', 'small letter']]);
+});
+
+test('sentence marks: a missing space also after another mark, and no finding in names, abbreviations and paths', () => {
+  assert.deepEqual(told('Is it so?Yes. "It is."Then he left!He did.').map(([, text]) => text), ['so?Yes', 'is."Then', 'left!He']);
+  for (const text of ['Node.js and example.com and src/Old.Name/x and U.S.A. in 3.5 steps.', 'See https://example.com/a.Then or Mr.X now.', 'A .NET app, e.g. this one, i.e. mine.', 'He left. I did not.', 'So... And so on.', '<seg/>. Next one.']) assert.deepEqual(told(text), [], text);
+});
+
+test('sentence marks: a space before the full stop', () => {
+  assert.deepEqual(told('He saw it . Then "that" . and more.').map(([, text]) => text), ['it .', '" .']);
+  assert.deepEqual(told('See <seg/> .').map(([, text]) => text), ['<seg/> .']);
+  for (const text of ['. A dot', 'Well . . . it is.', 'A .5 mm gap.', 'Wait ... yes.', '<seg/>.']) assert.deepEqual(told(text), [], text);
+});
+
+test('sentence marks: a small first letter, but not in a name, a link, a list sign or after an abbreviation', () => {
+  assert.deepEqual(told('"it works," he said. (<seg/>)').map(([, text]) => text), ['it']);
+  assert.deepEqual(told('We are ready. the rest follows? no.').map(([, text]) => text), ['the', 'no']);
+  for (const text of ['iPhone sales rose.', '<seg/> is here.', 'src/a.js is here.', 'a) one', '(ii) They go.', 'b. two', 'i.e. this', '... and so on', '. and so on', '- item', 'Ask Dr. van Dyke, etc. and so on, approx. ten.', '"Why?" he asked.', '5 of them.', 'Is it (really?) true?'].filter(Boolean)) assert.deepEqual(told(text), [], text);
 });
 
 test('no code rule reads the parts of an address or a path as prose', () => {

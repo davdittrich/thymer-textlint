@@ -12,6 +12,7 @@
     "pairs": "Unmatched brackets and quotes",
     "sections": "Empty sections",
     "length": "Length and readability",
+    "signs": "Punctuation and signs",
     "own": "My patterns"
   },
   "groupOf": {
@@ -33,7 +34,9 @@
     "diction-en": "wordy",
     "diction-de": "wordy",
     "terminology": "terms",
-    "stop-words": "weak"
+    "stop-words": "weak",
+    "rousseau": "weak",
+    "rousseau:simplicity": "wordy"
   },
   "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {
@@ -52,6 +55,7 @@
     "diction-de:list:würde keinen Sinn machen": true,
     "terminology": true,
     "stop-words": true,
+    "rousseau:simplicity": true,
     "stop-words:list:as of this date": false,
     "stop-words:list:at the moment": false,
     "stop-words:list:during the period": false,
@@ -98,7 +102,8 @@
     "terminology:list:copy[- ]past(e|ed|ing)?": "It also fitted \"copy past\", and wrote \"copypast\"",
     "terminology:list:open-?source(ed?)": "It fitted only \"open-sourcee\" and \"open-sourceed\", and not \"open-sourced\"",
     "stop-words:list:typically": "The line has the sign \"->\" in place of \">\", so it never matches in the source",
-    "stop-words:list:bur(y|ied) the hatchet": "The source takes the expression as a text, so it never matches there. It is two phrases"
+    "stop-words:list:bur(y|ied) the hatchet": "The source takes the expression as a text, so it never matches there. It is two phrases",
+    "rousseau:simplicity:for the purpose of,": "The comma at its end is a mistake. With it, the source finds almost nothing"
   },
   "slow": {}
 }
