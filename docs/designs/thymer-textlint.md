@@ -765,7 +765,7 @@ An entry has the ID `<source>:<list>:<entry>`, so one phrase in two lists gives 
 | `text-cli` | 0.7.0 | `german.js` | One phrase of two lists, or one of three checks | 27 and 3 | Word patterns, advice only, and code | 5d |
 | `remove-slop-skill-de`, `remove-slop-skill-en` | `3006c5d5` | `german.js` | One of the entries in `lexikon.json`. Each has an ID and lists of expressions. The English source counts the entries with an English expression. The German source counts all, because the 16 entries without any expression belong to it | 48 and 31 | `line` for its 276 German and 170 English expressions. Of the 16 entries without one, 5 need understanding and get a reason, and 11 name a check. The 17 checks of the source are separate code, see [Rules written as code](#rules-written-as-code) | 5d |
 | `humanizer-de`, `klartext` | `0d6f4f9e`, `d000b739` | `german.js` | One numbered heading | 72 and 36 | Written by hand in `rules/manual/de.json`. The reader takes only the headings, so a missing one stops the build. See "German headings" below | 5d |
-| LanguageTool, German and English | `d094dda2` | `languagetool.js` | One `<rule>` | 5,230 and 6,107 | See [From LanguageTool to the rule format](#from-languagetool-to-the-rule-format) | 6 |
+| LanguageTool, German and English | `d094dda2` | `languagetool.js` | One `<rule>` | 5,230 and 6,107 | See [From LanguageTool to the rule format](#from-languagetool-to-the-rule-format). English has two sources, `languagetool-en-grammar` (5,572) and `languagetool-en-style` (535) | 6 |
 
 Four rules hold for all readers:
 

@@ -840,6 +840,10 @@ test('languagetool: each form of a word', () => {
     [{ word: ['a'], but: ['b'], after: ['c'], before: [{ at: 'start' }] }, { word: ['d', { at: 'end' }] }, 'schlecht']);
 });
 
+test('languagetool: the text of a word can stand after its exception', () => {
+  assert.deepEqual(one('<pattern><token regexp="yes"><exception scope="previous">mehr</exception>gut|schlecht</token></pattern>').pattern, [{ word: ['gut', 'schlecht'], before: ['mehr'] }]);
+});
+
 test('languagetool: exceptions, the marked part, and names of the XML file', () => {
   const xml = `<rulegroup id="G" name="g"><antipattern><token>so</token><marker><token>schlecht</token></marker></antipattern>${toolRule('<antipattern><token>nie</token></antipattern><pattern><token>ist</token><marker><token regexp="yes">&bad;</token></marker><token>.</token></pattern>')}</rulegroup>`;
   const { rules: [rule] } = readTool(xml, { head: '<!ENTITY worse "schlechter|&less;"> <!-- x -->\n<!ENTITY less \'schlecht\'><!ENTITY bad "&worse;">' });

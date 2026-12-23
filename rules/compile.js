@@ -17,7 +17,7 @@ import { read as vale } from './readers/vale.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'languagetool-de';
+export const LAST = 'languagetool-en-style';
 const READERS = { diction, german, languagetool, lists, proselint, slopless, vale };
 
 /** @typedef {import('../src/engine.js').Position} Position */

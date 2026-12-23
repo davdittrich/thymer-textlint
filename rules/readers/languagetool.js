@@ -44,12 +44,8 @@ const named = (e, name) => children(e).filter((c) => c.tagName === name);
 const yes = (e, name) => e.getAttribute(name) === 'yes';
 /** An attribute, or undefined without it. @param {Element} e @param {string} name */
 const attribute = (e, name) => e.getAttribute(name) ?? undefined;
-/** The text before the first element inside. @param {Element} e */
-function ownText(e) {
-  const nodes = [...e.childNodes];
-  const end = nodes.findIndex((n) => n.nodeType === 1);
-  return nodes.slice(0, end < 0 ? undefined : end).filter((n) => n.nodeType !== 8).map((n) => n.textContent).join('').trim();
-}
+/** The text outside the elements inside. A word can stand before or after its exceptions. @param {Element} e */
+const ownText = (e) => [...e.childNodes].filter((n) => n.nodeType === 3 || n.nodeType === 4).map((n) => n.textContent).join('').trim();
 
 /** @param {Element} e */
 function check(e) {

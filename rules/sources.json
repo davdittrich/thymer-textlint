@@ -2125,19 +2125,18 @@
     "company": false
   },
   {
-    "name": "languagetool-en",
+    "name": "languagetool-en-grammar",
     "reader": "languagetool",
     "stage": "6",
     "version": "d094dda29d76a4e557c3f9c36bbcc9704eaedea0",
-    "count": 6107,
+    "count": 5572,
     "files": [
       {
         "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/grammar.xml",
-        "sha256": "bad38929a31d4e180086d7adc50e8e1d04d347a6766ad61cb0dc93b406da99f7"
-      },
-      {
-        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/style.xml",
-        "sha256": "8ce7467ecb838255ede0be6e0fe32040b1598e96c2a0c8003ce1b8fcf26638cd"
+        "sha256": "bad38929a31d4e180086d7adc50e8e1d04d347a6766ad61cb0dc93b406da99f7",
+        "paths": [
+          "grammar.xml"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/COPYING.txt",
@@ -2148,18 +2147,47 @@
       {
         "licence": "LGPL-2.1-or-later",
         "file": "COPYING.txt",
-        "copyright": "see the header lines of the two rule files"
+        "copyright": "see the header lines of the rule file"
       },
       {
         "licence": "LGPL-2.1-or-later",
         "file": "languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/grammar.xml",
-        "copyright": "Copyright (C) 2001-2021 Daniel Naber (http://www.danielnaber.de), Marcin Mi\u0142kowski, and the LanguageTool contributors",
+        "copyright": "Copyright (C) 2001-2021 Daniel Naber (http://www.danielnaber.de), Marcin Miłkowski, and the LanguageTool contributors",
         "note": "Portions of rules are converted from After The Deadline grammar checker, available at http://open.afterthedeadline.com/, licensed under GNU GPL."
+      }
+    ],
+    "language": "en",
+    "company": false
+  },
+  {
+    "name": "languagetool-en-style",
+    "reader": "languagetool",
+    "stage": "6",
+    "version": "d094dda29d76a4e557c3f9c36bbcc9704eaedea0",
+    "count": 535,
+    "files": [
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/style.xml",
+        "sha256": "8ce7467ecb838255ede0be6e0fe32040b1598e96c2a0c8003ce1b8fcf26638cd",
+        "paths": [
+          "style.xml"
+        ]
+      },
+      {
+        "url": "https://raw.githubusercontent.com/languagetool-org/languagetool/d094dda29d76a4e557c3f9c36bbcc9704eaedea0/COPYING.txt",
+        "sha256": "95a62130965bddc821631fcec03abe97246f9130f11a8be6f47579f8bc016fc8"
+      }
+    ],
+    "notices": [
+      {
+        "licence": "LGPL-2.1-or-later",
+        "file": "COPYING.txt",
+        "copyright": "see the header lines of the rule file"
       },
       {
         "licence": "LGPL-2.1-or-later",
         "file": "languagetool-language-modules/en/src/main/resources/org/languagetool/rules/en/style.xml",
-        "copyright": "Copyright (C) 2001-2023 Daniel Naber (http://www.danielnaber.de), Marcin Mi\u0142kowski, and the LanguageTool contributors"
+        "copyright": "Copyright (C) 2001-2023 Daniel Naber (http://www.danielnaber.de), Marcin Miłkowski, and the LanguageTool contributors"
       }
     ],
     "language": "en",
