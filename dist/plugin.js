@@ -4016,11 +4016,11 @@ var plugins = (() => {
   var TITLE = "title";
   var hasProse = /* @__PURE__ */ __name((p) => p.segments.some((s) => TEXT_SEGMENTS.has(s.type) && typeof s.text === "string" && /\S/.test(s.text)), "hasProse");
   var parts = /* @__PURE__ */ __name((input) => [{ id: TITLE, segments: [{ type: "text", text: input.title }] }, ...proseLines(input.lines)].filter(hasProse), "parts");
-  function buildChunks(parts2, maxSize) {
+  function buildChunks(parts3, maxSize) {
     const chunks = [];
     const oversized = [];
     let chunk = null;
-    for (const l of parts2) {
+    for (const l of parts3) {
       const entries = l.segments.map(entryOf);
       const size = entries.reduce((n, e) => n + JSON.stringify(e).length + 1, 0);
       if (EMPTY_SIZE + size - 1 > maxSize) {
@@ -4812,9 +4812,9 @@ they i`)
   var STAR = "𐎀";
   var LETTERS = "[\\p{L}\\p{N}\\p{M}]*";
   function wildcard(word) {
-    const [first, ...parts2] = word.split(/\u{10380}+/u);
-    const last = parts2.pop();
-    return `${first}${parts2.map((part, i) => `(?=(${LETTERS}?${part}))\\${i + 1}`).join("")}${LETTERS}${last}`;
+    const [first, ...parts3] = word.split(/\u{10380}+/u);
+    const last = parts3.pop();
+    return `${first}${parts3.map((part, i) => `(?=(${LETTERS}?${part}))\\${i + 1}`).join("")}${LETTERS}${last}`;
   }
   __name(wildcard, "wildcard");
   function phrase(text, language) {
@@ -4985,6 +4985,7 @@ they i`)
   var opened = /* @__PURE__ */ new WeakSet();
   var lengths = /* @__PURE__ */ new WeakMap();
   var drawn = /* @__PURE__ */ new WeakMap();
+  var parts2 = /* @__PURE__ */ new WeakMap();
   var tabs = /* @__PURE__ */ new WeakMap();
   function el(doc, tag, text = "", children = []) {
     const node = doc.createElement(tag);
@@ -5193,6 +5194,15 @@ they i`)
     };
   }
   __name(keepFocus, "keepFocus");
+  function keep(root, name, data, actions, make) {
+    const known = parts2.get(root) ?? /* @__PURE__ */ new Map();
+    parts2.set(root, known);
+    const text = JSON.stringify(data);
+    let old = known.get(name);
+    if (old?.data !== text || old.actions !== actions) known.set(name, old = { data: text, actions, nodes: make() });
+    return old.nodes;
+  }
+  __name(keep, "keep");
   var toTab = /* @__PURE__ */ __name((doc, tab, actions) => button(doc, tab === "settings" ? "Settings" : "Findings", "tab", () => actions.onTab(tab)), "toTab");
   function status({ kind, language, detail }, groups) {
     if (kind === "error") return detail.error;
@@ -5206,25 +5216,31 @@ they i`)
     const messages = notices.map((text) => el(doc, "p", text));
     const action = waiting || notice ? [el(doc, "p", waiting ? "Waiting for a pause in typing." : notice)] : [];
     const refocus = keepFocus(root);
-    const settings = toTab(doc, "settings", actions);
+    const part = /* @__PURE__ */ __name((name, data, make) => keep(root, `findings: ${name}`, data, actions, make), "part");
+    const settings = part("settings", "", () => [toTab(doc, "settings", actions)]);
     if (!state) {
-      replace(root, [...messages, ...action, el(doc, "p", "Open a note to check it."), settings]);
+      replace(root, [...messages, ...action, el(doc, "p", "Open a note to check it."), ...settings]);
       return refocus();
     }
     const { skipped, failedRules, noteRulesOff } = state.detail;
     const off = state.kind === "off";
-    const revert = button(doc, `Revert last change${undoTitle === null ? "" : ` in "${undoTitle}"`}`, "revert", () => actions.onRevert());
-    revert.disabled = undoTitle === null;
     const tools = [
-      languages(doc, languageChoice, actions),
-      button(doc, "Check this note", "check", () => actions.onCheckNow()),
-      button(doc, `Turn checking ${off ? "on" : "off"}`, "checking", () => actions.onGeneral({ checking: off })),
-      revert,
-      settings
+      ...part("language", languageChoice, () => [languages(doc, languageChoice, actions)]),
+      ...part("check", "", () => [button(doc, "Check this note", "check", () => actions.onCheckNow())]),
+      ...part("checking", off, () => [button(doc, `Turn checking ${off ? "on" : "off"}`, "checking", () => actions.onGeneral({ checking: off }))]),
+      ...part("revert", undoTitle, () => {
+        const revert = button(doc, `Revert last change${undoTitle === null ? "" : ` in "${undoTitle}"`}`, "revert", () => actions.onRevert());
+        revert.disabled = undoTitle === null;
+        return [revert];
+      }),
+      ...settings
     ];
-    const lines = skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id })));
-    const end = el(doc, "section");
-    if (list2.length) more(end, `Turned off (${list2.length})`, root, "turned off", () => turnedOff(doc, list2, actions));
+    const lines = part("lines", skipped, () => skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id }))));
+    const end = part("turned off", list2, () => {
+      const node = el(doc, "section");
+      if (list2.length) more(node, `Turned off (${list2.length})`, root, "turned off", () => turnedOff(doc, list2, actions));
+      return [node];
+    });
     replace(root, [
       ...messages,
       el(doc, "h2", title),
@@ -5236,25 +5252,20 @@ they i`)
       ...failedRules.length ? [el(doc, "p", `These rules failed. They stay off until "Check this note": ${failedRules.join(", ")}`)] : [],
       ...noteRulesOff ? [el(doc, "p", 'The rules for the whole note got no answer. They stay off until "Check this note".')] : [],
       ...sections(root, groups, actions),
-      end
+      ...end
     ]);
     refocus();
   }
   __name(renderPanel, "renderPanel");
   function renderSettings(root, model, actions) {
     const doc = root.ownerDocument;
-    const known = tabs.get(root) ?? { fields: /* @__PURE__ */ new Map(), drawn: /* @__PURE__ */ new Map(), open: /* @__PURE__ */ new Set(), sizes: /* @__PURE__ */ new Map(), editing: "", refused: "", model };
+    const known = tabs.get(root) ?? { fields: /* @__PURE__ */ new Map(), open: /* @__PURE__ */ new Set(), sizes: /* @__PURE__ */ new Map(), editing: "", refused: "", model };
     tabs.set(root, known);
     known.model = model;
-    const { fields, drawn: parts2, open, sizes } = known;
+    const { fields, open, sizes } = known;
     const refocus = keepFocus(root, true);
     const redraw = /* @__PURE__ */ __name(() => renderSettings(root, known.model, actions), "redraw");
-    const part = /* @__PURE__ */ __name((name, data, make) => {
-      const text = JSON.stringify(data);
-      let old = parts2.get(name);
-      if (old?.data !== text) parts2.set(name, old = { data: text, nodes: make() });
-      return old.nodes;
-    }, "part");
+    const part = /* @__PURE__ */ __name((name, data, make) => keep(root, name, data, actions, make), "part");
     const field = /* @__PURE__ */ __name((label, value, make) => {
       let old = fields.get(label);
       if (!old) {
@@ -6176,14 +6187,14 @@ they i`)
       });
     }
     /** Writes the changes, and says how many findings got them. @param {'applied' | 'reverted'} what @param {Change[]} changes @param {number} skipped @param {(result: import('./src/writer.js').Result) => void} keep */
-    async act(what, changes, skipped, keep) {
+    async act(what, changes, skipped, keep2) {
       this.acting++;
       this.render();
       const result = await /** @type {NonNullable<typeof this.writer>} */
       this.writer.apply(changes);
       if (this.unloaded) return;
       this.acting--;
-      keep(result);
+      keep2(result);
       skipped += result.skipped;
       const lost = result.lost.length;
       this.notice = [

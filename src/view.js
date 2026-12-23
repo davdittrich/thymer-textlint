@@ -43,12 +43,14 @@ const lengths = new WeakMap();
 /** The groups that each panel shows, and their elements. @type {WeakMap<HTMLElement, Map<string, { group: Group, actions: Actions, node: HTMLElement }>>} */
 const drawn = new WeakMap();
 
+/** The parts that the last call for each panel drew, with the data that they show. @type {WeakMap<HTMLElement, Map<string, { data: string, actions: Actions, nodes: HTMLElement[] }>>} */
+const parts = new WeakMap();
+
 /**
- * What the settings of each panel keep between two calls. fields: each input with its label and its last value from the store. drawn: the parts of the last call,
- * with the data that they show. open: the groups whose rules show. sizes: how many rules a list shows, if the user asked for more.
+ * What the settings of each panel keep between two calls. fields: each input with its label and its last value from the store. open: the groups whose rules show. sizes: how many rules a list shows, if the user asked for more.
  * editing: the ID of the own pattern in the form, or '' for a new one. refused: why the form did not save it, or ''.
  * @type {WeakMap<HTMLElement, { fields: Map<string, { label: HTMLElement, input: HTMLInputElement | HTMLSelectElement, saved: string }>,
- *   drawn: Map<string, { data: string, nodes: HTMLElement[] }>, open: Set<string>, sizes: Map<string, number>, editing: string, refused: string, model: SettingsModel }>}
+ *   open: Set<string>, sizes: Map<string, number>, editing: string, refused: string, model: SettingsModel }>}
  */
 const tabs = new WeakMap();
 
@@ -259,6 +261,19 @@ function keepFocus(root, near = false) {
   };
 }
 
+/**
+ * The elements of a part. A part that did not change keeps them: a browser gives no click if the button goes away between the press and the release.
+ * @param {HTMLElement} root @param {string} name @param {unknown} data all that `make` shows @param {Actions} actions @param {() => HTMLElement[]} make
+ */
+function keep(root, name, data, actions, make) {
+  const known = parts.get(root) ?? new Map();
+  parts.set(root, known);
+  const text = JSON.stringify(data);
+  let old = known.get(name);
+  if (old?.data !== text || old.actions !== actions) known.set(name, old = { data: text, actions, nodes: make() });
+  return old.nodes;
+}
+
 /** The button to the other tab. @param {Document} doc @param {Tab} tab @param {Actions} actions */
 const toTab = (doc, tab, actions) => button(doc, tab === 'settings' ? 'Settings' : 'Findings', 'tab', () => actions.onTab(tab));
 
@@ -283,25 +298,32 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
   const messages = notices.map((text) => el(doc, 'p', text));
   const action = waiting || notice ? [el(doc, 'p', waiting ? 'Waiting for a pause in typing.' : notice)] : [];
   const refocus = keepFocus(root);
-  const settings = toTab(doc, 'settings', actions);
+  /** @param {string} name @param {unknown} data all that `make` shows @param {() => HTMLElement[]} make */
+  const part = (name, data, make) => keep(root, `findings: ${name}`, data, actions, make);
+  const settings = part('settings', '', () => [toTab(doc, 'settings', actions)]);
   if (!state) {
-    replace(root, [...messages, ...action, el(doc, 'p', 'Open a note to check it.'), settings]);
+    replace(root, [...messages, ...action, el(doc, 'p', 'Open a note to check it.'), ...settings]);
     return refocus();
   }
   const { skipped, failedRules, noteRulesOff } = state.detail;
   const off = state.kind === 'off';
-  const revert = button(doc, `Revert last change${undoTitle === null ? '' : ` in "${undoTitle}"`}`, 'revert', () => actions.onRevert());
-  revert.disabled = undoTitle === null;
   const tools = [
-    languages(doc, languageChoice, actions),
-    button(doc, 'Check this note', 'check', () => actions.onCheckNow()),
-    button(doc, `Turn checking ${off ? 'on' : 'off'}`, 'checking', () => actions.onGeneral({ checking: off })),
-    revert,
-    settings,
+    ...part('language', languageChoice, () => [languages(doc, languageChoice, actions)]),
+    ...part('check', '', () => [button(doc, 'Check this note', 'check', () => actions.onCheckNow())]),
+    ...part('checking', off, () => [button(doc, `Turn checking ${off ? 'on' : 'off'}`, 'checking', () => actions.onGeneral({ checking: off }))]),
+    ...part('revert', undoTitle, () => {
+      const revert = button(doc, `Revert last change${undoTitle === null ? '' : ` in "${undoTitle}"`}`, 'revert', () => actions.onRevert());
+      revert.disabled = undoTitle === null;
+      return [revert];
+    }),
+    ...settings,
   ];
-  const lines = skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id })));
-  const end = el(doc, 'section');
-  if (list.length) more(end, `Turned off (${list.length})`, root, 'turned off', () => turnedOff(doc, list, actions));
+  const lines = part('lines', skipped, () => skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id }))));
+  const end = part('turned off', list, () => {
+    const node = el(doc, 'section');
+    if (list.length) more(node, `Turned off (${list.length})`, root, 'turned off', () => turnedOff(doc, list, actions));
+    return [node];
+  });
   replace(root, [
     ...messages,
     el(doc, 'h2', title),
@@ -313,7 +335,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
     ...(failedRules.length ? [el(doc, 'p', `These rules failed. They stay off until "Check this note": ${failedRules.join(', ')}`)] : []),
     ...(noteRulesOff ? [el(doc, 'p', 'The rules for the whole note got no answer. They stay off until "Check this note".')] : []),
     ...sections(root, groups, actions),
-    end,
+    ...end,
   ]);
   refocus();
 }
@@ -331,20 +353,15 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
  */
 export function renderSettings(root, model, actions) {
   const doc = root.ownerDocument;
-  const known = tabs.get(root) ?? { fields: new Map(), drawn: new Map(), open: new Set(), sizes: new Map(), editing: '', refused: '', model };
+  const known = tabs.get(root) ?? { fields: new Map(), open: new Set(), sizes: new Map(), editing: '', refused: '', model };
   tabs.set(root, known);
   known.model = model;
-  const { fields, drawn: parts, open, sizes } = known;
+  const { fields, open, sizes } = known;
   const refocus = keepFocus(root, true);
   const redraw = () => renderSettings(root, known.model, actions);
 
   /** @param {string} name @param {unknown} data all that `make` shows @param {() => HTMLElement[]} make */
-  const part = (name, data, make) => {
-    const text = JSON.stringify(data);
-    let old = parts.get(name);
-    if (old?.data !== text) parts.set(name, old = { data: text, nodes: make() });
-    return old.nodes;
-  };
+  const part = (name, data, make) => keep(root, name, data, actions, make);
   /** A labelled input, made once. It takes a new value of the store unless the user typed something else. @param {string} label @param {string} value @param {() => HTMLInputElement | HTMLSelectElement} make */
   const field = (label, value, make) => {
     let old = fields.get(label);

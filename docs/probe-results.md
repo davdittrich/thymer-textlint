@@ -671,7 +671,7 @@ Batches, all groups on, without LT:
 
 ## Underlines and a card beside LT, T5 (ttl-zjn.12, 2026-12-22, Thymer 1.0.20)
 
-Before the change, `grep -c prose-issue dist/plugin.js` gave 0: no underline existed. T5 passes on the desktop, except that a finger opens no card. The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
+Before the change, `grep -c prose-issue dist/plugin.js` gave 0: no underline existed. T5 passed on the desktop, except that a finger opened no card (changed in ttl-zjn.50). The web half is not tested: Thorium ran without the debugger port (ttl-zjn.45).
 
 Command: `npm run test:live -- test/live/two-plugins.live.js`. LT is the installed plugin. The runner answers its requests and reports each "mistaek". Two rules of the test make Prose report the same word, and "another mistaek here" around it. The test calculates each place from the boxes of the word and the cards. It took no screenshot.
 
@@ -689,11 +689,11 @@ Command: `npm run test:live -- test/live/two-plugins.live.js`. LT is the install
 | LT gets its answer after 4 seconds, our card is open | Closed until the pointer moves | Stays open below |
 | Then one pixel further | Opens below | Closes |
 | Then one pixel further | Stays | Opens above |
-| A tap with a finger on the word, page of 560 x 419 | Closed | Closed |
+| A tap with a finger on the word, page of 560 x 419 | Closed | Open, since ttl-zjn.50 |
 
 - **No card covered the other one or the word, or left the window.** Control: a card on the word makes the check fail.
 - **Both underlines** stood on the same word with the same box. The browser gave the styles "underline dashed rgb(26, 115, 232)" and "underline wavy rgb(217, 48, 37)". An image of a made-up page in Chromium 159, outside Thymer, showed the dashes directly above the wave, and both were visible.
-- **A finger.** LT's card code ignores it, so no card opens. The design expected one (see the decision list). A tap on "Check this note" in the panel started a check. In a small window, Thymer puts the panel beside the page, until it is the active one.
+- **A finger.** LT's card code ignores it, so LT's card stays closed. A tap on the word opens our card since ttl-zjn.50. At the time of this test, no card opened. A tap on "Check this note" in the panel started a check. In a small window, Thymer puts the panel beside the page, until it is the active one.
 - **Only in Node:** LT's card above the word and ours below it. This needs a card of LT that is higher than 128 pixels, and the one of the test has 108. `test/plugin.test.js` runs LT's real card code with a made-up height, and also the limit of 120 pixels.
 - **Not covered:** a finding that wraps onto a second line. The cards keep away from the part under the pointer, and can cover the other part. LT's own card does the same.
 

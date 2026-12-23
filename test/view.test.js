@@ -347,6 +347,17 @@ test('a redraw keeps the elements of a group that did not change, and does not m
   assert.deepEqual([sections()[0] === other, sections().map((e) => e.children[0].textContent)], [true, ['B (2)', 'C (3)']]);
 });
 
+test('a redraw between the press and the release of the mouse keeps each button outside the groups, so the click is not lost', () => {
+  const model = { state: state('done', { skipped: ['l7'] }), undoTitle: '', off: [{ id: 'en.very', title: 'Weak and vague words: "very"', group: false }] };
+  const root = draw(model);
+  press(root, 'Turned off (1)');
+  const controls = () => all(root).filter((e) => ['BUTTON', 'SELECT'].includes(e.tagName));
+  const before = controls();
+  draw({ ...structuredClone(model), state: state('checking', { skipped: ['l7'] }), notice: '1 fix applied.' }, none, root);
+  assert.deepEqual(before.map((e) => e.textContent).slice(1), ['Check this note', 'Turn checking off', 'Revert last change in ""', 'Settings', 'Go to unchecked line 1', 'Turned off (1)', 'Turn on']);
+  assert.deepEqual(controls().map((e, i) => e === before[i]), before.map(() => true));
+});
+
 const rules = (count, id = 'en.a') => Array.from({ length: count }, (_, i) => ({ id: `${id}${i}`, title: `"${id} ${i}"`, on: true }));
 const RULES = [
   { id: 'wordy', title: 'Wordy phrases', state: 'recommended', rules: [{ id: 'en.utilize', title: '"utilize/utilise"', on: true }, { id: 'en.in-order-to', title: '"in order to"', on: false }] },
