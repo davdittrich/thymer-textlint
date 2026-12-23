@@ -10,7 +10,7 @@ const draw = (model, actions = none, root = fakeDocument().createElement('div'))
   renderPanel(root, { title: 'My note', state: state('done'), languageChoice: 'auto', notices: [], notice: '', waiting: false, undoTitle: null, off: [], ltOff: false, ...model, groups: (model.groups ?? []).map((g) => ({ state: 'recommended', ...g })) }, actions);
   return root;
 };
-const LANGUAGE = 'Automatic | English | German';
+const LANGUAGE = 'Language | Automatic | English | German';
 const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change | Settings`;
 /** The buttons of a group for its three states. */
 const STATES = 'off | recommended | all';
@@ -47,7 +47,7 @@ test('the language of the note is a list with the choice of the user, and a redr
   const actions = { ...none, onLanguage: (language) => chosen.push(language) };
   const root = draw({ languageChoice: 'de' }, actions);
   const select = () => all(root).find((e) => e.tagName === 'SELECT');
-  assert.deepEqual([select().value, select().ariaLabel, select().children.map((o) => o.value)], ['de', 'Language of this note', ['auto', 'en', 'de']]);
+  assert.deepEqual([select().value, select().parent.tagName, select().parent.textContent, select().children.map((o) => o.value)], ['de', 'LABEL', 'Language', ['auto', 'en', 'de']]);
   select().focus();
   for (const value of ['en', 'auto']) {
     select().value = value;
@@ -144,7 +144,7 @@ test('puts texts of notes and sources into the page as text, never as HTML', () 
   // The fake document throws if code uses a member that reads HTML.
   const root = draw({ title: html, groups: [{ id: 'g', title: html, findings: [finding(html)] }] });
   assert.equal(text(root), `${html} | English: 1 finding | ${BUTTONS} | ${html} (1) | ${STATES} | ${html} | Go to line | …`);
-  assert.deepEqual(new Set(all(root).map((e) => e.tagName)), new Set(['DIV', 'H2', 'P', 'SELECT', 'OPTION', 'BUTTON', 'SECTION', 'H3', 'UL', 'LI']));
+  assert.deepEqual(new Set(all(root).map((e) => e.tagName)), new Set(['DIV', 'H2', 'P', 'LABEL', 'SELECT', 'OPTION', 'BUTTON', 'SECTION', 'H3', 'UL', 'LI']));
 });
 
 test('a second call replaces what the first one drew', () => {
@@ -647,30 +647,20 @@ test('the language for undecided notes is a list with three choices', () => {
   assert.deepEqual(calls, [{ undecided: 'de' }]);
 });
 
-test('the setting for the rules of LanguageTool has three choices, in the settings and beside the notice of the panel', () => {
+test('the setting for the rules of LanguageTool has three choices in the settings, and the notice of the panel names the place', () => {
   const calls = [];
   const actions = { ...none, onGeneral: (change) => calls.push(change) };
   const LABEL = 'Rules that LanguageTool also reports';
-  assert.equal(all(draw({}, actions)).filter((e) => e.tagName === 'SELECT').length, 1, 'no notice without LanguageTool');
+  assert.doesNotMatch(text(draw({}, actions)), /LanguageTool/);
   const root = draw({ ltOff: true }, actions);
-  assert.ok(text(root).includes(`${LABEL} are off, because LT is active. | Automatic | Always on | Always off | Settings`));
-  const beside = all(root).filter((e) => e.tagName === 'SELECT')[1];
-  assert.deepEqual([beside.ariaLabel, beside.value], [LABEL, 'auto']);
-  const inTab = field(drawSettings({ general: { ...GENERAL, languageTool: 'off' } }, actions), LABEL);
-  assert.equal(inTab.value, 'off');
-  for (const select of [beside, inTab]) {
-    assert.deepEqual(select.children.map((o) => [o.value, o.textContent]), [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Always off']]);
-    select.value = 'on';
-    select.listeners.change();
-  }
-  assert.deepEqual(calls, [{ languageTool: 'on' }, { languageTool: 'on' }]);
-});
-
-test('a choice beside the notice of LanguageTool leaves the focus on "Settings"', () => {
-  const root = draw({ ltOff: true });
-  all(root).filter((e) => e.tagName === 'SELECT')[1].focus();
-  draw({ ltOff: false }, none, root);
-  assert.equal(root.getRootNode().activeElement.textContent, 'Settings');
+  assert.ok(text(root).includes(`${LABEL} are off, because LT is active. You can change this in the settings. | Settings`));
+  assert.equal(all(root).filter((e) => e.tagName === 'SELECT').length, 1, 'only the language');
+  const select = field(drawSettings({ general: { ...GENERAL, languageTool: 'off' } }, actions), LABEL);
+  assert.equal(select.value, 'off');
+  assert.deepEqual(select.children.map((o) => [o.value, o.textContent]), [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Always off']]);
+  select.value = 'on';
+  select.listeners.change();
+  assert.deepEqual(calls, [{ languageTool: 'on' }]);
 });
 
 test('a rule that is off beside LanguageTool says so, and cannot be turned on alone', () => {

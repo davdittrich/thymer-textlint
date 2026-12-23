@@ -258,18 +258,10 @@ function select(doc, options) {
 /** @param {Document} doc @param {Choice} choice @param {Actions} actions */
 function languages(doc, choice, actions) {
   const node = select(doc, { auto: 'Automatic', ...LANGUAGES });
-  node.ariaLabel = 'Language of this note';
   node.value = choice;
   node.addEventListener('change', () => actions.onLanguage(/** @type {Choice} */ (node.value)));
   owners.set(node, 'language');
-  return node;
-}
-
-/** The setting for the rules that LanguageTool also reports. @param {Document} doc @param {Actions} actions */
-function ltChoice(doc, actions) {
-  const node = select(doc, LT_CHOICES);
-  node.addEventListener('change', () => actions.onGeneral({ languageTool: /** @type {keyof typeof LT_CHOICES} */ (node.value) }));
-  return node;
+  return el(doc, 'label', 'Language', [node]);
 }
 
 /** The elements of the groups. A group keeps its element, because the layout of a new list blocks the page and a click needs its button. @param {HTMLElement} root @param {Group[]} groups @param {Actions} actions */
@@ -397,16 +389,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
       revert.disabled = undoTitle === null;
       return [revert];
     }),
-    ...part('languagetool', ltOff, () => {
-      if (!ltOff) return [];
-      const choice = ltChoice(doc, actions);
-      choice.ariaLabel = LT_LABEL;
-      // Only "Automatic" follows LanguageTool.
-      choice.value = 'auto';
-      // Another choice removes this element, and the focus then goes to the button "Settings".
-      owners.set(choice, 'tab');
-      return [el(doc, 'p', `${LT_LABEL} are off, because LT is active.`), choice];
-    }),
+    ...part('languagetool', ltOff, () => (ltOff ? [el(doc, 'p', `${LT_LABEL} are off, because LT is active. You can change this in the settings.`)] : [])),
     ...settings,
   ];
   const lines = part('lines', skipped, () => skipped.map((id, i) => button(doc, `Go to unchecked line ${i + 1}`, id, () => actions.onJump({ lineId: id === TITLE ? null : id }))));
@@ -534,7 +517,11 @@ export function renderSettings(root, model, actions) {
     input.addEventListener('change', () => actions.onGeneral({ underline: input.value }));
     return input;
   });
-  const languageTool = field(LT_LABEL, model.general.languageTool, () => ltChoice(doc, actions));
+  const languageTool = field(LT_LABEL, model.general.languageTool, () => {
+    const input = select(doc, LT_CHOICES);
+    input.addEventListener('change', () => actions.onGeneral({ languageTool: /** @type {keyof typeof LT_CHOICES} */ (input.value) }));
+    return input;
+  });
   const update = field('Look for a newer version at each start', model.general.updateNotice ? 'on' : 'off', () => {
     const input = select(doc, { off: 'Off', on: 'On' });
     input.addEventListener('change', () => actions.onGeneral({ updateNotice: input.value === 'on' }));

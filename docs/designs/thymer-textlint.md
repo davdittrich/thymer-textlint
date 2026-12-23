@@ -355,7 +355,7 @@ These numbers come from a measurement with LanguageTool's examples and Wikipedia
 
 - **Detection:** LT registers the highlight `lt-issue` when it starts and removes it when it stops. Without `CSS.highlights` in the browser, LT registers nothing, and LT then counts as not active. This plugin checks for that name every 2 seconds, which is one lookup in a list. If the answer changed, it checks the open notes again. This covers a late start, a stop and a reload of LT.
 - **Without LT:** the name never exists, so the LanguageTool rules stay on. The rest of this section has no effect.
-- **Notice:** if rules are off because LT is active, the panel says "Rules that LanguageTool also reports are off, because LT is active", with the setting beside it.
+- **Notice:** if rules are off because LT is active, the panel says "Rules that LanguageTool also reports are off, because LT is active", and names the settings as the place to change it.
 - **Setting "Rules that LanguageTool also reports":** "Automatic", "Always on" or "Always off". It covers exactly the rules with the mark `lt`. "Always off" has the same effect as an active LT.
 - **Limit:** the name does not show whether LT checks this note. Excluded collections, a stopped check and a missing key look like normal operation. LT's server can also use another version of the rules, and the user can disable a rule in LT. In all these cases a finding can be missing. The setting "Always on" prevents this, and the user guide says so.
 - **Cards:** our card opens 50 ms after LT's. If a card of LT is open at that moment, ours opens on the other side of the word. If that side has less than 120 pixels, our card stays closed, and the panel shows the finding. Our card keeps its side while it is open. If a card of LT appears while ours is open, ours closes. It opens again on the other side at the next movement of the pointer. The prototype tested the middle, top and bottom of three window heights, an LT underline inside a longer one of ours, and a late finding of LT. The cards did not cover each other or the word.
@@ -433,7 +433,7 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
 
 - **"Turned off"** is a closed list at the end. It holds each rule and group that the user disabled. In the sketch, capital letters show the present state of a group. A rule has the button "Turn on". While its group is off, this button is disabled and says "Group is off".
 - `[...]` holds "Turn off this rule" and, per finding, "Ignore here" and "Always allow this word". The card shows the same actions as buttons, without a menu, because LT's code closes the card after a click on any button. A finding on a whole sentence, section or note does not offer "Always allow this word". The engine removes overlaps before the checker hides a finding. So the same words do not get a new underline right after "Ignore here".
-- The panel shows the note that had the focus last, as LT does. The language button acts on this note.
+- The panel shows the note that had the focus last, as LT does. The list "Language" acts on this note.
 - The findings of a group appear in the order of the note. A group shows at most 100 findings, and a button shows 100 more. "Fix all" still includes all findings of the group. The button for a rule stands at the first finding of the rule. Both buttons appear only if at least two findings have exactly one replacement, and their number counts only these.
 - A redraw keeps the elements of a group whose findings, title and state did not change, and does not move them. Before, the layout of the whole list blocked the page several times during one check.
 - A second tab holds:
@@ -1244,7 +1244,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | --- | --- | --- |
 | `renderPanel` | `title` of the shown note. `state`: `{ kind, language, detail }` from `onState`. `languageChoice`: `en`, `de` or `auto`, as the user chose. `groups`: `[{ id, title, findings }]`, sorted by the number of findings | 1 |
 | `renderPanel`, and `renderSettings` for `notice` and `waiting` | `notice`: the counts of the last action. `waiting`: true from the call of `apply` until its answer. `off`: `[{ id, title, group, groupOff }]`, the list "Turned off", where `group` is true for a group, and `groupOff` is true for a rule whose group is off. Each group in `groups` also has its `state`: `off`, `recommended` or `all`. `undoTitle`: the note title of the list that a revert would take, or null | 3 |
-| `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active. The setting beside this notice then always stands on "Automatic" | 6 |
+| `renderPanel` | `ltOff`: the rules with the mark `lt` are off because LT is active | 6 |
 | `renderCard` | The finding | 2 |
 | `renderSettings` | `groups`: `[{ id, title, state, rules: [{ id, title, message, on }] }]`. `limits`: the table of `src/limits.js` with the values of the store. `own`, `allowed` and `general`, as in the store. `ownState`: the state of the group `own`. `dismissed`: their number. `notices`: what happened to the settings. `imported`: the answer to the last import | 5a |
 
@@ -1257,7 +1257,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `onRevert()` | Panel | 3 |
 | `onFixAll(picks)`: all findings of the group or rule, with `replacement: null` where there is not exactly one | Panel | 4 |
 | `onTab("findings" or "settings")` | Panel and settings | 5a |
-| `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings, and the panel for `languageTool` | 5a, and `languageTool` in 6 |
+| `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings | 5a, and `languageTool` in 6 |
 | `onAllowed(list)`, `onShowIgnored()` | Settings | 5a |
 | `onExport()`, `onImport(text)` | Settings | 5a |
 

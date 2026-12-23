@@ -129,7 +129,7 @@ function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeStorage()
   return thymer;
 }
 const NOTE = { n1: { title: 'My note', lines: [['l1', 'We do this in order to win.'], ['l2', 'A plain line.']] } };
-const LANGUAGE = 'Automatic | English | German';
+const LANGUAGE = 'Language | Automatic | English | German';
 const BUTTONS = `${LANGUAGE} | Check this note | Turn checking off | Revert last change | Settings`;
 /** The buttons of a group for its three states. */
 const STATES = 'off | recommended | all';
@@ -2010,18 +2010,17 @@ test('"Automatic" follows LT, "Always on" and "Always off" do not, also after a 
   }
 });
 
-test('the panel says that the rules are off because LT is active, with the setting beside it, and never without LT', async () => {
+test('the panel says that the rules are off because LT is active, and never without LT', async () => {
   const thymer = startOnPage(BESIDE, { lt: true });
   await thymer.plugin.open();
   await thymer.check();
-  assert.ok(thymer.shows().includes(`| ${LT_NOTICE} | Automatic | Always on | Always off | Settings |`));
-  const beside = all(thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot).filter((e) => e.tagName === 'SELECT')[1];
-  beside.value = 'on';
-  beside.listeners.change();
+  assert.ok(thymer.shows().includes(`| ${LT_NOTICE} You can change this in the settings. | Settings |`));
+  await press(thymer, 'Settings');
+  await enter(thymer, LT_SETTING, 'on');
+  await press(thymer, 'Findings');
   await thymer.check();
   assert.ok(thymer.shows().includes('English: 2 findings') && !thymer.shows().includes('LanguageTool'));
   await press(thymer, 'Settings');
-  assert.equal(fieldOf(thymer, LT_SETTING).value, 'on');
   await enter(thymer, LT_SETTING, 'auto');
   thymer.dom.highlights.delete('lt-issue');
   await thymer.check(2000);
