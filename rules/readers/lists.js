@@ -272,7 +272,9 @@ function term(node) {
 /** A position for these words. A word with a hyphen is a list, because "life-cycle" and "life cycle" would get the same ID, and so is "'s", because the compiler would cut it in two. @param {string[]} words @returns {Position} */
 const one = (words) => (words.length > 1 || /['-]/.test(words[0]) ? { word: words } : words[0]);
 
-const START = { word: [{ at: /** @type {const} */ ('start') }] };
+export const START = { word: [{ at: /** @type {const} */ ('start') }] };
+/** "So" at the start of a sentence, for all sources that report it. */
+export const SO = { pattern: [START, 'so'], not: ['so that', 'so on', 'so as to'] };
 
 /** rules: if the entry has more than one. @type {Record<string, (files: Record<string, string>) => (Partial<Omit<SourceRule, 'from'>> & { list: string, entry: string, rules?: Omit<SourceRule, 'from'>[] })[]>} */
 const SOURCES = {
@@ -284,7 +286,7 @@ const SOURCES = {
       ...phrases('too-wordy', list(files['package/too-wordy.js'], 'wordyWords')),
       ...phrases('cliches', list(files['package/cliches.js'], 'cliches')),
       ...phrases('e-prime', list(files['package/e-prime.js'], 'toBe')),
-      { list: 'so', entry: 'so', pattern: [START, 'so'] },
+      { list: 'so', entry: 'so', ...SO },
       { list: 'there-is', entry: 'there-is', pattern: [START, 'there', { word: ['is', 'are'] }] },
       { list: 'passive', entry: 'passive' },
       { list: 'illusion', entry: 'illusion' },
@@ -357,7 +359,7 @@ const SOURCES = {
       adverbs: phrases('adverbs', texts(file('data/adverbs'), 'adverbs').map((stem) => `${stem}y`)),
     };
     const checks = pairs(file('index'), 'checks').map(([name]) => name).filter((name) => !Object.hasOwn(lists, name));
-    return [...Object.values(lists).flat(), ...checks.map((entry) => ({ list: 'check', entry, ...(entry === 'so' && { pattern: [START, 'so'] }) }))];
+    return [...Object.values(lists).flat(), ...checks.map((entry) => ({ list: 'check', entry, ...(entry === 'so' && SO) }))];
   },
 };
 

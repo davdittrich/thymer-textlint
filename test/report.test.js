@@ -74,7 +74,7 @@ test('shows up to three texts before and after, from the examples or from one se
     'en.really "We know that really is here." -> "We know that is here."',
     'en.eg "We know that e.g. is here." -> "We know that such as is here."',
   ]);
-  assert.deepEqual((await shown({ 'en.utilize': { bad: ['They utilize it.', 'Utilize it.', 'We utilize.', 'I utilize.'] }, 'en.really': { bad: ['Really, no.'] } })), [
+  assert.deepEqual((await shown({ 'en.utilize': { bad: ['They utilize it.', 'Utilize it.', 'We utilize.', 'I utilize.'].map((text) => ({ text })) }, 'en.really': { bad: [{ text: 'Really, no.' }] } })), [
     'en.utilize "They utilize it." -> "They use it."',
     'en.utilize "Utilize it." -> "Use it."',
     'en.utilize "We utilize." -> "We use."',

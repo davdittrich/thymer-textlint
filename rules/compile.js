@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename } from 'node:path';
+import { createEngine } from '../src/engine.js';
 import { sentences } from '../src/words.js';
 import { fetchSources, readCached } from './fetch.js';
 import { read as diction } from './readers/diction.js';
@@ -13,7 +14,7 @@ import { read as vale } from './readers/vale.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'vale-google';
+export const LAST = 'vale-plainlanguage';
 const READERS = { diction, lists, proselint, vale };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -82,6 +83,8 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
   const coverage = {};
   /** @type {Map<string, WordRule | LineRule>} */
   const byPattern = new Map();
+  /** The rules that only companies have so far. @type {Set<unknown>} */
+  const firms = new Set();
   const ids = new Set();
   /** The ID of the rule written by hand that reports an entry or a whole list. @type {Record<string, string>} */
   const covered = {};
@@ -121,10 +124,10 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       const pattern = line ?? positions(/** @type {string | Position[]} */ (phrase), language);
       const not = line === undefined ? exceptions?.map((e) => positions(e, language)) : exceptions;
       const key = JSON.stringify([language, pattern, not, cased]);
+      const group = lookup(decisions.groupOf, entry);
+      if (!group) throw new Error(`no group for ${entry} in decisions.json`);
       let rule = byPattern.get(key);
       if (!rule) {
-        const group = lookup(decisions.groupOf, entry);
-        if (!group) throw new Error(`no group for ${entry} in decisions.json`);
         const several = Number(patternsOf.get(entry)?.size) > 1;
         const first = idOf(language, pattern, entry, several);
         const place = several ? `${entry}:${first}` : entry;
@@ -134,8 +137,15 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
         rule = /** @type {WordRule | LineRule} */ ({ id, group, ...(line === undefined ? { pattern } : { line }), ...(cased && { case: cased }), ...(not && { not }), ...(message && !fix && { message }), from: [], on: false });
         byPattern.set(key, rule);
         rules[language].push(rule);
+        if (source.company) firms.add(rule);
       }
-      if (fix && !rule.fix) {
+      // One pattern of a company and of another source belongs to the other one.
+      const own = !source.company && firms.delete(rule);
+      if (own) {
+        rule.group = group;
+        if (message && !rule.fix) rule.message = message;
+      }
+      if (fix && (own || !rule.fix)) {
         rule.fix = fix;
         delete rule.message; // it was advice, and the engine names the replacement
       }
@@ -160,15 +170,25 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     if (item.n === 1) delete item.n;
   }
   if (missing.length) throw new Error(`${missing.length} entries have no rule and no reason: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', ...' : ''}`);
+  /** One of several rules of an entry, on an example of it. @param {string} id @param {Examples['bad'][number]} example */
+  const finds = (id, { text: line, start }) => {
+    const [language, rule] = /** @type {['any' | 'en' | 'de', any]} */ (Object.entries(rules).flatMap(([name, list]) => list.filter((r) => r.id === id).map((r) => [name, r]))[0]);
+    return createEngine({ rules: [rule], groups: {}, language: language === 'any' ? null : language }).lines([line])[0].some(({ offset }) => start === undefined || offset === start);
+  };
   /** By rule ID. @type {Record<string, Required<Examples>>} */
   const examples = {};
   for (const [entry, { bad, good = [] }] of given) {
     if (!coverage[entry]) throw new Error(`an example belongs to "${entry}", and no reader found this entry`);
     if (!bad?.length) throw new Error(`no example of wrong text for ${entry}`);
     // An entry without a rule has its reason in the coverage table.
-    for (const id of coverage[entry].rules ?? []) {
+    const ids = coverage[entry].rules ?? [];
+    const findsOf = ids.map((id) => /** @type {const} */ ([id, bad.filter((example) => ids.length === 1 || finds(id, example))]));
+    const lost = ids.length ? bad.filter((example) => !findsOf.some(([, own]) => own.includes(example))) : [];
+    if (lost.length) throw new Error(`no rule finds the example "${lost[0].text}" of ${entry}`);
+    for (const [id, own] of findsOf) {
+      if (!own.length) continue;
       examples[id] ??= { bad: [], good: [] };
-      examples[id].bad.push(...bad);
+      examples[id].bad.push(...own);
       examples[id].good.push(...good);
     }
   }

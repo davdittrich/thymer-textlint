@@ -186,7 +186,7 @@ test('rousseau: four lists and the checks, without U+FEFF, and each replacement 
     // "omit; for" is a remark, and so are the rest of its texts.
     { pattern: 'in terms of' }, { pattern: 'null and void' }, { pattern: 'indicate', fix: ['say', 'state', 'show'] },
     { pattern: 'in some instances', fix: ['sometimes'] }, { pattern: 'for the purpose of', fix: ['to'] }, { pattern: 'daily' },
-    { pattern: [{ word: [{ at: 'start' }] }, 'so'] },
+    { pattern: [{ word: [{ at: 'start' }] }, 'so'], not: ['so that', 'so on', 'so as to'] },
   ]);
 });
 
@@ -416,7 +416,6 @@ test('vale: what must not stand beside a key becomes "not", and a dot that must 
 test('vale: without "ignorecase", a pair wants the same letters, and other names stay free', () => {
   assert.deepEqual(valeOf('extends: substitution\nmessage: m\nignorecase: false\nswap:\n  Ajax: AJAX').rules.map((r) => r.pattern), [[{ word: [{ is: ['Ajax'] }] }]]);
   assert.deepEqual(valeOf(swap('  ie: that is')).rules[0].not, [[{ word: [{ is: ['IE'] }] }]]);
-  assert.throws(() => valeOf(existence("exceptions:\n  - x\ntokens:\n  - '\\w+'")), /exceptions/);
 });
 
 test('vale: a short form such as "it\'s" is no replacement before a sign', () => {
@@ -439,8 +438,129 @@ test('vale: what needs markup, word classes, a dictionary or a program has a rea
   for (const [type, word] of [['sequence', /word class/], ['spelling', /spelling/i], ['script', /program/]]) assert.match(reasons(`extends: ${type}\nmessage: m`)[0], word);
 });
 
-test('vale: an unknown key, type or form of a pair stops the build', () => {
+test('vale: an unknown key or type stops the build', () => {
   assert.throws(() => valeOf(existence('color: red\ntokens:\n  - x')), /Check.*color/);
   assert.throws(() => valeOf('extends: other\nmessage: m'), /Check.*other/);
-  assert.throws(() => valeOf(swap("  '\\w+x': y")), /Check.*\\w\+x/);
+});
+
+test('vale: a file for AsciiDoc is one entry with a reason, also with an unknown key', () => {
+  const { entries, rules } = vale({ 'AsciiDoc/Blocks.yml': 'extends: script\nscript: |\n  x := 1', 'OpenShiftAsciiDoc/Names.yml': swap('  a: b\n  c: d') }, { name: 'vale' });
+  assert.deepEqual(entries.map((e) => [e.id, Boolean(e.reason)]), [['vale:Blocks:Blocks', true], ['vale:Names:Names', true]]);
+  assert.deepEqual(rules, []);
+});
+
+test('vale: a file with a parent in Std takes over what it does not say itself, and Std gives no entry of its own', () => {
+  const std = { 'Std/Words/Weak.yml': existence('ignorecase: true\nexceptions:\n  - Very\ntokens:\n  - very'), 'Std/Words/Other.yml': swap('  a: b') };
+  const read = (yaml) => vale({ 'Plain/styles/Plain/Weak.yml': yaml, ...std }, { name: 'vale' });
+  assert.deepEqual(read('extends: Std.Words.Weak\nmessage: "Cut \'%s\'."\nexceptions+:\n  - Vary'), {
+    entries: [{ id: 'vale:Weak:Weak' }], rules: [{ from: ['vale:Weak:Weak'], pattern: 'very', not: [[{ word: [{ is: ['Very'] }] }], [{ word: [{ is: ['Vary'] }] }]], message: 'Cut "{text}".' }] });
+  assert.throws(() => read('extends: Std.Words.Gone\nmessage: x'), /Std\.Words\.Gone/);
+});
+
+test('vale: a check that is code has an entry and no rule, and a check of word classes is one entry', () => {
+  const only = (yaml) => valeOf(yaml);
+  for (const [yaml, ids] of [
+    ["extends: repetition\nmessage: x\nalpha: true\ntokens:\n  - b", ['Check']],
+    ["extends: consistency\nmessage: x\nnonword: true\neither:\n  a: b", ['Check']],
+    ['extends: metric\nmessage: x\nformula: 1\ncondition: "< 70"', ['Check']],
+    ['extends: readability\nmessage: x\ngrade: 9\nmetrics:\n  - Flesch-Kincaid', ['Check']],
+  ]) assert.deepEqual(only(yaml), { entries: ids.map((id) => ({ id })), rules: [] });
+  assert.deepEqual(only('extends: sequence\nmessage: x\ntokens:\n  - tag: NN\n  - pattern: a'), { entries: [{ id: 'Check', reason: 'Needs word classes' }], rules: [] });
+});
+
+test('vale: each form of a key has its own neighbours, and a hyphen or a sign beside a word needs none', () => {
+  const { rules } = valeOf(swap("  '(?<!the |the big )red box|(?<!.*-|a )box(?! ?set|-)|crate': case"));
+  assert.deepEqual(rules.map((r) => [r.pattern, r.not]), [['red box', ['the red box', 'the big red box']], ['box', ['a box', 'boxset', 'box set']], ['crate', undefined]], 'the engine takes "x-box" as one word');
+});
+
+test('vale: a key that is an expression is advice for the line, and "[ -]*" stands for one sign or none', () => {
+  const { rules } = valeOf(swap("  '\\d+ [Xx]es': many\n  'happy[ -]*hours?': break"));
+  assert.deepEqual(rules.map((r) => [r.line ?? r.pattern, r.fix]), [['\\b(?:\\d+ [Xx]es)\\b', undefined], ['happyhour', ['break']], ['happyhours', undefined], ['happy hour', ['break']], ['happy hours', undefined], [[{ word: ['happy-hour'] }], ['break']], [[{ word: ['happy-hours'] }], undefined]]);
+  assert.equal(rules[0].message, 'Consider "many" instead of "{text}" if it means the same here.');
+});
+
+test('vale: with "nonword", a pair is an expression without a word limit, and its signs have the form of JavaScript', () => {
+  assert.deepEqual(valeOf(`${swap("  '[\\x{201C}\\x{201D}]': \"\\\"\"")}\nnonword: true`).rules.map((r) => r.line), ['[\\u{201C}\\u{201D}]']);
+  const { rules } = valeOf(existence("nonword: true\ntokens:\n  - '(?<!\")\\!'\n  - '\\&'"));
+  assert.deepEqual(rules.map((r) => r.line), ['(?<!")!', '&']);
+});
+
+test('vale: "exceptions" beside an expression are expressions too, and ".*" stays in its word', () => {
+  const { rules } = valeOf(existence("ignorecase: true\nexceptions:\n  - '[Ii]n/out'\n  - '.*org/\\w+'\ntokens:\n  - '\\w+/\\w+'"));
+  assert.deepEqual(rules.map((r) => [r.line, r.not]), [['\\b(?:\\w+/\\w+)\\b', ['\\b(?:[Ii]n/out|\\w*org/\\w+)\\b']]]);
+});
+
+test('vale: the start of a sentence is also inside a line, and that of a paragraph is not', () => {
+  const hits = (scope, token) => valeOf(existence(`scope: ${scope}\ntokens:\n  - '${token}'`)).rules.flatMap(({ line }) => [...'But no. But yes.'.matchAll(new RegExp(line, 'gu'))].map((m) => m.index));
+  assert.deepEqual([hits('sentence', '^But\\b'), hits('paragraph', '^But')], [[0, 8], [0]]);
+});
+
+test('vale: with a bare "%s" as the message, the value is the message and no replacement', () => {
+  assert.deepEqual(valeOf(swap('  kindly: Do not use "kindly".\'').replace(/message: .*/, 'message: "%s"')).rules, [{ from: ['kindly'], pattern: 'kindly', not: undefined, message: 'Do not use "kindly".' }]);
+});
+
+test('vale: a file that reads links, addresses or source code has a reason', () => {
+  const raw = (check, scope = 'raw') => valeOf(existence(`scope: ${scope}\nnonword: true\ntokens:\n  - '={7}'`), check).entries[0].reason;
+  assert.deepEqual([raw('GitLinks'), raw('ConflictMarkers'), raw('EmDash')].map(Boolean), [true, true, false]);
+});
+
+test('vale: a check of repeated words is one entry, whatever its tokens are', () => {
+  assert.deepEqual(valeOf('extends: repetition\nmessage: x\ntokens:\n  - a\n  - b').entries, [{ id: 'Check' }]);
+});
+
+test('vale: "so" and "there is" at the start of a sentence are the patterns of write-good, and a short form of "will" is one word', () => {
+  const of = (yaml) => valeOf(existence(`ignorecase: true\n${yaml}`)).rules.map(({ from, message, ...rule }) => rule);
+  const start = { word: [{ at: 'start' }] };
+  const so = [{ pattern: [start, 'so'], not: ['so that', 'so on', 'so as to'] }];
+  assert.deepEqual([of("raw:\n  - '(?<=[.;?!]\\s)(?:[.-]?\\s*)so\\b'"), of('scope: paragraph\ntokens:\n  - ^So(?! that)')], [so, so]);
+  assert.deepEqual(of("raw:\n  - '(?:^[^\\w]*|[;-]\\s)There\\b\\s(is|are)\\b'"), [{ pattern: [start, 'there', { word: ['is', 'are'] }] }]);
+  assert.deepEqual(of("tokens:\n  - '[\\w][ll]'"), [{ line: "\\b\\w+['’]ll\\b" }]);
+});
+
+test('vale: a replacement that repeats a part of the text takes it from the match', () => {
+  const engine = (rules) => createEngine({ rules: rules.map((r, i) => ({ id: `en.${i}`, group: 'g', on: true, ...r, pattern: r.pattern.flatMap((p) => (typeof p === 'string' ? p.split(' ') : [p])) })), groups: { g: 'G' }, language: 'en' });
+  const better = (yaml, text) => engine(valeOf(swap(yaml)).rules).lines([text])[0].map((m) => m.replacements[0]?.value);
+  assert.deepEqual(better("  'it is incumbent (?:up)?on (\\w+) to': $1 must", 'It is incumbent upon applicants to file.'), ['Applicants must']);
+  const metal = 'clusters?| compute| configuration| controls?| environments?| equipment| events?| hardware| hosts?| infrastructure| installations?| installers?| instances?| machines?| media| nodes?| provisioning| servers?| systems?| workers?| networks?';
+  assert.deepEqual(better(`  "bare metal( ${metal})": bare-metal$1`, 'Two bare metal hosts run.'), ['bare-metal hosts']);
+});
+
+test('vale: mistakes of a source and forms that no phrase has', () => {
+  const patterns = (yaml) => valeOf(yaml).rules.map((r) => r.pattern ?? r.line);
+  assert.deepEqual(patterns(existence("ignorecase: true\ntokens:\n  - 'vb\\\\s*6'\n  - 'play\\\\s*stations?'")), ['vb6', 'vb 6', 'playstation', 'playstations', 'play station', 'play stations'], 'the source looks for a backslash');
+  assert.deepEqual(patterns(swap("  '(?<= )for instance(?=,)': for example\n  INSTALL_DIR|installDir: FUSE_HOME\n  Faq|faq|F.A.Q: FAQ")), ['for instance', 'INSTALL_DIR', 'installDir', 'Faq', 'faq', 'F.A.Q']);
+  assert.ok(valeOf(existence("scope: raw\nnonword: true\ntokens:\n  - '&mdash;'")).entries[0].reason);
+  assert.equal(valeOf(`${swap("  '[\\x{2018}\\x{2019}]': \"'\"")}\nnonword: true`).rules[0].message, 'Use a straight mark in place of "{text}".');
+});
+
+test('vale: the "tests" of a file become the examples of the entries that they name', () => {
+  const cases = "tests:\n  - name: fires\n    input: |\n      We utilize it. It is far.\n      It is Far.\n    want: |\n      1:4:Plain.Check:Use 'use' instead of 'utilize'.\n      1:22:Plain.Check:x\n      2:7:Plain.Check:x\n  - name: clean\n    input: |\n      We use it.\n    want: \"\"";
+  const { examples } = vale({ 'Style/Check.yml': swap(`  utili[sz]e: use\n  far: away\n  near: by\n${cases}`) }, { name: 'vale' });
+  assert.deepEqual(examples, {
+    'vale:Check:utili[sz]e': { bad: [{ text: 'We utilize it. It is far.', start: 3 }], good: ['We use it.'] },
+    'vale:Check:far': { bad: [{ text: 'We utilize it. It is far.', start: 21 }, { text: 'It is Far.', start: 6 }], good: ['We use it.'] },
+  });
+});
+
+test('vale: the faster forms of two expressions fit the same words', () => {
+  const forms = ['([A-Z]+[a-z]+[A-Z]+){1,}', '([A-Z]+[A-Z]+[a-z]+){1,}'];
+  const lines = valeOf(existence(`tokens:\n${forms.map((f) => `  - '${f}'`).join('\n')}`)).rules.map((r) => r.line);
+  // All words of up to 7 letters from "A" and "a".
+  const words = Array.from({ length: 254 }, (_, i) => (i + 2).toString(2).slice(1).replaceAll('0', 'a').replaceAll('1', 'A'));
+  const hits = (/** @type {string[]} */ list) => list.map((source) => words.filter((w) => new RegExp(`^(?:${source})$`, 'u').test(w)));
+  assert.deepEqual(hits(lines), hits(forms));
+  assert.notDeepEqual(lines, forms.map((f) => `\\b(?:${f})\\b`));
+});
+
+test('vale: with "nonword", a pair of plain words is still a phrase with its replacement', () => {
+  assert.deepEqual(valeOf(`${swap("  '\\b(?:ergo)[\\s,]': therefore")}\nnonword: true`).rules.map((r) => [r.pattern, r.fix]), [['ergo', ['therefore']]]);
+});
+
+test('vale: two conditions after a word are both exceptions', () => {
+  assert.deepEqual(valeOf(swap("  'shall(?! not\\b)(?!\\s+(?:we|I)\\b)': must")).rules.map((r) => [r.pattern, r.not]), [['shall', ['shall not', 'shall we', 'shall I']]]);
+});
+
+test('vale: a line with a link of Markdown is no example, because a note has none', () => {
+  const { examples } = vale({ 'Style/Check.yml': `${swap('  a: b')}\ntests:\n  - input: an a\n    want: "1:4:x"\n  - input: |\n      See [a/b](https://a.b).\n      None.\n    want: ""` }, { name: 'vale' });
+  assert.deepEqual(examples, { 'vale:Check:a': { bad: [{ text: 'an a', start: 3 }], good: ['None.'] } });
 });

@@ -1419,3 +1419,75 @@ Before the change, a sentence with 26 words, an acronym without an explanation a
 - The rules for headings on real headings. A short line stood for each one.
 - That each of the 305 new company rules with a button fits each sentence. The agent that wrote the change read the list of pairs, and only a part of these rules gave a finding in the texts.
 - The web client. Its test needs the owner's browser and did not run.
+
+## The other five Vale packages (ttl-zjn.26, 2026-12-23)
+
+Before the change, a paragraph with 151 words gave no finding of its own. "She purchased a boat" and a note with both straight and curly marks gave none.
+
+| Source | Entries | Licence | Rules | On at first | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| Vale package `RedHat` release 688 | 1,524, and 30 files for AsciiDoc | MIT, Rolfe Dlugy-Hegwer | 1,734 | 112, all also from other sources | 1,491 |
+| Vale package `Elastic` 1.7.3 | 398 | Apache-2.0, Elasticsearch B.V. | 483 | 48, all also from other sources | 193 |
+| Vale package `Joblint` 0.4.1 | 142 | MIT, errata.ai and Rowan Manning | 340 | 6 | 308 |
+| Vale package `Openly` 0.4.6 | 133 | MIT, TestTheDocs | 192 | 15 | 51 |
+| Vale package `PlainLanguage` 0.1.0, with `Std` 0.2.2 | 725 | MIT, errata.ai and Joseph Kato | 933 | 687 | 647 |
+
+- `npm run rules` counts each entry and gave the same files twice. All 239 files of the seven Vale packages and the 30 files for AsciiDoc are in the coverage table.
+- No ID disappeared. Seven IDs have another pattern: `en.write-good.so.a1d98908` got the exception "so as to". The others are a comma rule of Microsoft, and the rules of Microsoft and Google for "World Wide Web" and "OAuth". The reader now keeps two conditions in a row, and it drops a space at the end of an expression.
+- English now has 12,679 rules (9,973 before). Three of the 2,706 new ones are code rules: `en.paragraph-length`, `en.mixed-quotes` and `en.readability-note`.
+- 2,896 of the 2,952 entries have a rule. The other 56 have a reason: 50 read markup, 3 are spelling checks with a dictionary, and 3 need word classes.
+- 2,101 English rules are on (1,619 before). No rule of a company source alone is on.
+- The 58 bad sentences in the `tests` of the PlainLanguage files are the first examples in `rules/built/examples.json`. A test checks that the rules find each one.
+
+### Findings
+
+`node rules/report.js` ran on the 14 public texts of ttl-zjn.11, in the same revisions. It also ran on the 12 articles about software of ttl-zjn.22, as they were on this day. The 14 texts have 4,110 lines: 2,152 English and 1,958 German. The articles have 3,471. The texts were divided in another way than before, so only the two columns compare. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| 14 texts, start settings | 2,833, 68.9 per 100 lines | 2,819, 68.6 per 100 lines |
+| 14 texts, all rules on | 32,103, 781.1 per 100 lines | 34,604, 841.9 per 100 lines |
+| 12 articles about software, start settings | 2,686, 77.4 per 100 lines | 2,686, 77.4 per 100 lines |
+| 12 articles about software, all rules on | 18,458, 531.8 per 100 lines | 20,607, 593.7 per 100 lines |
+
+- With the start settings, the new exceptions remove 274 findings of the passive voice (2,426 to 2,152). The new rules add about as many: "purchased" to "bought", "approximately" to "about", "capabilities" to "abilities".
+- The most frequent new rules with all rules on are "coffee" as an unneeded extra in a job advert (Joblint), names such as "TechCrunch" (Red Hat) and the long dash (Red Hat).
+- The agent that wrote the change read up to three places of each new finding with the start settings, and up to two places of each new finding with a replacement. The first version had these wrong buttons, and they are advice now:
+  - "overcharging attempts" to "overcharging tries". "desires", "purchases" and "possessed" had the same fault
+  - "demon" to "daemon", "urn" to "URN", and "Subversion" to "Sub-version"
+  - "the winter and lower" to "the winter and earlier", and the same for "higher", "newer" and "older"
+  - "in line with" to "inline with"
+- The rules for a whole note are not in these numbers. Their tests are in `test/coderules.test.js`.
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 500 findings | All groups on, 2,395 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 730 ms | 735 ms |
+| B, both: LT | 734 ms | 749 ms |
+| B, both: Prose, first and last finding | 329 and 361 ms | 345 and 454 ms |
+| C, Prose alone, first and last finding | 321 and 355 ms | 338 and 445 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 5 and 8 ms | 12 and 16 ms |
+| C: the same at a quarter of the processor speed | 13 and 15 ms | 18 and 32 ms |
+
+**Size.** The plugin has 2,239,968 of 5,242,880 bytes. It had 1,773,962 before.
+
+**Live.** `npm run test:live` in the desktop app, on the hidden screen:
+
+| Full run | Files that passed | Stop |
+| --- | --- | --- |
+| 1 | 1 | `own.live.js`: "WebSocket is not open: readyState 3 (CLOSED)". The app had ended |
+| 2, with the plugin of this change | 11 of 11 | None |
+
+- The cause of the stop in run 1 is not known. `npm test` and the build ran at the same time.
+- Run 1 left the expressions of the test in the stored settings of Prose. They were removed, and no setting of Prose is stored, as before.
+
+**Not proven:**
+
+- The noise in real notes. Public articles are a sample.
+- The rules for headings, mixed marks and the reading score of a note in the public texts. The report has no whole notes.
+- That each of the 1,285 new rules with a button fits each sentence. Only a part of them gave a finding in the texts.
+- The web client. Its test needs the owner's browser and did not run.

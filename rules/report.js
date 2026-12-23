@@ -10,7 +10,7 @@ import { wordOf } from './stress.js';
 
 /** @typedef {import('./compile.js').BuiltRule} BuiltRule */
 /** @typedef {'any' | 'en' | 'de'} File */
-/** @typedef {{ rules: Record<File, BuiltRule[]>, coverage: Record<string, unknown>, examples: Record<string, { bad: string[] }>, groups: Record<string, string>, notes: string[] }} Input notes: their texts */
+/** @typedef {{ rules: Record<File, BuiltRule[]>, coverage: Record<string, unknown>, examples: Record<string, { bad: { text: string }[] }>, groups: Record<string, string>, notes: string[] }} Input notes: their texts */
 
 const PAIRS = 3;
 const FILES = /** @type {const} */ (['any', 'en', 'de']);
@@ -63,7 +63,7 @@ const per100 = (n, lines) => `${n}, ${(n * 100 / lines).toFixed(1)} per 100 line
 function pairs(rule, file, { examples, groups }) {
   const engine = createEngine({ rules: [rule], groups, language: file === 'any' ? null : file });
   const pattern = 'pattern' in rule ? rule.pattern.map(wordOf).filter(Boolean).join(' ').replace(/ \. ?/g, '.') : '';
-  const bad = examples[rule.id]?.bad;
+  const bad = examples[rule.id]?.bad.map(({ text }) => text);
   const found = (bad ?? [`We know that ${pattern} is here.`]).flatMap((text) => {
     const [match] = engine.lines([text])[0];
     if (!match?.replacements.length) return [`"${text}" gets no replacement`];

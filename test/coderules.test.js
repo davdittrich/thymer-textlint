@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
-import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, passive, readability, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
+import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import { FIRST } from '../src/limits.js';
 
 /** The marked texts, each with its place in the line. */
@@ -94,7 +94,7 @@ test('passive voice: the cases of passive-voice and write-good', () => {
   assert.deepEqual(voice('She was given an apple.'), [[4, 'was given']]);
   assert.deepEqual(voice('This sentence is indeed active.'), []);
   assert.deepEqual(voice('It has been said that few developers write well.'), [[7, 'been said']]);
-  assert.deepEqual(voice('A transfer visa may be required at check-in between any connecting flight.'), [[20, 'be required']]);
+  assert.deepEqual(voice('A transfer visa may be requested at check-in between any connecting flight.'), [[20, 'be requested']]);
 });
 
 test('passive voice: one adverb may stand between, the participles of rousseau count, and a link does not', () => {
@@ -235,4 +235,49 @@ test('heading wording: an acronym, and a small letter after a colon', () => {
   assert.deepEqual(placesIn(headingWording, '# The new CLI', '# Plan: next steps', 'The CLI: next'), [['l0', 'CLI'], ['l1', 'n']]);
   assert.deepEqual(placesIn(headingWording, '# The Client', '# Plan: Next steps', '# NASDAQ', '# At 10:30'), []);
   assert.deepEqual(headingWording(note('# The CLI', '# A: b')).map((f) => f.message), ['Avoid an acronym in a heading.', 'Consider a capital after the colon.']);
+});
+
+test('passive: the exceptions of Red Hat and PlainLanguage', () => {
+  const find = marks(passive, 'en');
+  assert.deepEqual(find('It is deprecated. She was married. It is often located there. They are gone.'), []);
+  assert.deepEqual(find('It is written.'), [[3, 'is written']]);
+});
+
+test('acronyms: the exceptions of Red Hat and PlainLanguage', () => {
+  assert.deepEqual(placesIn(acronyms, 'Use a VPN on RHEL. The FBI and a CEO in the USA.'), []);
+});
+
+test('heading capitals: the names of Red Hat, also those of several words', () => {
+  assert.deepEqual(placesIn(headingCapitals, '# Install Ansible Galaxy', '# Use Red Hat Advanced Cluster Management', '# Update Jira', '# Use Red Hat Advanced Stuff'), [['l3', 'Use']]);
+});
+
+test('heading wording: "how to", a list of questions, and a first word with "-ing"', () => {
+  assert.deepEqual(placesIn(headingWording, '# How to get a permit', '# Frequently asked questions', '# FAQs', '# Installing the tool'), [['l3', 'Installing'], ['l0', 'How to'], ['l1', 'Frequently asked questions'], ['l2', 'FAQs']]);
+  assert.deepEqual(placesIn(headingWording, '# How do I get a permit?', '# String of pearls', '# Missing files', '# Get the setting', 'How to get a permit'), []);
+});
+
+test('paragraph length: more than 150 words in all sentences of a line', () => {
+  const words = (n) => 'One two three. '.repeat(n / 3);
+  const long = marks(paragraphLength, 'en');
+  assert.deepEqual([long(words(150)), long(`${words(150)}End.`), long(`<seg/> ${words(150)}<seg/>`)], [[], [[0, 'One']], [[7, 'One']]]);
+  assert.deepEqual(paragraphLength(`${words(150)}End.`, { ...FIRST, paragraphWords: 151 }, 'en'), []);
+});
+
+test('mixed quotes: the rarer form of the two, for each kind of mark', () => {
+  assert.deepEqual(placesIn(mixedQuotes, 'A “good” day and a "bad.', 'It’s here, isn\'t it, and it\'s 6\' long.'), [['l0', '"'], ['l1', '’']]);
+  assert.deepEqual(placesIn(mixedQuotes, 'A “good” day, isn\'t it? It is 6" wide.'), [], 'one form of each kind');
+});
+
+test('reading score of a note: a low reading ease or a high school grade', () => {
+  // Two sentences, 13 words, 14 syllables: ease 206.835 - 1.015 * 6.5 - 84.6 * 14 / 13 = 109.1, grade 0.39 * 6.5 + 11.8 * 14 / 13 - 15.59 = -0.3
+  assert.deepEqual(placesIn(readabilityNote, 'The cat sat on the mat.', '', null, 'The people like the dog a lot.'), []);
+  // One sentence, 6 words, 31 syllables: ease -236.4, grade 47.7
+  assert.deepEqual(placesIn(readabilityNote, 'Institutional administration necessitates considerable organizational responsibility.'), [['l0', 'Institutional']]);
+  // One sentence, 32 short words: ease 89.8, grade 8.7. With 7 more, ease 82.7 and grade 11.4.
+  // Ease below 70 needs more syllables: the second one has 11 words and 18 syllables, ease 57.2 and grade 8.0. The first one has 15 syllables, ease 80.3.
+  const text = (n) => `${'The cat sat on the mat and '.repeat(n).trim()} it is a red.`;
+  assert.deepEqual([4, 5].map((n) => placesIn(readabilityNote, text(n)).length), [0, 1]);
+  assert.deepEqual(placesIn(readabilityNote, 'The boxes wanted a table, and she used a bigger one.'), []);
+  assert.deepEqual(placesIn(readabilityNote, 'The nation wanted a table, and she needed a bigger animal.'), [['l0', 'The']]);
+  assert.deepEqual(readabilityNote([]), []);
 });

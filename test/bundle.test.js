@@ -24,7 +24,8 @@ test('the bundle registers no name of LT and has one call that uses the network,
   assert.deepEqual([...new Set(withoutNotice.match(/\blt-[\w-]+/g))].sort(), ['lt-card', 'lt-issue']);
   // "pre[- ]fetch(ing|ed)?" is the expression of a rule.
   assert.deepEqual(withoutNotice.match(/(?<!\[- \])\bfetch\s*\(.*/g), ['fetch(NEWEST, { referrerPolicy: "no-referrer" });']);
-  assert.doesNotMatch(withoutNotice, /XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts/);
+  // A rule can name one of them in a text, so only a use counts.
+  assert.doesNotMatch(withoutNotice, /XMLHttpRequest|new WebSocket|WebSocket\s*\(|EventSource|sendBeacon|importScripts/);
 });
 
 test('both files with a version agree, and the manifest names files that exist', () => {

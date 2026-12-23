@@ -14,7 +14,12 @@ put quit read rid ridden rung risen run sawn said seen sought sold sent set sewn
 sunk sat slept slain slid slung slit smitten sown spoken sped spent spilt spun spit split spread sprung stood stolen stuck stung stunk stridden
 struck strung striven sworn swept swollen swum swung taken taught torn told thought thrived thrown thrust trodden understood upheld upset woken
 worn woven wed wept wound won withheld withstood wrung written beaten shaved undergone withdrawn`.split(/\s+/));
-const participle = (/** @type {string | undefined} */ word) => Boolean(word && (PARTICIPLES.has(word) || (/^[\p{L}\p{N}_]+ed$/u.test(word) && word !== 'indeed')));
+/** The exceptions of the files "PassiveVoice" of Red Hat and PlainLanguage. */
+const NO_PASSIVE = new Set(`advanced aged allowed based blessed called closed committed concerned confused deceased dedicated deprecated designed detailed determined
+disabled displayed embarrassed enabled excited expected experienced finished gone hundred imported included indeed installed interested
+involved limited located married named needed opened pleased qualified related required retired satisfied scared supported supposed surprised
+tested tired trusted worried`.split(/\s+/));
+const participle = (/** @type {string | undefined} */ word) => Boolean(word && !NO_PASSIVE.has(word) && (PARTICIPLES.has(word) || /^[\p{L}\p{N}_]+ed$/u.test(word)));
 
 /** A form of "to be" and a participle, perhaps with one adverb between them. @param {string} text @param {unknown} _ @param {import('../words.js').Language} language @returns {import('./any.js').Found[]} */
 export function passive(text, _, language) {
@@ -37,6 +42,24 @@ export function readability(text, { readabilityWords, readabilityScore }, langua
     const score = 4.75 * (read.replace(/\s/g, '').length / count) + 0.5 * count - 21.43;
     return count > readabilityWords && score > readabilityScore ? whole(words.find((w) => w.text !== SEGMENT_MARK)) : [];
   });
+}
+
+/** About how many syllables a word has: its groups of vowels, without an "e", "es" or "ed" that nobody says. @param {string} word */
+const syllables = (word) => Math.max(word.toLowerCase().replace(/(?<=[^aeiouyl])e$|(?<=[^aeiouylsxzcgh])es$|(?<=[^aeiouytd])ed$/, '').match(/[aeiouy]+/g)?.length ?? 0, 1);
+
+/** The characters of a note that decide its reading score, about 40 pages. shortcut: the rest of a longer note does not count, because each check would need over 100 ms. */
+const SCORED = 1e5;
+
+/** The Flesch reading ease and the Flesch-Kincaid grade of all sentences. @param {import('./any.js').NoteLine[]} lines */
+export function readabilityNote(lines) {
+  let size = 0;
+  const read = lines.filter(({ text }) => (size += text?.length ?? 0) <= SCORED).flatMap(({ id, text }) => sentences(text ?? '', 'en').map(({ words }) => ({ id, words: words.filter((w) => isWord(w) && !isLink(w)) }))).filter(({ words }) => words.length);
+  if (!read.length) return [];
+  const words = read.flatMap((sentence) => sentence.words);
+  const perSentence = words.length / read.length;
+  const perWord = words.reduce((sum, w) => sum + syllables(w.text), 0) / words.length;
+  const [ease, grade] = [206.835 - 1.015 * perSentence - 84.6 * perWord, 0.39 * perSentence + 11.8 * perWord - 15.59];
+  return ease < 70 || grade > 9 ? whole(words[0]).map((found) => ({ id: read[0].id, ...found })) : [];
 }
 
 /** Two sentences without a space between them. A single capital can be an initial, but not "A" or "I". */
@@ -102,6 +125,13 @@ export const consistentSpelling = spelling('centre/center chocolatey/chocolaty c
 /** One or two spaces after a sentence. @param {import('./any.js').NoteLine[]} lines */
 export const consistentSpacing = (lines) => rarer(hitsIn(lines, /[.?!] {1,2}[\p{L}\p{N}_]/gu), [['1', '2']], (hit) => String(hit.length - 2)).map(({ id, offset, length }) => ({ id, offset, length }));
 
+/** Straight and curly marks in one note. After a digit, a straight one stands for feet or inches. @param {import('./any.js').NoteLine[]} lines */
+export const mixedQuotes = (lines) => /** @type {[RegExp, RegExp, [string, string]][]} */ ([[/(?<!\p{N})"/gu, /[“”]/gu, ['"', '“']], [/(?<!\p{N})'/gu, /[‘’]/gu, ["'", '’']]]).flatMap(([straight, curly, pair]) => {
+  // Most notes have one form, and then nobody needs the places.
+  if (![straight, curly].every((re) => lines.some(({ text }) => text !== null && text.search(re) >= 0))) return [];
+  return rarer([...hitsIn(lines, straight), ...hitsIn(lines, curly).map((hit) => ({ ...hit, hit: pair[1] }))], [pair], (hit) => hit);
+}).map(({ id, offset, length, other }) => ({ id, offset, length, message: `This note also has ${other} marks. Use one form.` }));
+
 /** The first exclamation mark above 30 in a million characters. One in a note is always allowed. @param {import('./any.js').NoteLine[]} lines */
 export function exclamationMarks(lines) {
   const size = lines.reduce((sum, { text }) => sum + (text?.length ?? 0), 0);
@@ -114,13 +144,26 @@ export function straightQuotes(text) {
   return [...text.matchAll(/(?<![\p{L}\p{N}])"([^"]*)"/gu)].filter(([, inside]) => /^[\p{L}\p{N}\p{M}_\s]+$/u.test(inside)).map(({ 0: { length }, index }) => ({ offset: index, length }));
 }
 
-/** A sentence with many words. A link is one word, and "n't" is none. @param {string} text @param {import('../limits.js').Limits} limits @param {import('../words.js').Language} language @returns {import('./any.js').Found[]} */
-export const sentenceLength = (text, { sentenceWords }, language) => sentences(text, language)
-  .flatMap(({ words }) => (words.filter((w) => isLink(w) || (/^[\p{L}\p{N}]/u.test(w.text) && w.key !== "n't")).length > sentenceWords ? whole(words.find((w) => /^[\p{L}\p{N}]/u.test(w.text) && !isLink(w))) : []));
+/** @typedef {import('../words.js').Word[]} Words */
+/** Not a sign. "n't" is a part of the word before it. @param {Words[number]} w */
+const isWord = (w) => /^[\p{L}\p{N}]/u.test(w.text) && w.key !== "n't";
+/** The first word that is no link, if there are more words than the limit. A link is one word. @param {Words} words @param {number} most */
+const tooLong = (words, most) => (words.filter((w) => isLink(w) || isWord(w)).length > most ? whole(words.find((w) => isWord(w) && !isLink(w))) : []);
 
-/** The exceptions of the files "Acronyms" of Microsoft and Google. Both have the same ones. */
-const KNOWN = new Set(`API ASP CLI CPU CSS CSV DEBUG DOM DPI FAQ GCC GDB GET GPU GTK GUI HTML HTTP HTTPS IDE JAR JSON JSX LESS LLDB NET NOTE NVDA OSS PATH PDF PHP POST
-RAM REPL RSA SCM SCSS SDK SQL SSH SSL SVG TBD TCP TODO URI URL USB UTF XML XSS YAML ZIP`.split(/\s+/));
+/** A sentence with many words. @param {string} text @param {import('../limits.js').Limits} limits @param {import('../words.js').Language} language @returns {import('./any.js').Found[]} */
+export const sentenceLength = (text, { sentenceWords }, language) => sentences(text, language).flatMap(({ words }) => tooLong(words, sentenceWords));
+
+/** A paragraph with many words. A line of a note is one paragraph. @param {string} text @param {import('../limits.js').Limits} limits @param {import('../words.js').Language} language @returns {import('./any.js').Found[]} */
+export const paragraphLength = (text, { paragraphWords }, language) => tooLong(sentences(text, language).flatMap(({ words }) => words), paragraphWords);
+
+/** The exceptions of 3 to 5 capitals in the files "Acronyms" of Microsoft, Google and PlainLanguage, and "Definitions" of Red Hat. */
+const KNOWN = new Set(`AAP ACPI ADR AIDC AIX ALPN AMQP API ARM ASAP ASCII ASP ATM AWQ AWS BIND BIOS BMC BMW BSL CDI CEO CIA CIDR CLI CNAME CPU CRI CSI CSS CSV CUDA CUPS CVE
+DCGM DEBUG DHCP DNF DNS DOM DOS DPDK DPI DRL DSL DVD EIP ELB ERROR FAQ FBI FQDN FTP GAS GCC GCJ GDB GET GGUF GID GIF GIMP GNOME GNU GPL GPTQ GPU GRUB
+GSAI GTK GUI GUID HTML HTTP HTTPS IAM IBM IDE IEEE III IOPS IOV ISO JAR JAXB JDBC JIB JMS JNLP JPA JPEG JSON JSX JTA JVM JWT KIE KVM LAN LDAP LDIF
+LESS LGAI LLDB LLM LPAR LTS LUKS LVM MAC MBR MDS MLP MLX MQTT MUST NABSL NAT NET NFS NGINX NIC NLP NOT NOTE NTP NULL NVDA OADP OCI OEM OIDC OLM ORM
+OSS OVN OVS PATH PDF PHP PID PIN PNG POSIX POST PPP PROM PTO PTP PVC PXE QEMU RADOS RAID RAM RAN RBAC RBD REPL REST RFC RGW RHEL RHOAS RHSSO ROM ROSA
+RPM RSA SAML SAP SCC SCM SCSI SCSS SDK SEED SFTP SHA SMTP SOCKS SPEC SQL SRPM SSD SSH SSL SSO SSSD STM STS SVG SVN SWAT TBD TCP TIP TLS TODO TTL UDP
+UEFI UID UNIX URI URL USA USB UTC UTF UUID VAR VDO VDSM VGA VII VIII VLAN VNC VPN WAN WCA WIPO XFS XII XML XSS YAML YUM YYYY ZIP ZTP`.split(/\s+/));
 
 /** The first place of each acronym that no place in the note explains: "Two Words (TW)" or "TW (Two Words)". "VIII" is a number. @param {import('./any.js').NoteLine[]} lines */
 export function acronyms(lines) {
@@ -132,12 +175,26 @@ export function acronyms(lines) {
 /** @param {import('./any.js').NoteLine[]} lines */
 const headings = (lines) => lines.filter(({ type }) => type === 'heading');
 
-/** The exceptions of the files "Headings" of Microsoft and Google that have one capital, at the start. */
-const NAMES = new Set('Azure Code Cosmos Docker Emmet Kubernetes Linux Marketplace Studio Visual Windows'.split(' '));
+/** The exceptions of the files "Headings" of Microsoft, Google and Red Hat that have one capital, at the start. */
+const NAMES = new Set(`Agroal Annobin Ansible Antora Asciidoctor Azure Bierner Bitbucket Bonjour Btrfs Bugzilla Camel Ceph Ciphertext Civetweb Classloader Cloudbursting
+Cloudwashing Code Community Containerfile Containerfiles Cookiecutter Cosmos Ctrl Cygmon Datadog Dev Dex Docker Dockerfile Dockerfiles Dotnet Dyninst
+Eclipse Electron Emmet Endevor Endian Esprima Exif Fabrice Failsafe Fernflower Flathub Flatpak Fluentd Flyway Fortran Funqy Git Gluster Gradle Graylog
+Grayscale Hashicorp Helgrind Helm Hibernate Homebrew Infinispan Intelephense Istio Itanium Jakarta Jandex Java Jave Jira Jolokia Joyent Keycloak Kibana
+Kind Knative Knowledgebase Kogito Kompose Kubernetes Kubespray Kylin Laravel Linux Liquibase Logstash Lombok Makefile Mandrel Marketplace Mattermost
+Maven Microsoft Middleware Minikube Minishift Mirantis Mockito Nagios Narayana Neoverse Netty Newdoc Nginx Podman Productize Productized Prometheus
+Pytorch Qt Quarkiverse Quarkus Quiltflower Qute Receptor Redis Redistributions Sakila Semeru Shadowman Spotify Studio Suchow System Tekton Telekom
+Temurin Tensorflow Texinfo Toolset Traefik Uber Vale Valgrind Velero Visual Webview Webviews Wildfly Windows Woopra Wordpress Yana Yeoman Zowe`.split(/\s+/));
+/** Those of several words, the longest first. */
+const LONG_NAMES = new RegExp(`(?<![\\p{L}\\p{N}_])(?:${`Red Hat Advanced Cluster Management for Kubernetes|Red Hat Advanced Cluster Management|Red Hat Enterprise Linux Lightspeed|
+Red Hat Ansible Automation Platform|Red Hat OpenShift Cluster Manager|Proof Key for Code Exchange|Windows Subsystem for Linux|
+Automation Services Catalog|Red Hat Ansible Lightspeed|Basic HTTP authentication|Cloud Credential Operator|Open Container Initiative|
+Software Development Kits|Service Binding Operator|Software Development Kit|Certificate Authorities|Private Automation Hub|Automation Controller|
+Basic authentication|Event-Driven Ansible|GitLab Code Quality|Red Hat Marketplace|Technology Preview|JBoss Log Manager|Flatpak Builder|Automation Mesh|
+OpenID Connect|Podman Desktop|Ansible Galaxy|Automation Hub|Bouncy Castle|GitHub Action|JBoss Logging|Ruby on Rails|Ansible Tower|Window Maker|Red Hat`.replaceAll('\n', '')})(?![\\p{L}\\p{N}_])`, 'gu');
 
 /** Headings such as "Write a Better Report": more than a fifth of the words have a capital that they do not need, and each long word has one. @param {import('./any.js').NoteLine[]} lines */
 export const headingCapitals = (lines) => headings(lines).flatMap(({ id, text }) => {
-  const words = prose(text ?? '').join(' ').replace(/^[^\p{L}]+/u, '').match(/:|[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
+  const words = prose(text ?? '').join(' ').replace(LONG_NAMES, (name) => name.replace(/\S+/g, 'X1')).replace(/^[^\p{L}]+/u, '').match(/:|[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) ?? [];
   // A word after a colon can have a capital, and "API", "GitHub" and "I" always have theirs.
   const later = words.filter((word, i) => i && word !== ':' && words[i - 1] !== ':' && /^\p{L}[\p{Ll}'’-]*$/u.test(word) && word !== 'I' && !NAMES.has(word));
   const extra = later.filter((word) => /^\p{Lu}/u.test(word));
@@ -148,8 +205,15 @@ export const headingCapitals = (lines) => headings(lines).flatMap(({ id, text })
 /** The sign at the end of a heading. @param {import('./any.js').NoteLine[]} lines */
 export const headingEnd = (lines) => hitsIn(headings(lines), /(?<=[\p{L}\p{N}])[.!?:](?=\s*$)/gu).map(({ id, offset, length }) => ({ id, offset, length }));
 
-/** Two checks of the words of a heading. @param {import('./any.js').NoteLine[]} lines */
+/** The exceptions of "NoGerundsInTitles" of Red Hat. */
+const NO_GERUND = `string spring ring bring thing swing ping cling fling sling sting wing wring king everything something nothing anything during existing underlying corresponding
+remaining outstanding preceding overarching forthcoming longstanding following interesting competing overwhelming overlapping lingering missing leading pending`.replace(/\s/g, '|');
+
+/** The checks of the words of a heading. @param {import('./any.js').NoteLine[]} lines */
 export const headingWording = (lines) => /** @type {[RegExp, string][]} */ ([
   [/(?<![\p{L}\p{N}_])[A-Z]{2,4}(?![\p{L}\p{N}_])/gu, 'Avoid an acronym in a heading.'],
   [/(?<=:\s)\p{Ll}/gu, 'Consider a capital after the colon.'],
+  [new RegExp(`^(?!(?:${NO_GERUND})(?![\\p{L}\\p{N}_]))[\\p{L}\\p{N}_]+ing(?![\\p{L}\\p{N}_])`, 'giu'), 'Consider the plain verb, such as "Install" for "Installing".'],
+  [/^how to(?![\p{L}\p{N}_])/giu, 'Consider the action as the start of this heading.'],
+  [/^(?:faqs?|frequently asked questions)(?![\p{L}\p{N}_])/giu, 'Consider each answer at the place where readers look for it.'],
 ]).flatMap(([re, message]) => hitsIn(headings(lines), re).map(({ id, offset, length }) => ({ id, offset, length, message })));

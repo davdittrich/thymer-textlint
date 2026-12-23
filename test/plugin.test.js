@@ -1196,7 +1196,8 @@ test('considerate language and mild words are off at first, and each group bring
   await thymer.check();
   assert.deepEqual(thymer.found(), []);
   assert.deepEqual(await words('considerate', 'all'), ['He', 'Able-bodied', 'Chairman', 'He', 'ADD']);
-  assert.match(thymer.shows(), /Considerate language \(5\).*Consider "chair", "head" or "chairperson" instead of "Chairman"\./);
+  // Joblint has "he" and "she" too, also in a pair, and its message is another one.
+  assert.match(thymer.shows(), /Considerate language \(9\).*Consider "chair", "head" or "chairperson" instead of "Chairman"\./);
   await words('considerate', 'recommended');
   assert.deepEqual(await words('mild-words', 'all'), ['cemetery']);
   assert.deepEqual(thymer.seen, []);
