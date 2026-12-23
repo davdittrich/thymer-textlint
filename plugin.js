@@ -187,6 +187,7 @@ export class Plugin extends AppPlugin {
   /** @type {Map<string, import('./src/checker.js').State>} */ states = new Map();
   /** The notes that a panel showed at the last event. @type {Set<string>} */ shownIds = new Set();
   /** The note that had the focus last. Copy of `activeId` in LT's plugin.js, with its rules in `focus` and `sync`. @type {string | null} */ activeId = null;
+  /** The ID of the panel with a note that had the focus last. @type {string | null} */ lastPanel = null;
   /** @type {PluginPanel | null} */ panel = null;
   /** Null in a browser without `CSS.highlights`. The panel then works alone. @type {ReturnType<typeof createUnderlines> | null} */ underlines = null;
   /** The damaged entries that the store reset. @type {Set<keyof Entries>} */ reset = new Set();
@@ -565,6 +566,7 @@ export class Plugin extends AppPlugin {
     const id = panel?.getActiveRecord()?.guid;
     if (!id) return;
     this.activeId = id;
+    this.lastPanel = panel.getId();
     this.render();
   }
 
@@ -728,9 +730,10 @@ export class Plugin extends AppPlugin {
     }, 0);
   }
 
-  /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note. @param {string} noteId @param {string | null} lineId */
+  /** Copy of `jump` in LT's plugin.js. Shows a line, or the title, in a panel that shows its note, at best the one that had the focus last. @param {string} noteId @param {string | null} lineId */
   async jump(noteId, lineId) {
-    const panel = this.ui.getPanels().find((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
+    const panels = this.ui.getPanels().filter((p) => p.getId() !== this.panel?.getId() && p.getActiveRecord()?.guid === noteId);
+    const panel = panels.find((p) => p.getId() === this.lastPanel) ?? panels[0];
     if (!panel) return this.toast('Open the note first.');
     try {
       // For the title, the first line of the note: navigateTo scrolls only to a line, and the title stands above it.

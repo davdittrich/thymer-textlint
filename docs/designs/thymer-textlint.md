@@ -1279,7 +1279,7 @@ The export downloads a file. The import opens the file dialog of the browser.
 
 | Event | Action |
 | --- | --- |
-| Start, `panel.focused`, `panel.navigated`, `panel.closed`, `reload` | Compare the open notes with the known ones. `activeId` is the note that had the focus last, and the panel shows it. `touch` new ones, `drop` closed ones. `reload` also calls `refresh` |
+| Start, `panel.focused`, `panel.navigated`, `panel.closed`, `reload` | Compare the open notes with the known ones. `activeId` is the note that had the focus last, and the panel shows it. "Go to line" moves the panel that had the focus last, if it still shows the note, and otherwise the first one that does. `touch` new ones, `drop` closed ones. `reload` also calls `refresh` |
 | `lineitem.created`, `.updated`, `.deleted`, `.undeleted`, `record.updated` | `touch` the note if an editor panel shows it, also for an edit from another device. A deleted note: `drop` |
 | `lineitem.moved`, `record.moved`, or an event without a note | `touch` all open notes |
 | `keydown`, `beforeinput`, `input`, `cut`, `paste` and `drop` on `window` in the capture phase, `lineitem.updated` | Store the time for the writer |

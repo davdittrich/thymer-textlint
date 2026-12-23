@@ -440,6 +440,28 @@ test('"Check this note" checks all lines of the open notes again with a new work
   assert.deepEqual(thymer.workers.map((w) => w.ended), [true, true, false]);
 });
 
+test('with a note in two panels, "Go to line" moves the one that had the focus last, if it still shows the note', async () => {
+  const thymer = start({ ...NOTE, n2: { title: 'Other', lines: [['m1', 'Plain.']] } }, { shown: ['n1', 'n1'] });
+  const [first, second] = thymer.sdk.panels;
+  await thymer.plugin.open();
+  await thymer.check();
+  const moves = async () => {
+    thymer.press('Go to line');
+    for (let i = 0; i < 10; i++) await settle();
+    return thymer.jumps.splice(0).map(([id]) => id);
+  };
+  assert.deepEqual(await moves(), [first.id]);
+  thymer.fire('panel.focused', { panel: second });
+  // A click in our panel gives it the focus.
+  thymer.fire('panel.focused', { panel: thymer.sdk.panels.at(-1) });
+  assert.deepEqual(await moves(), [second.id]);
+  second.record = 'n2';
+  assert.deepEqual(await moves(), [first.id]);
+  second.record = 'n1';
+  thymer.sdk.panels = thymer.sdk.panels.filter((p) => p !== second);
+  assert.deepEqual(await moves(), [first.id]);
+});
+
 test('checking stays off after a reload, reads no note and starts no worker, until the user turns it on', async () => {
   const thymer = start(NOTE);
   await thymer.plugin.open();
