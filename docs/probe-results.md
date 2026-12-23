@@ -2050,7 +2050,7 @@ One finding is wrong: "larger than Plato and than St. Augustine" gets "then". Th
 
 **Speed in Node.** The start settings for English need about 110 to 115 ms for the 860 lines, and needed about 90 to 95 ms before. Each group ran alone, once, and each number includes about 30 to 40 ms for the words and sentences. "LanguageTool: grammar" needs 65 ms with 1,579 rules, and "LanguageTool: style" needs 36 ms with 127 rules. German did not change.
 
-**Slow rules.** `lt.en.GERMAN_QUOTES.3` needs 110 to 120 ms and `lt.en.UNIT_SPACE.3` needs 100 to 110 ms, also alone. Both have a reason in `slow`, because they are slow only on a line of 5,000 equal signs.
+**Slow rules.** `lt.en.GERMAN_QUOTES.3` needs 110 to 120 ms and `lt.en.UNIT_SPACE.3` needs 100 to 110 ms, also alone. Both have a reason in `slow`, because they are slow only on a line of 5,000 opening quotation marks or digits.
 
 **Not proven:**
 
