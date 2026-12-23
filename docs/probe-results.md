@@ -2056,3 +2056,18 @@ One finding is wrong: "larger than Plato and than St. Augustine" gets "then". Th
 
 - The speed inside Thymer.
 - How often the rules miss a mistake that LanguageTool finds. LanguageTool itself did not run.
+
+## Speed with the LanguageTool rules and the panel fix (ttl-zjn.36, ttl-zjn.67)
+
+`test/live/speed.live.js` in the desktop app at commit 1d3c608, one run alone, with the note of ttl-zjn.11. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 500 findings | All groups on, 2,396 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 734 ms | 733 ms |
+| B, both: LT | 738 ms | 776 ms |
+| Prose alone, first and last finding | 329 and 358 ms | 348 and 629 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| Longest block during "Check this note", median and worst run | 5 and 13 ms | 12 and 28 ms |
+| The same at a quarter of the processor speed | 18 and 29 ms | 30 and 44 ms |
+
+At 2bc807e, one run with all groups on had tasks of 348 ms (both) and 311 ms (Prose alone), and Prose ended after LT alone (768 and 734 ms). The cause was not the new rules. The panel removed list items one by one (ttl-zjn.66), and each removal made the browser update about 2,400 underline ranges.
