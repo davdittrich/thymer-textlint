@@ -470,8 +470,8 @@ For the `lt` mark of the design (design:273): mark repeated word, unmatched pair
 | German double words | exceptions (section 3) | LanguageTool `GermanWordRepeatRule.java` (stage 6) | LGPL-2.1-or-later | Copyright (C) 2009 Daniel Naber | yes, if used |
 | Passive voice | 175 irregular participles, exception `indeed` | `passive-voice` 0.1.0 `passive.js:1,179-181` | MIT (`package.json:19`) | **none**: the package has no `LICENSE` file; author Brian Ford | yes, name the author |
 | Passive voice | "beaten", "shaved", "undergone", "withdrawn" | `rousseau` 2.0.4 `lib/en/data/passive.js:8,240,332,356` (stage 5b) | Apache-2.0 | Copyright 2014 FriendCode Inc. (`LICENSE:189`) | yes, with the licence text |
-| Language word lists, 88 German and 80 English words | lists | `docs/trial/language.mjs:7-13`, own prototype | own | none | no. The origin of the words is not written down (unverified) |
-| Abbreviations for sentence ends | two expressions | `docs/trial/language.mjs:15-18`, own prototype | own | none | no. Origin unverified |
+| Language word lists, 88 German and 80 English words | lists | `docs/trial/language.mjs:7-13` (commit c54204f), own prototype | own | none | no. The origin of the words is not written down (unverified) |
+| Abbreviations for sentence ends | two expressions | `docs/trial/language.mjs:15-18` (commit c54204f), own prototype | own | none | no. Origin unverified |
 
 German passive voice (`text-cli`) is stage 5d, so stage 1 needs no data for it.
 

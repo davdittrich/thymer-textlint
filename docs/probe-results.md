@@ -2,7 +2,7 @@
 
 ## T3, part 1: trial engine outside Thymer (2026-12-22)
 
-**Setup:** Node 26.15.1, one core of an AMD Ryzen 9 9950X3D. LanguageTool rules at commit `d094dda29d76a4e557c3f9c36bbcc9704eaedea0`. The code of this first trial was not kept. Its successor is in `docs/trial/`.
+**Setup:** Node 26.15.1, one core of an AMD Ryzen 9 9950X3D. LanguageTool rules at commit `d094dda29d76a4e557c3f9c36bbcc9704eaedea0`. The code of this first trial was not kept. Its successor is in `docs/trial/` of commit c54204f.
 
 **Text:** 500 lines of Wikipedia articles per language, up to two sentences per line, about 110,000 characters. A second text used 500 wrong example sentences of LanguageTool.
 

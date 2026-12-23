@@ -1,3 +1,0 @@
-/* PROTOTYPE, throwaway. The styles of the panel. They stand inside its shadow root, which the styles of the page do not reach. */
-pre { white-space: pre-wrap; font-size: 11px; }
-input { border: 1px solid #1a73e8; }

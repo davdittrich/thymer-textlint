@@ -419,7 +419,7 @@ Values:
 - `min_prev_matches`: `4` and `1` (report only after earlier matches). `distance_tokens`: `80`.
 - `is_goal_specific`: `true`. `type`: typographical, misspelling, grammar, style, inconsistency, whitespace, locale-violation.
 
-`docs/trial/convert.py` already treats `off`, `temp_off`, `picky` and `is_goal_specific` as off, and inherits them. It inherits an `off` even if a child says `default="on"`.
+`docs/trial/convert.py` (commit c54204f) already treats `off`, `temp_off`, `picky` and `is_goal_specific` as off, and inherits them. It inherits an `off` even if a child says `default="on"`.
 
 ### d. `case_conversion` and `regexp type`
 

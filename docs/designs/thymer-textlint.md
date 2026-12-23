@@ -28,7 +28,7 @@ Terms:
 - **Neutral rule:** a rule for both languages, for example the check for an unmatched bracket.
 - **Mark `lt`:** the sign of a rule that LanguageTool also reports by default.
 - **Underline:** the mark under a finding. The CSS Custom Highlight API of the browser draws it and does not change the page. Each highlight has a name.
-- **Trial, prototype, stage:** a trial is one of T1 to T6 in [Open Questions](#open-questions). The prototype is the finished experiment in `docs/trial/`. A stage is one step of the [Order of work](#order-of-work).
+- **Trial, prototype, stage:** a trial is one of T1 to T6 in [Open Questions](#open-questions). The prototype is the finished experiment in `docs/trial/`, removed after commit c54204f. `git show c54204f:docs/trial/<file>` shows a file. A stage is one step of the [Order of work](#order-of-work).
 - **Owner:** the author of this plugin, who decides the open points.
 - **LT is active:** LT runs in the same Thymer window. A missing key or a server error does not change that. LT is not active if it is not installed or is disabled.
 
@@ -294,7 +294,7 @@ The engine runs in a Web Worker, a background thread of the browser. So a check 
 - **Only changed lines:** the checker keeps the findings of each line of an open note with the segments that it checked. It sends a line again only if LT's `segmentsEqual` says that the segments changed. After a change of the language or of a setting, it sends all lines. The checker checks all lines of a newly opened note.
 - **Fixed configuration:** the worker gets its settings once, at the start. A changed rule setting ends it, and the next request starts a new one.
 - **Languages:** the rules are text in the bundle, and the page sends them with the settings. The worker reads a language at the first request for it.
-- **Batches:** the checker sends 20 lines, then 200 at a time, and waits for each answer. The lines go in the order of the note, so an opened note gets its first findings at the top. If the note changed meanwhile, the checker starts the note again. Rules for the whole note run after the last batch, at each check. T3 checks both numbers.
+- **Batches:** the checker sends 20 lines, then 200 at a time, and waits for each answer. The lines go in the order of the note, so an opened note gets its first findings at the top. A batch also ends at 100,000 characters, to stay below the time limit of the worker. If the note changed meanwhile, the checker starts the note again. Rules for the whole note run after the last batch, at each check. T3 checks both numbers.
 - **Kept findings:** the card and the underlines recognise a finding by its object. So the checker keeps the old object if ID, text, line text, message and replacements are equal. This matters for the rules for the whole note and after a changed setting, because both give new objects. The findings of a line stay until its new answer arrives. So an open card stays open while the user edits another line. The prototype showed this, and a control run without kept objects closed the card.
 - **Long lines:** the plugin does not check a line above 5,000 characters, and the panel names it.
 - **Rule error:** the worker does not use the rule again until its next start and reports the ID. The panel names it.
@@ -374,14 +374,14 @@ A **change** holds a line, its expected segments, its new segments and the numbe
 
 **A write can replace an edit** that another client makes in the same instant, because the SDK has no write with a condition. Thymer then reports that edit first and the write after it. If the line has the new text at the end, the message starts with the loss, and also appears as a message of 5 seconds. The revert list then holds the replaced text instead of the old one, so "Revert last change" brings it back. A revert that replaces something keeps that text on the list in the same way ([results](../probe-results.md#a-write-that-replaces-an-edit-ttl-zjn51-2026-12-22-thymer-1020)).
 
-If the note is not open any more, the writer skips its lines and returns their changes as `closed`. A deleted line in an open note is only skipped. If the writer returned it as `closed`, the line would be on the revert list again after each click and block all older lists.
+Only a line that is gone or has another text drops its change for good. Every other change that did not work comes back as `kept` and counts as skipped, and a revert puts it back on its list. A closed note or a read or write without an answer ends the list, so no second 15-second wait follows. A rejected read, or a refused or rejected write, keeps its change, and the list goes on. The second reading stops at the first read without an answer. An unread line keeps its change, and its replaced edit goes on the list too. A deleted line in an open note is only skipped. If the writer returned it as `kept`, it would be on the revert list again after each click and block all older lists.
 
 | Answer to the write | Counted as | On the revert list |
 | --- | --- | --- |
 | Success, Thymer reports the write, and the line has the new text at the second reading | Applied | Yes |
 | Success, but the line has another text at the second reading, or Thymer does not report the write, and 15 seconds pass without another report | Unknown | Yes |
-| Refused, or an error | Skipped | No |
-| None within 15 seconds, as in LT | Unknown. The message says that the fix may not have applied | Yes |
+| Refused, or an error | Skipped | Only for a revert |
+| None within 15 seconds, as in LT | Unknown. The message says that the fix may not have applied. The rest of the list is not tried | Yes |
 
 All counts are numbers of findings, not lines. The writer handles one call after another, so two clicks never write from the same old text. After each call the checker checks the note at once, which refreshes the findings of the changed lines.
 
@@ -614,7 +614,7 @@ Each stage, also each part of stage 5, can be checked alone in the test workspac
 - **Tools:** plain JavaScript modules with type comments, as in LT. Node 24.3 or later.
 - **Bundled dependency:** `thymer-languagetool`, needed only for the build, as `git+https://github.com/davdittrich/thymer-languagetool.git#v0.2.0`.
 - **Build and test dependencies:** `esbuild`, `typescript`, `@types/node`, `chrome-remote-interface`, `@xmldom/xmldom` (LanguageTool XML), `yaml` (Vale), and `acorn` (JavaScript and JSON sources). `rules/readers/lists.js` lists the words of short expressions for the index. Exact versions, in the lockfile.
-- **Prototype code:** `docs/trial/` holds a converter, engine, worker client, checker loop, completion of a fix, language check and card placement. They pass 78 cases in Node and 41 checks in Chromium. It is the starting point for `languagetool.js`, `engine.js`, `worker-client.js`, `checker.js`, `language.js` and `plugin.js`. The implementer writes the real files new, with tests first. [`stress.mjs`](../trial/stress.mjs) is the starting point for the stress test, [`undo.mjs`](../trial/undo.mjs) and [`write.mjs`](../trial/write.mjs) for the revert lists and the writer, and [`template.mjs`](../trial/template.mjs) for the templates of `slopless`.
+- **Prototype code:** `docs/trial/` held a converter, engine, worker client, checker loop, completion of a fix, language check and card placement. They passed 78 cases in Node and 41 checks in Chromium. It is the starting point for `languagetool.js`, `engine.js`, `worker-client.js`, `checker.js`, `language.js` and `plugin.js`. The implementer writes the real files new, with tests first. `stress.mjs` is the starting point for the stress test, `undo.mjs` and `write.mjs` for the revert lists and the writer, and `template.mjs` for the templates of `slopless`.
 - **Tests first:** each stage starts with the failing tests of its row below.
 - **Features with their first user:** the engine gets each field of the rule format, with its test, in the stage of the first source that needs it. The prototype holds the fields that LanguageTool needs, and shows that they fit together.
 - **Tests run without a person.** A person does only the steps that no program can do.
@@ -638,7 +638,7 @@ The four adapters for the card:
 
 **The observer** watches the direct children of `body`. When an `.lt-card` appears, it makes `at` return null, calls `card.refresh()` once, and restores `at`. LT's code then closes our card.
 
-[`page.mjs`](../trial/page.mjs) holds all of them except the one for a tap. If T6 passes, LT needs no change and no release for this plugin.
+`page.mjs` holds all of them except the one for a tap. If T6 passes, LT needs no change and no release for this plugin.
 
 ### Words and sentences
 
@@ -652,7 +652,7 @@ sentences(text, language)  // -> [{ start, words: [{ text, key, start, end, spac
 - In English, contractions are two words, as in LanguageTool: "do" and "n't", "it" and "'s". The endings are "n't", "'s", "'m", "'re", "'ll", "'ve" and "'d". In German, "geht's" is three.
 - `<seg/>` is one word with its length of 6. No position matches it, not even one without a word list, but a `gap` may pass over it. The engine drops a match of a `line` rule or an own pattern that touches it. For code rules it is one word that equals no other word, and it counts in length rules.
 - An address or a path in plain text is one word with `address: true`. Examples are `src/interface.js` and `name@example.com`. A pattern fits only the whole address, for example `node.js`. The engine drops a match of a `line` rule or an own pattern that touches it. For code rules it equals no other word, and its words do not count for the language. `src/words.js` alone decides what an address is. It is a run of signs with a letter and one of these: `://`, `@`, `\`, two slashes, or a dot inside. A slash or a dot at its start also counts. One slash is not enough, because of "and/or", and single letters around each dot are not either, because of "e.g.". A word beside a single slash gets no replacement, because "src/interface" can be a path.
-- A sentence ends at `.`, `!`, `?` or `…`. A closing quote or bracket can follow. Then come a space and one of these: a capital letter, a digit, an opening quote or an opening bracket. Abbreviations such as "e.g." and "Dr.", single capital letters, and German numbers such as "3." do not end it. The lists are in [`language.mjs`](../trial/language.mjs). For a note without a language, the function uses the abbreviations of both languages and does not split contractions.
+- A sentence ends at `.`, `!`, `?` or `…`. A closing quote or bracket can follow. Then come a space and one of these: a capital letter, a digit, an opening quote or an opening bracket. Abbreviations such as "e.g." and "Dr.", single capital letters, and German numbers such as "3." do not end it. The lists are in `language.mjs`. For a note without a language, the function uses the abbreviations of both languages and does not split contractions.
 
 ### Finding
 
@@ -775,7 +775,7 @@ Four rules hold for all readers:
   - No: GNU Diction in both languages, `text-cli`, and the passive list of `rousseau`, whose second field is the past tense. The text goes into the message.
   - In a list with yes, single entries can still be remarks. The reader treats an alternative as a remark if it has a sign such as `=`, `(`, `[`, `?` or `;`, contains "or" or "oder" as a word, starts with a verb such as "avoid" or "rewrite", or has more than 7 words. "remove" is an instruction in `retext-simplify` and `rousseau`. `(omit)`, `omit` and an empty text mean deletion. 21 entries of `retext-simplify` have `omit: true`. For them, deletion is the first replacement, and the 7 with words list these after it. [Part 1 of the decisions file](../research-sources-decisions.md#how-to-separate-them-by-machine) has the exact list.
 - **Checks without a limit:** some entries of `humanizer-de` and `klartext` name no limit, for example for dashes. They take the limit of the same form in `remove-slop-skill`. If it has none, the agent sets a value and puts it on the decision list.
-- **Templates:** the 102 templates of `slopless`, such as "in {noun} of", stand for 52,905 phrases. The compiler does not expand them. Values of a slot that differ in only one word share a pattern with a word list at that position. Other values get a pattern each. So the patterns fit exactly the listed values, and never a mixture of two. This gives 205 rules, as in the prototype ([`template.mjs`](../trial/template.mjs)).
+- **Templates:** the 102 templates of `slopless`, such as "in {noun} of", stand for 52,905 phrases. The compiler does not expand them. Values of a slot that differ in only one word share a pattern with a word list at that position. Other values get a pattern each. So the patterns fit exactly the listed values, and never a mixture of two. This gives 205 rules, as in the prototype (`template.mjs`).
 
 **German headings.** `humanizer-de` and `klartext` have 108 numbered headings. 39 of them are word lists, 27 are other expressions, and 24 are code. 18 get a reason, because they need understanding or do not apply to a note. [Part 5 of the decisions file](../research-sources-decisions.md#5-the-108-german-headings) has the table. Its final form is the first result of stage 5d, and its changed rows stand on the decision list. The word lists and expressions are 52 `line` rules, with one rule where both sources report the same problem. 14 new rules are code in `src/coderules/de.js`. The other headings join rules that exist. Two changes to the draft in that table are already decided:
 
@@ -1163,7 +1163,7 @@ createWorkerClient({ start, clock, onOff })  // start() returns a new Worker. If
   .stop()
 ```
 
-`onOff(id, reason)` reports an expression of the user that hung or that JavaScript cannot read, and `plugin.js` saves it as off. This needs no `configure`, because the client already left the expression out. After it removed one that hung, the client sends the open request again itself, at most once per expression. [Engine and worker](#engine-and-worker) says under "No answer" what the checker does with null. [`check-lines.mjs`](../trial/check-lines.mjs) shows it. The 5 seconds include the start of the worker and the reading of the rules.
+`onOff(id, reason)` reports an expression of the user that hung or that JavaScript cannot read, and `plugin.js` saves it as off. This needs no `configure`, because the client already left the expression out. After it removed one that hung, the client sends the open request again itself, at most once per expression. [Engine and worker](#engine-and-worker) says under "No answer" what the checker does with null. `check-lines.mjs` shows it. The 5 seconds include the start of the worker and the reading of the rules.
 
 **`src/checker.js`**
 
@@ -1189,12 +1189,12 @@ createChecker({ read, check, settings, clock, onFindings, onState })
 
 ```js
 createWriter({ line, isOpen, idleFor, clock })
-  .apply(changes)  // -> Promise<{ applied, skipped, unknown, undo, closed }>; apply(undo) reverts
+  .apply(changes)  // -> Promise<{ applied, skipped, unknown, undo, kept, lost }>; apply(undo) reverts
   .stop()
 // change: { noteId, lineId, base, next, fixes }  fixes: number of findings
 ```
 
-`line(change)` returns `{ segments, write }` or null. It takes the line from `getLineItem`, and if that returns nothing, from the lines of the note. `write(segments)` returns true, false or `'timeout'`. `isOpen(noteId)` says whether an editor panel shows the note. `idleFor(lineId)` returns the milliseconds since the last key press or edit. `closed` holds the changes of a note that is not open. They count as skipped. An open note without the line counts as skipped only. `plugin.js` keeps the last 20 `undo` lists that are not empty. After a revert, `closed` takes the place of the list if it is not empty. [`undo.mjs`](../trial/undo.mjs) shows this.
+`line(change)` returns `{ segments, write }` or null. It takes the line from `getLineItem`, and if that returns nothing, from the lines of the note. `line` returns `'timeout'` if Thymer does not answer the read. `write(segments)` returns true, false or `'timeout'`. `isOpen(noteId)` says whether an editor panel shows the note. `idleFor(lineId)` returns the milliseconds since the last typing event or edit. `kept` holds the changes that can still work later. `lost` holds the changes that bring back a replaced edit. An open note without the line counts as skipped only. `plugin.js` keeps the last 20 `undo` lists that are not empty. After a revert, `kept` and `lost` take the place of the list if they are not empty. `undo.mjs` shows this.
 
 **`src/store.js`**
 
@@ -1227,7 +1227,7 @@ Each entry has its own storage key and one check function, which `get` and `impo
 - `off` alone says whether a pattern is on. "Turn off this rule" sets it, and `rules.state` holds no own ID. The state "all" of the group turns on no pattern that is off, because it can be one that hung.
 - `language` is `en`, `de` or `any`. `any` also runs in an undecided note.
 
-**`src/language.js`:** `detect(texts)` returns `en`, `de` or null. The word lists and the threshold of 15% are in the prototype file [`language.mjs`](../trial/language.mjs), with 88 German and 80 English words. The implementer copies them. The function removes each `<seg/>` first. The checker applies the user's choice and the setting. `decide` in the prototype file shows the order.
+**`src/language.js`:** `detect(texts)` returns `en`, `de` or null. The word lists and the threshold of 15% are in the prototype file `language.mjs`, with 88 German and 80 English words. The implementer copies them. The function removes each `<seg/>` first. The checker applies the user's choice and the setting. `decide` in the prototype file shows the order.
 
 **`src/view.js`**
 
@@ -1237,7 +1237,7 @@ renderSettings(root, model, actions)
 renderCard(root, finding, actions)
 ```
 
-Each function draws from its arguments alone and calls `actions` on a click. LT's `view.js` is the pattern for a redraw that keeps the focus and unsaved input, with one change. Inside a shadow root, `document.activeElement` is only the host, so `view.js` reads `root.getRootNode().activeElement`. [`page.mjs`](../trial/page.mjs) shows this.
+Each function draws from its arguments alone and calls `actions` on a click. LT's `view.js` is the pattern for a redraw that keeps the focus and unsaved input, with one change. Inside a shadow root, `document.activeElement` is only the host, so `view.js` reads `root.getRootNode().activeElement`. `page.mjs` shows this.
 
 | Function | `model` or `finding` | Stage |
 | --- | --- | --- |
@@ -1281,10 +1281,10 @@ The export downloads a file. The import opens the file dialog of the browser.
 | Start, `panel.focused`, `panel.navigated`, `panel.closed`, `reload` | Compare the open notes with the known ones. `activeId` is the note that had the focus last, and the panel shows it. `touch` new ones, `drop` closed ones. `reload` also calls `refresh` |
 | `lineitem.created`, `.updated`, `.deleted`, `.undeleted`, `record.updated` | `touch` the note if an editor panel shows it, also for an edit from another device. A deleted note: `drop` |
 | `lineitem.moved`, `record.moved`, or an event without a note | `touch` all open notes |
-| `keydown` on `window` in the capture phase, `lineitem.updated` | Store the time for the writer |
+| `keydown`, `beforeinput`, `input`, `cut`, `paste` and `drop` on `window` in the capture phase, `lineitem.updated` | Store the time for the writer |
 | Command "Check this note", "Open panel", "Turn checking on or off" | `onCheckNow`. Open the panel and put the focus into it. `onGeneral` with `checking` |
 | Every 2 seconds | `CSS.highlights?.has("lt-issue")`. If the answer changed: `configure`, then `refresh` |
-| Unload | Set `unloaded`, so a late answer has no effect. Remove the `keydown` listener, the event handlers (`events.off`) and the commands (`remove()`). Stop the checker, writer, worker, underlines, card, observer and timer. Release the Blob URL |
+| Unload | Set `unloaded`, so a late answer has no effect. Remove these listeners of `window`, the event handlers (`events.off`) and the commands (`remove()`). Stop the checker, writer, worker, underlines, card, observer and timer. Release the Blob URL |
 
 Six parts are deliberate copies from LT's `plugin.js`: reading a note, opening the panel, `panelOpen()`, moving to a line, the note with the last focus (`activeId`), and the write with its time limit (LT's `plugin.js:410-473`). LT does not export them. A comment in each copy names the original. A ticket for LT proposes to share the writer at LT's next release.
 
@@ -1310,7 +1310,7 @@ Hot reload is a switch in Thymer that lets a local program replace the code of o
 
 ### Files
 
-All files are new, except `docs/probe-results.md`. `docs/trial/` stays as a record. In the column "Stage", 5 means several parts of stage 5.
+All files are new, except `docs/probe-results.md`. In the column "Stage", 5 means several parts of stage 5.
 
 | File | Stage | What and why |
 | --- | --- | --- |
