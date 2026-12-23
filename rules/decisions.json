@@ -1323,7 +1323,15 @@
     "en.incumbent-upon": "wrong: It is must you to pay.",
     "en.it-is-essential": "wrong: Must that he pays.",
     "en.in-the-amount-of": "wrong: an increase for rain",
-    "en.type": "wrong: a of tea"
+    "en.type": "wrong: a of tea",
+    "en.in-the-event-of": "wrong: If rain, we stay.",
+    "en.for-the-purpose-of": "wrong: a box to storage",
+    "en.it-is-requested": "wrong: Please that you call.",
+    "en.it-appears": "wrong: Seems that he left.",
+    "en.afford-an-opportunity": "wrong: The break may allow to rest.",
+    "lt.de.MAX_MIN_PUNKT.3": "wrong: Nach 10 min wenden.",
+    "lt.de.MAX_MIN_PUNKT.4": "wrong: Es dauert 10 min.",
+    "lt.de.MAX_MIN_PUNKT.5": "wrong: Er kam 10 min später."
   },
   "dropped": {
     "en.require": {
@@ -1384,6 +1392,12 @@
     },
     "en.in-order-that": {
       "for": "for he can rest"
+    },
+    "en.minimum": {
+      "small": "It takes a small of two hours."
+    },
+    "en.maximum": {
+      "most": "Use the most amount."
     }
   },
   "except": {
@@ -1400,6 +1414,13 @@
       "an ihren",
       "an unseren",
       "an euren"
+    ],
+    "en.for-a-period-of": [
+      "of time"
+    ],
+    "lt.en.TEEM_TEAM.1": [
+      "planting tea",
+      "world tea"
     ]
   }
 }

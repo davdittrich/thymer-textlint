@@ -474,6 +474,9 @@ test('the committed files hold each entry of the included sources once', () => {
   // A replacement that never fits is gone, also where the rule has a second one.
   const swaps = (language, text) => createEngine({ rules: json(`built/${language}.json`).filter((r) => r.on), groups: {}, language }).lines([text])[0].flatMap((m) => m.replacements.map((r) => r.value));
   assert.deepEqual(['They allocate memory.', 'It moves relative to the wall.', 'a type of tea', 'milk in lieu of cream', 'These require help.', 'They notify users.', 'They provide tea.'].map((text) => swaps('en', text)), [[], [], [], [], ['need'], ['tell'], ['give', 'offer']]);
+  assert.deepEqual(['In the event of rain, we stay.', 'a box for the purpose of storage', 'It is requested that you call.', 'It appears that he left.', 'It may afford an opportunity to rest.', 'We planted tea and like planting tea.', 'We waited for a period of time.', 'We waited for a period of two weeks.', 'It takes a minimum of two hours.', 'Use the maximum amount.'].map((text) => swaps('en', text)),
+    [[], [], [], [], [], [], [], ['for'], [], ['greatest', 'largest']]);
+  assert.deepEqual(['Nach 10 min wenden.', 'Es dauert 10 min.', 'Er kam 10 min später.', 'Bitte max 5 Personen.'].map((text) => swaps('de', text)), [[], [], [], ['max.', 'maximal']]);
   assert.deepEqual(['Wir denken an einen Montag.', 'Wir denken an diesen Montag.', 'Wir kommen an Montag.', 'Wir kommen an letzten Montag.'].map((text) => swaps('de', text)), [[], [], ['am'], ['am']]);
   // The rest are advice: only a replacement turns a rule of these lists on.
   const company = (/** @type {string} */ id) => /^vale-(?:microsoft|google|redhat|elastic):/.test(id);
@@ -493,7 +496,7 @@ test('the committed files hold each entry of the included sources once', () => {
   for (const entry of Object.keys(json('decisions.json').corrected)) assert.ok(coverage.find(([id]) => id === entry)?.[1].rules, entry);
   assert.deepEqual(['en.typically', 'en.github', 'en.http'].map((id) => rule(id).fix), [['usually'], ['GitHub'], ['HTTP']]);
   // Each phrase that would break a sentence is advice in the end.
-  assert.deepEqual(Object.entries(json('decisions.json').replaces).filter(([id, yes]) => id.startsWith('stop-words:') && !yes).flatMap(([id]) => coverage.find(([key]) => key === id)[1].rules).filter((id) => rule(id).on), ['en.during-the-period', 'en.each-and-every-one', 'en.for-the-purpose-of', 'en.so-as-to'], 'on because of another source');
+  assert.deepEqual(Object.entries(json('decisions.json').replaces).filter(([id, yes]) => id.startsWith('stop-words:') && !yes).flatMap(([id]) => coverage.find(([key]) => key === id)[1].rules).filter((id) => rule(id).on), ['en.during-the-period', 'en.each-and-every-one', 'en.so-as-to'], 'on because of another source');
   // The lists of rousseau join rules that exist. Its 90 participles are in the code rule alone, so "I have taken" gives no finding.
   const rousseau = (list) => coverage.filter(([id]) => id.startsWith(`rousseau:${list}:`));
   assert.deepEqual(['weasel', 'passive', 'simplicity', 'adverbs', 'check'].map((list) => rousseau(list).reduce((sum, [, { n = 1 }]) => sum + n, 0)), [26, 90, 194, 200, 6]);
