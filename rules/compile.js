@@ -32,12 +32,14 @@ const READERS = { diction, german, lists, proselint, slopless, vale };
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
 /** @typedef {import('./readers/lists.js').Examples} Examples */
 
-/** The value of the most specific key: the entry, its list, a list above it ("misc" for "misc.latin"), or its source. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
-function lookup(table, entry) {
+/** The most specific key: the entry, its list, a list above it ("misc" for "misc.latin"), or its source. @param {Record<string, unknown>} table @param {string} entry */
+function keyFor(table, entry) {
   const [source, list] = entry.split(':');
   const lists = list.split('.').map((_, i, parts) => `${source}:${parts.slice(0, parts.length - i).join('.')}`);
-  return table[/** @type {string} */ ([entry, ...lists, source].find((key) => table[key] !== undefined))];
+  return /** @type {string} */ ([entry, ...lists, source].find((key) => table[key] !== undefined));
 }
+/** The value of that key. @template T @param {Record<string, T>} table @param {string} entry @returns {T} */
+const lookup = (table, entry) => table[keyFor(table, entry)];
 
 /** Each text becomes its words. @param {string | Position[]} phrase @param {string} language @returns {Position[]} */
 function positions(phrase, language) {
@@ -175,6 +177,9 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     if (!item.rules && !item.reason) missing.push(entry);
     if (item.n === 1) delete item.n;
   }
+  const used = new Set(Object.keys(coverage).filter((entry) => !coverage[entry].rules).map((entry) => keyFor(decisions.cannotApply, entry)));
+  const unused = Object.keys(decisions.cannotApply).filter((key) => !used.has(key));
+  if (unused.length) throw new Error(`${unused.map((key) => `"${key}"`).join(', ')} in "cannotApply" of decisions.json has no effect: each entry has a rule, or no reader found one. A reason removes no rule.`);
   if (missing.length) throw new Error(`${missing.length} entries have no rule and no reason: ${missing.slice(0, 20).join(', ')}${missing.length > 20 ? ', ...' : ''}`);
   /** One of several rules of an entry, on an example of it. @param {string} id @param {Examples['bad'][number]} example */
   const finds = (id, { text: line, start }) => {

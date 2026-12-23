@@ -167,6 +167,17 @@ test('a replacement copies the capitals of the match, also inside a sentence', (
   assert.deepEqual(offers('a', 'one', 'A house'), [['One']]);
 });
 
+test('a name or title of three or more words with a capital gets the finding, but no replacement', () => {
+  const often = (text) => offers('frequently', 'often', text);
+  assert.deepEqual(['Frequently Asked Questions', 'See the Frequently Asked Questions page.', 'He frequently calls.', 'Frequently he calls Anna Smith.'].map(often), [[[]], [[]], [['often']], [['Often']]]);
+  assert.deepEqual([offers('initial', 'first', 'An Initial Public Offering.'), offers('very', '', 'The Very Large Array.'), offers('in order to', 'to', 'Work In Order To Win')], [[[]], [[]], [[]]]);
+  // A mark ends the name, and a rule about a name still writes its letters.
+  assert.deepEqual([often('Frequently, Anna Smith calls.'), offers('github', 'GitHub', 'Use Github Actions Runner.')], [[['Often']], [['GitHub']]]);
+  // The user chose the replacement of an own phrase.
+  const own = [{ id: 'own.1', text: 'frequently', regex: false, fix: 'often', message: '', language: 'any', off: false }];
+  assert.deepEqual(createEngine({ rules: [], own, groups, language: 'en' }).lines(['Frequently Asked Questions'])[0][0].replacements, [{ value: 'Often' }]);
+});
+
 test('a replacement with its own capital keeps its letters, and so does the match in lower case', () => {
   assert.deepEqual(offers('mac', 'macOS', 'Mac and MAC'), [['macOS'], ['macOS']]);
   assert.deepEqual(offers('iphone', 'iPhone', 'Iphone'), [['iPhone']]);

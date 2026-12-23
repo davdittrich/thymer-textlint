@@ -10,7 +10,7 @@ const DECISIONS = {
   groupOf: { one: 'weak', 'one:long': 'wordy' },
   defaultOn: ['wordy'],
   replaces: {},
-  cannotApply: { 'one:check': 'Not built yet' },
+  cannotApply: {},
   names: {},
 };
 const source = (name, more) => ({
@@ -155,12 +155,20 @@ test('a double ID of an entry with several rules needs the ID in its key, so the
 });
 
 test('an entry without a rule shows its reason', () => {
-  assert.deepEqual(run([['check', 'passive', null]]).coverage, { 'one:check:passive': { reason: 'Not built yet' } });
+  assert.deepEqual(run([['check', 'passive', null]], { decisions: { cannotApply: { 'one:check': 'Not built yet' } } }).coverage, { 'one:check:passive': { reason: 'Not built yet' } });
 });
 
 test('an entry with neither a rule nor a reason stops the build, and a reader can give the reason', () => {
   assert.throws(() => run([['words', 'very'], ['words', 'lost', null]]), /one:words:lost/);
   assert.deepEqual(run([['words', 'lost', { reason: 'needs word-class data' }]]).coverage, { 'one:words:lost': { reason: 'needs word-class data' } });
+});
+
+test('a reason that no entry uses stops the build and is named', () => {
+  const reason = (key, entries) => () => run(entries, { decisions: { cannotApply: { [key]: 'why' } } });
+  for (const key of ['one:words:very', 'one:words', 'one']) assert.throws(reason(key, [['words', 'very']]), new RegExp(`"${key}" in "cannotApply"`));
+  assert.throws(reason('one:gone', [['words', 'very']]), /"one:gone" in "cannotApply"/);
+  // One entry without a rule is enough.
+  assert.deepEqual(reason('one:words', [['words', 'very'], ['words', 'lost', null]])().coverage['one:words:lost'], { reason: 'why' });
 });
 
 test('a key of decisions.json also holds for the lists below it, and the most specific key wins', () => {
