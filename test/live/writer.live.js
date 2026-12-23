@@ -502,7 +502,7 @@ export default async function (session) {
     await session.evaluate(() => {
       window.proseFast?.();
       delete window.proseFast;
-      document.removeEventListener('pointerdown', window.proseCards?.onTap, true);
+      window.proseCards?.stop();
       delete window.proseCards;
       delete window.proseEvents;
       delete window.proseWrites;

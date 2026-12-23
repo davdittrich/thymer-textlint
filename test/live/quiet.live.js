@@ -139,7 +139,7 @@ export default async function (session) {
   } finally {
     await second?.close();
     await session.mouse(1, 1);
-    await session.evaluate(() => { delete window.proseCards; });
+    await session.evaluate(() => { window.proseCards?.stop(); delete window.proseCards; });
     await cleanUp(session);
   }
 }

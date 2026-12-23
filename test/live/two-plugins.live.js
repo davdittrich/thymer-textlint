@@ -29,9 +29,34 @@ export const install = (session) => session.evaluate(() => {
     const line = document.querySelector(`.listitem[data-guid="${id}"]`);
     return [...CSS.highlights.get(name) ?? []].find((r) => line?.contains(r.startContainer));
   };
+  const off = new AbortController();
+  /** The last movement of the mouse, with the line under it, and the events after it that can close a card or stop one that is to open. */
+  let last = null;
+  document.addEventListener('pointermove', ({ target, clientX: x, clientY: y }) => {
+    last = { x, y, line: target.closest?.('.line-div'), at: performance.now(), events: [] };
+  }, { capture: true, passive: true, signal: off.signal });
+  for (const type of ['scroll', 'resize', 'keydown', 'pointerdown', 'pointerleave']) {
+    window.addEventListener(type, (e) => {
+      // Each element that the pointer leaves gets this event, and only the one of the page counts.
+      if (type !== 'pointerleave' || e.target === document.documentElement) last?.events.push(`${type} after ${Math.round(performance.now() - last.at)} ms`);
+    }, { capture: true, passive: true, signal: off.signal });
+  }
+  document.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') window.proseCards.taps++; }, { capture: true, signal: off.signal });
   window.proseCards = {
+    stop: () => off.abort(),
+    /** Why a card may not have opened at the last movement of the mouse. It holds no text of a note. */
+    why() {
+      if (!last) return 'the mouse did not move';
+      const { x, y, line, at, events } = last;
+      const now = document.elementFromPoint(x, y)?.closest('.line-div');
+      const marked = (name) => [...CSS.highlights.get(name) ?? []].some((r) => now?.contains(r.startContainer)
+        && [...r.getClientRects()].some((b) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom));
+      return JSON.stringify({
+        ms: Math.round(performance.now() - at), onLine: Boolean(line), sameLine: now === line, lt: marked('lt-issue'), ours: marked('prose-issue'),
+        cards: ['.lt-card', '.prose-card'].filter((c) => document.querySelector(c)), focus: document.hasFocus(), events: events.slice(0, 10),
+      });
+    },
     taps: 0,
-    onTap: (e) => { if (e.pointerType === 'touch') window.proseCards.taps++; },
     async scroll(id, block) {
       const line = document.querySelector(`.listitem[data-guid="${id}"]`);
       line.scrollIntoView({ block });
@@ -68,7 +93,6 @@ export const install = (session) => session.evaluate(() => {
       text: document.querySelector('.prose-card')?.textContent, height: document.documentElement.clientHeight, width: document.documentElement.clientWidth,
     }),
   };
-  document.addEventListener('pointerdown', window.proseCards.onTap, true);
 });
 
 export const middle = ({ left, right, top, bottom }) => [(left + right) / 2, (top + bottom) / 2];
@@ -113,9 +137,13 @@ export default async function (session) {
     await session.evaluate((...args) => window.proseCards.scroll(...args), ids[line], block);
   };
   const states = { both: ({ lt: a, ours }) => a && ours, lt: ({ lt: a, ours }) => a && !ours, ours: ({ lt: a, ours }) => !a && ours };
+  /** Waits for cards. At a stop, the message says what the page did since the last movement of the mouse. */
+  const untilCards = (read, what) => until(read, what).catch(async (error) => {
+    throw new Error(`${error.message}. Since the last movement: ${await session.evaluate(() => window.proseCards.why())}`);
+  });
   /** Waits for these cards, and long enough to see that no other one opens. @param {keyof typeof states} open */
   const opens = async (open, what) => {
-    await until(async () => states[open](await cards()), `${what}: open is ${open}`);
+    await untilCards(async () => states[open](await cards()), `${what}: open is ${open}`);
     await sleep(500);
     const now = await cards();
     assert.ok(states[open](now), `${what}: open is no longer ${open}`);
@@ -137,7 +165,7 @@ export default async function (session) {
       await scroll(line, block);
       const w = await word(line);
       await session.mouse(...middle(w));
-      await until(async () => (await cards()).lt, `${name}, ${place}: the card of LT opens`);
+      await untilCards(async () => (await cards()).lt, `${name}, ${place}: the card of LT opens`);
       await sleep(600);
       const now = await cards();
       const room = (side(now.lt, w) === 'below' ? w.top : now.height - w.bottom) - EDGE;
@@ -153,7 +181,7 @@ export default async function (session) {
       await scroll(line, block);
       await sleep(300);
       await session.mouse(...middle(await word(line, 'lt-issue')));
-      await until(async () => (await cards()).lt, `${name}: the card of LT opens`);
+      await untilCards(async () => (await cards()).lt, `${name}: the card of LT opens`);
       await sleep(600);
       if (card === 'ours' && !(await cards()).ours) {
         console.log(`  ${name}: ours is closed, as there is no room`);
@@ -310,7 +338,7 @@ export default async function (session) {
     await session.size(null);
     await session.mouse(1, 1);
     await session.evaluate(() => {
-      document.removeEventListener('pointerdown', window.proseCards?.onTap, true);
+      window.proseCards?.stop();
       delete window.proseCards;
     });
     await cleanUp(session);

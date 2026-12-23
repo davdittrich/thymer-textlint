@@ -381,7 +381,7 @@ The session of the owner had 1 tab at each of the 10 starts of Thorium, and none
 
 - Why a page stopped answering when the second client was a window of its own. It happened in 1 of 1 run of `quiet.live.js`. The main thread waited and the compositor thread used a full processor. The runner no longer opens such a window.
 - The tab of the runner beside a Thymer tab of the owner. Only a Node test covers it.
-- Why two files failed on the desktop, once each, in runs before the last one. `two-plugins.live.js` waited in vain for the card of LT, and passed in the 3 runs after that. `quiet.live.js` waited in vain for the plugins after a reload, and passed in the 3 runs after that. All eight files pass on the desktop in the last run.
+- Why two files failed on the desktop, once each, in runs before the last one. `two-plugins.live.js` waited in vain for the card of LT, and passed in the 3 runs after that. Its cause stays unknown. Since ttl-zjn.54, a stop there says what the page did since the last movement of the mouse. `quiet.live.js` waited in vain for the plugins after a reload, and passed in the 3 runs after that. All eight files pass on the desktop in the last run.
 
 
 Chrome's code refuses a debugger port on the default profile, and Thorium 159.0.8154.74 contains the text of that message. So the port was tried with an empty home directory, without a window and without a network, away from the owner's browser:
