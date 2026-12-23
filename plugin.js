@@ -193,6 +193,7 @@ export class Plugin extends AppPlugin {
   /** @type {string[]} */ handlers = [];
   /** @type {PluginCommandPaletteCommand[]} */ commands = [];
   /** Whether an `open` is creating our panel now. */ opening = false;
+  /** @type {string | null} The panel that `open` created and Thymer has not named yet. */ unnamed = null;
   /** Whether the panel still has to get the focus, because the user asked for it. */ entering = false;
   /** @type {import('./src/view.js').Tab} */ tab = 'findings';
   /** Each rule by its ID, for the settings and the list "Turned off". Null until the worker gave it. @type {Map<string, import('./src/worker-client.js').List['rules'][number]> | null} */ rules = null;
@@ -253,6 +254,7 @@ export class Plugin extends AppPlugin {
     this.ui.registerCustomPanelType(PANEL, (panel) => {
       panel.setTitle('Prose');
       this.panel = panel;
+      this.unnamed = null;
       this.render();
     });
     // Thymer keeps our panel open while the plugin starts again, and does not call the function above for it.
@@ -627,12 +629,13 @@ export class Plugin extends AppPlugin {
 
   /** Copy of `open` in LT's plugin.js. */
   async open() {
-    if (this.opening || this.panelOpen()) return;
+    if (this.opening || this.panelOpen() || this.ui.getPanels().some((p) => p.getId() === this.unnamed)) return;
     this.opening = true;
     try {
       const panel = await this.ui.createPanel({ afterPanel: this.ui.getActivePanel() ?? undefined });
       // A panel created across an unload is closed again.
       if (this.unloaded) return void (panel && this.ui.closePanel(panel));
+      this.unnamed = panel?.getId() ?? null;
       panel?.navigateToCustomType(PANEL);
       if (panel?.getElement()) return;
       if (panel) this.ui.closePanel(panel);

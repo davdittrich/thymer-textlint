@@ -5747,6 +5747,8 @@ they i`)
     commands = [];
     /** Whether an `open` is creating our panel now. */
     opening = false;
+    /** @type {string | null} The panel that `open` created and Thymer has not named yet. */
+    unnamed = null;
     /** Whether the panel still has to get the focus, because the user asked for it. */
     entering = false;
     /** @type {import('./src/view.js').Tab} */
@@ -5841,6 +5843,7 @@ they i`)
       this.ui.registerCustomPanelType(PANEL, (panel) => {
         panel.setTitle("Prose");
         this.panel = panel;
+        this.unnamed = null;
         this.render();
       });
       this.panel ??= this.ui.getPanels().find((p) => this.showsUs(p)) ?? null;
@@ -6188,11 +6191,12 @@ they i`)
     }
     /** Copy of `open` in LT's plugin.js. */
     async open() {
-      if (this.opening || this.panelOpen()) return;
+      if (this.opening || this.panelOpen() || this.ui.getPanels().some((p) => p.getId() === this.unnamed)) return;
       this.opening = true;
       try {
         const panel = await this.ui.createPanel({ afterPanel: this.ui.getActivePanel() ?? void 0 });
         if (this.unloaded) return void (panel && this.ui.closePanel(panel));
+        this.unnamed = panel?.getId() ?? null;
         panel?.navigateToCustomType(PANEL);
         if (panel?.getElement()) return;
         if (panel) this.ui.closePanel(panel);

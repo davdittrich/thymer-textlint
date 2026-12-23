@@ -408,6 +408,26 @@ test('the command "Prose: Open panel" puts the focus on a button also when Thyme
   assert.equal(moves.filter((name) => name === 'INPUT').length, 1);
 });
 
+test('the command "Prose: Open panel" opens one panel while Thymer has not named it yet, and a new one if that panel closes first', async () => {
+  const thymer = start(NOTE);
+  const { createPanel } = thymer.sdk.ui;
+  thymer.sdk.openPanel = async () => {
+    const { openPanel } = thymer.sdk;
+    thymer.sdk.openPanel = null;
+    const panel = await createPanel();
+    thymer.sdk.openPanel = openPanel;
+    const { navigateToCustomType } = panel;
+    panel.navigateToCustomType = (type) => { thymer.clock.setTimeout(() => navigateToCustomType.call(panel, type), 8); };
+    return panel;
+  };
+  await thymer.command('Prose: Open panel');
+  await thymer.command('Prose: Open panel');
+  assert.equal(thymer.sdk.panels.length, 2);
+  thymer.sdk.ui.closePanel(thymer.sdk.panels.at(-1));
+  await thymer.command('Prose: Open panel');
+  assert.equal(thymer.sdk.panels.length, 2);
+});
+
 test('"Check this note" checks all lines of the open notes again with a new worker', async () => {
   const thymer = start(NOTE);
   await thymer.plugin.open();
