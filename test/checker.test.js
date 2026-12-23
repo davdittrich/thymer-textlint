@@ -24,7 +24,7 @@ function setup({ note = {}, read, settings = {}, check = async (request) => answ
       (request.note ? log.notes : log.requests).push(request);
       return request.note ? whole(request) : check(request);
     },
-    settings: () => ({ languages: {}, undecided: 'en', allowed: [], dismissed: [], ...settings }),
+    settings: () => ({ checking: true, languages: {}, undecided: 'en', allowed: [], dismissed: [], ...settings }),
     clock,
     onFindings: (id, findings) => log.findings.push([id, findings]),
     onState: (id, state) => log.states.push([id, state]),
@@ -43,7 +43,17 @@ test('checks an opened note once, after 300 ms', async () => {
   assert.deepEqual(log.requests, [{ language: 'en', lines: [{ id: 'title', text: 'Title' }, { id: 'l1', text: 'We utilize it.' }] }]);
   const [[id, [finding]]] = log.findings;
   assert.deepEqual([id, finding.recordId, finding.lineId, finding.matchedText, finding.ruleId, finding.categoryId], ['n1', 'n1', 'l1', 'utilize', 'en.utilize', 'wordy']);
-  assert.deepEqual(log.states, ['checking', 'done'].map((kind) => ['n1', { kind, language: 'en', detail: { skipped: [], failedRules: [], noteRulesOff: false } }]));
+  assert.deepEqual(log.states, [['checking', null], ['checking', 'en'], ['done', 'en']].map(([kind, language]) => ['n1', { kind, language, detail: { skipped: [], failedRules: [], noteRulesOff: false } }]));
+});
+
+test('an opened note has a state from the first moment, and an edit gives it no new one', async () => {
+  for (const [checking, kind] of [[true, 'checking'], [false, 'off']]) {
+    const { checker, log } = setup({ settings: { checking } });
+    checker.touch('n1');
+    assert.deepEqual(log.states, [['n1', { kind, language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false } }]]);
+    checker.touch('n1');
+    assert.equal(log.states.length, 1);
+  }
 });
 
 test('passes the findings with a fix first, each part in the order of the note', async () => {
@@ -329,7 +339,7 @@ test('stop() ends each waiting check', async () => {
   checker.stop();
   clock.tick(300);
   await settle();
-  assert.deepEqual([clock.timers.size, log.states], [0, []]);
+  assert.deepEqual([clock.timers.size, log.states.length], [0, 1]);
 });
 
 const DE = 'Wir sind am Morgen zum Markt gegangen, weil zu Hause nichts mehr da war, und es war kalt.';
@@ -347,7 +357,7 @@ test('checks a note in the language of its text, and says so', async () => {
   for (const [text, language] of [[DE, 'de'], [EN, 'en'], ['Milch, Brot', null]]) {
     const { log } = await opened({ note: { title: '', lines: [line('l1', text)] }, settings: { undecided: 'ask' } });
     assert.deepEqual(languages(log), [language]);
-    assert.deepEqual(log.states.map(([, s]) => [s.kind, s.language]), [['checking', language], ['done', language]]);
+    assert.deepEqual(log.states.map(([, s]) => [s.kind, s.language]), [['checking', null], ['checking', language], ['done', language]]);
   }
 });
 

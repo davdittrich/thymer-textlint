@@ -136,7 +136,7 @@ function changeOf(line, picks, language) {
  * @param {{
  *   read: (noteId: string) => Promise<NoteInput | null>,
  *   check: (request: import('./worker-client.js').Request) => Promise<import('./worker-client.js').Answer | null>,
- *   settings: () => Pick<import('./store.js').Entries, 'languages' | 'allowed' | 'dismissed'> & { undecided: import('./store.js').Entries['general']['undecided'] },
+ *   settings: () => Pick<import('./store.js').Entries, 'languages' | 'allowed' | 'dismissed'> & Pick<import('./store.js').Entries['general'], 'checking' | 'undecided'>,
  *   clock: import('./worker-client.js').Clock,
  *   onFindings: (noteId: string, findings: Finding[]) => void,
  *   onState: (noteId: string, state: State) => void,
@@ -329,6 +329,8 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     const known = notes.get(noteId);
     const note = known ?? { timer: null, raw: [], lines: new Map(), language: null, kept: null, run: null, changed: false };
     notes.set(noteId, note);
+    // The panel shows the note while its first check waits.
+    if (!known) onState(noteId, { kind: settings().checking ? 'checking' : 'off', language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false } });
     if (note.run) note.changed = true;
     else if (now) run(noteId, note);
     else note.timer ??= clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);

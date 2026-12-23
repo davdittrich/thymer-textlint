@@ -140,7 +140,7 @@ const edit = (recordGuid, isLocal = true) => ({ recordGuid, source: { isLocal },
 test('an open note with a wordy phrase shows its finding in the panel, without a network and without LT', async () => {
   const thymer = start(NOTE);
   await thymer.plugin.open();
-  assert.equal(thymer.shows(), 'Open a note to check it. | Settings');
+  assert.equal(thymer.shows(), `My note | Checking | ${BUTTONS}`);
   await thymer.check();
   assert.equal(thymer.shows(), FINDING);
   assert.deepEqual(thymer.seen, []);
@@ -361,7 +361,7 @@ test('the command "Prose: Open panel" puts the focus on a button of the panel, a
   thymer.doc.onFocus = (el) => moves.push(el.textContent || el.tagName);
   await thymer.command('Prose: Open panel');
   await thymer.check(0);
-  assert.deepEqual(moves.splice(0), ['INPUT', 'Settings'], 'no note was checked yet, so this is the only button');
+  assert.deepEqual(moves.splice(0), ['INPUT', 'Check this note'], 'the first check still waits');
   await thymer.check();
   moves.length = 0;
   await thymer.command('Prose: Open panel');
@@ -392,7 +392,7 @@ test('the command "Prose: Open panel" puts the focus on a button also when Thyme
   assert.deepEqual(moves, []);
   await thymer.check(1);
   await thymer.check(0);
-  assert.deepEqual(moves, ['INPUT', 'Settings']);
+  assert.deepEqual(moves, ['INPUT', 'Check this note']);
   await thymer.check();
   // A redraw gives the focus back to the button that had it. Only the command goes through a text field.
   assert.equal(moves.filter((name) => name === 'INPUT').length, 1, 'a later redraw takes no focus');

@@ -36,7 +36,7 @@ test('shows each state', () => {
 test('asks for the language of an undecided note', () => {
   const ask = 'Which language does this note have? Until you choose one, only the rules for all languages check it.';
   const undecided = (kind) => ({ state: { ...state(kind), language: null } });
-  assert.equal(text(draw(undecided('checking'))), `My note | Undecided language: checking | ${BUTTONS}`);
+  assert.equal(text(draw(undecided('checking'))), `My note | Checking | ${BUTTONS}`);
   assert.equal(text(draw(undecided('done'))), `My note | Undecided language: 0 findings | ${ask} | ${BUTTONS}`);
   assert.equal(text(draw(undecided('off'))), `My note | Off | ${LANGUAGE} | Check this note | Turn checking on | Revert last change | Settings`);
 });

@@ -343,6 +343,8 @@ const toTab = (doc, tab, actions) => button(doc, tab === 'settings' ? 'Settings'
 function status({ kind, language, detail }, groups) {
   if (kind === 'error') return detail.error;
   if (kind === 'off') return 'Off';
+  // The language is known only after the first reading.
+  if (kind === 'checking' && !language) return 'Checking';
   const count = groups.reduce((n, g) => n + g.findings.length, 0);
   return `${language ? LANGUAGES[language] : 'Undecided language'}: ${kind === 'checking' ? 'checking' : `${count} finding${count === 1 ? '' : 's'}`}`;
 }

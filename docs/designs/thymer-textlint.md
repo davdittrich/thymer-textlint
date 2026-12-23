@@ -444,7 +444,7 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
   - export and import
 - The settings tab and an import refuse a pattern that the engine cannot use, and say why. Examples are an expression that JavaScript cannot read, `\W` inside brackets, and `*` alone.
 - A group has three states: "off", "recommended" (each rule as delivered) and "all". The settings store them as `false`, no entry and `true`. A rule that the user enabled or disabled keeps its own entry, except that "off" for its group always wins.
-- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking", the number of findings, or an error text.
+- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking" (also while the first check of an opened note waits), the number of findings, or an error text.
 - Commands: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". All actions work with the keyboard.
 - All texts from sources go into the page as text, never as HTML.
 - If the browser cannot draw underlines or cards, the panel works alone.
@@ -1179,10 +1179,10 @@ createChecker({ read, check, settings, clock, onFindings, onState })
 ```
 
 - `read(noteId)` returns LT's `NoteInput`, with `titleEditable: false` and the heading size as `level` and the number of parents as `depth` on each line. `checker.js` has its own type for such a line, because LT's type lacks both. `read` calculates `depth` from `parentId`. It returns null if checking is off, the note is gone, or no editor panel shows it.
-- `settings()` returns `{ allowed, dismissed, languages, undecided }`. The checker applies them in the order of [Note language](#note-language).
+- `settings()` returns `{ allowed, checking, dismissed, languages, undecided }`. The checker applies them in the order of [Note language](#note-language).
 - A `touch` during a check marks the note as changed, and the checker starts it again.
 - `onFindings(noteId, findings)` passes the visible findings after each batch, those with a fix first.
-- `onState(noteId, { kind, language, detail })` passes `off`, `checking`, `done` or `error`, and the language. `done` with the language null means an undecided language. `detail` is `{ skipped: ["<line ID>"], failedRules: ["<rule ID>"], noteRulesOff, error }`. `skipped` holds lines that are too long and lines that got no answer. `noteRulesOff` is true if the rules for the whole note got no answer. `error` is the text for `error`.
+- `onState(noteId, { kind, language, detail })` passes `off`, `checking`, `done` or `error`, and the language. The first call comes at once with the first `touch`, so the panel shows the note while its check waits. `done` with the language null means an undecided language. `detail` is `{ skipped: ["<line ID>"], failedRules: ["<rule ID>"], noteRulesOff, error }`. `skipped` holds lines that are too long and lines that got no answer. `noteRulesOff` is true if the rules for the whole note got no answer. `error` is the text for `error`.
 - `plan` also completes a fix that deletes a word, as [Writing fixes](#writing-fixes) describes. It counts a finding without a safe result as skipped.
 - Typing does not postpone a check, because the check runs in the worker, and an underline appears only on unchanged text.
 

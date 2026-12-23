@@ -253,7 +253,7 @@ export class Plugin extends AppPlugin {
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
-      settings: () => ({ languages: store.get('languages'), undecided: store.get('general').undecided, allowed: store.get('allowed'), dismissed: store.get('dismissed') }),
+      settings: () => ({ languages: store.get('languages'), ...store.get('general'), allowed: store.get('allowed'), dismissed: store.get('dismissed') }),
       clock: globalThis,
       onFindings: (id, findings) => { this.findings.set(id, findings); this.render(); },
       onState: (id, state) => { this.states.set(id, state); this.render(); },
