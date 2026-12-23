@@ -1371,7 +1371,8 @@
     "en.terminology.list.9e9af47f": "wrong: It is a must-have tool.",
     "en.terminology.list.213dab12": "wrong: It is a nice-to-have tool.",
     "en.terminology.list.265e3347": "wrong: He is color-blind.",
-    "lt.en.A_INSTALL.2": "wrong: The makefile has an uninstall rule."
+    "lt.en.A_INSTALL.2": "wrong: The makefile has an uninstall rule.",
+    "lt.en.ARROWS.2": "wrong: We know that 2 <= 3."
   },
   "dropped": {
     "en.require": {

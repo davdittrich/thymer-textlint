@@ -487,7 +487,7 @@ test('the committed files hold each entry of the included sources once', () => {
     'Two aircraft landed.', 'Start it with the option -h.', 'Transform and aggregate the data.', 'These are the minimum requirements.', 'Set the maximum length.',
     'It took multiple tries, exactly two.', 'The build system is new.', 'Both build systems are new.', 'He has much expertise in law.', 'Open the makefile.',
     'The click clears the selection.', 'This requirement may change.', 'It is a must-have tool.', 'It is a nice-to-have tool.', 'He is color-blind.',
-    'The makefile has an uninstall rule.',
+    'The makefile has an uninstall rule.', 'We know that 2 <= 3.',
   ]) assert.deepEqual(swaps('en', text), [], text);
   for (const [text, fixes] of /** @type {const} */ ([
     ['It is therefore clear.', ['thus']], ['Please add an additional item.', ['extra', 'other']], ['The close proximity of the town helps.', ['proximity']],
