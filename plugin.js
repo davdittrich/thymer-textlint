@@ -575,11 +575,9 @@ export class Plugin extends AppPlugin {
   async read(noteId) {
     if (!this.store?.get('general').checking || !this.shown().has(noteId)) return null;
     const record = this.data.getRecord(noteId);
-    if (!record) throw new Error('Thymer did not give the note.');
+    if (!record) throw new Error('no note');
     // getLineItems also returns the lines of embedded notes. They belong to other notes.
-    const all = await within(record.getLineItems(false));
-    if (all === 'timeout') throw new Error('Thymer did not answer, so the note was not read.');
-    const items = all.filter((i) => i.record.guid === noteId);
+    const items = (await sdk(record.getLineItems(false))).filter((i) => i.record.guid === noteId);
     // It gives all lines of one depth before the next, and the lines of a section stand under its heading.
     const ids = new Set(items.map((i) => i.guid));
     /** The lines under each line, and under null those of the note itself. @type {Map<string | null, typeof items>} */

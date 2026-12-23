@@ -271,18 +271,24 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
       for (;;) {
         if (note.changed) {
           note.changed = false;
-          const input = await read(noteId).catch((error) => {
+          /** @type {NoteInput | null} */
+          let input;
+          try {
+            input = await read(noteId);
+            if (old()) return;
+            if (input) update(note, input);
+          } catch (error) {
             // After a new note, Thymer can fail to give it for a moment, and no event follows. So the check starts again below.
             note.changed = true;
-            throw error;
-          });
-          if (old()) return;
+            // Never the message of the error, because it can hold text of the note.
+            console.warn(`Prose could not read a note: ${/** @type {Error | null} */ (error)?.name}`);
+            throw new Error('Thymer did not give the note. Try again.');
+          }
           if (!input) {
             note.lines.clear();
             show();
             return state('off');
           }
-          update(note, input);
           const language = decide(noteId, note);
           if (language !== note.language) {
             note.language = language;

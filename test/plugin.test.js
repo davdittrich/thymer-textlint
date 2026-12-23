@@ -314,7 +314,7 @@ test('a note that Thymer does not give for a moment is checked a second later', 
   const thymer = start(notes, { shown: ['n1'] });
   await thymer.plugin.open();
   await thymer.check();
-  assert.match(thymer.shows(), /Thymer did not give the note\./);
+  assert.match(thymer.shows(), /Thymer did not give the note\. Try again\./);
   notes.n1 = NOTE.n1;
   await thymer.check(1000);
   assert.equal(thymer.shows(), FINDING);
@@ -330,7 +330,7 @@ test('the panel says after 15 seconds that Thymer did not answer, and the note i
   await thymer.check(14999);
   assert.doesNotMatch(thymer.shows(), /did not/);
   await thymer.check(1);
-  assert.match(thymer.shows(), /Thymer did not answer, so the note was not read\./);
+  assert.match(thymer.shows(), /Thymer did not give the note\. Try again\./);
   thymer.plugin.jump('n1', null);
   await thymer.check(15000);
   assert.deepEqual(thymer.toasts, ['Cannot show the line.']);

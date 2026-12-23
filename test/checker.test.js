@@ -290,6 +290,24 @@ test('says "off" and forgets the findings when the note may not be read', async 
   assert.deepEqual([log.requests.length, log.findings.at(-1)[1].length], [2, 1]);
 });
 
+test('any failure to read gives one plain sentence, and the console gets the kind of error but no text of the note', async (t) => {
+  const logs = ['log', 'info', 'warn', 'error'].map((name) => t.mock.method(console, name, () => {}));
+  const SECRET = 'my secret line';
+  const lines = [line('l1', SECRET, { segments: null })];
+  for (const [read, kind] of [
+    [async () => { throw new TypeError(SECRET); }, 'TypeError'],
+    [async () => { throw null; }, 'undefined'],
+    // The reading ends, but nothing can use what it gave.
+    [async (id) => ({ recordId: id, title: 'Title', titleEditable: false, lines }), 'TypeError'],
+  ]) {
+    const { clock, log } = await opened({ read });
+    assert.deepEqual([log.states.at(-1)[1].kind, log.states.at(-1)[1].detail.error, clock.timers.size], ['error', 'Thymer did not give the note. Try again.', 1]);
+    const said = logs.flatMap((m) => m.mock.calls).map((call) => call.arguments.join(' '));
+    assert.deepEqual(said, [`Prose could not read a note: ${kind}`]);
+    for (const m of logs) m.mock.resetCalls();
+  }
+});
+
 test('tries a note that it could not read again after a second, until the note closes', async () => {
   let missing = true;
   let reads = 0;
@@ -298,7 +316,7 @@ test('tries a note that it could not read again after a second, until the note c
     if (missing) throw new Error('Thymer did not give the note.');
     return { recordId: id, title: 'Title', titleEditable: false, lines: [] };
   } });
-  assert.deepEqual([log.states.at(-1)[1].kind, log.states.at(-1)[1].detail.error, reads], ['error', 'Thymer did not give the note.', 1]);
+  assert.deepEqual([log.states.at(-1)[1].kind, log.states.at(-1)[1].detail.error, reads], ['error', 'Thymer did not give the note. Try again.', 1]);
   missing = false;
   clock.tick(1000);
   await settle();
