@@ -29,7 +29,7 @@ const READERS = { diction, german, languagetool, lists, proselint, slopless, val
  *   corrected?: Record<string, string>, slow?: Record<string, string>, off?: Record<string, string>,
  *   dropped?: Record<string, Record<string, string>>, except?: Record<string, string[]> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay. off: rules that are off at first, each with its rate or a wrong result. dropped: by rule, each replacement that never fits, with a wrong result. except: by rule, more phrases in which it finds nothing */
 /** @typedef {(import('../src/engine.js').CodeRule | (import('../src/engine.js').LineRule & { scope?: undefined })) & { from: string[], lt?: boolean, beside?: string[] }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries. beside: entries that also keep the rules of the reader */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], from: string[], on: boolean, lt?: boolean, fix?: import('../src/engine.js').Fix[], message?: import('../src/engine.js').Fix }} WordRule */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], from: string[], on: boolean, lt?: boolean, fix?: import('../src/engine.js').Fix[], first?: true, message?: import('../src/engine.js').Fix }} WordRule */
 /** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, lt?: boolean }} LineRule */
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
 /** @typedef {import('./readers/lists.js').Examples} Examples */
@@ -189,6 +189,26 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
     if (!rule || !('pattern' in rule)) throw new Error(`"${id}" in "except" of decisions.json is no rule with a pattern`);
     rule.not = [...(rule.not ?? []), ...phrases.map((phrase) => positions(phrase, language))];
   }
+  // "in regards to" becomes "in regard to", and another rule finds that at once. So the first rule offers the replacements of the other one too.
+  for (const language of /** @type {const} */ (['any', 'en', 'de'])) {
+    const able = rules[language].flatMap((rule) => (rule.on && 'pattern' in rule && rule.fix && !rule.mark ? [{ rule, fix: rule.fix }] : []));
+    // A replacement with parts counts the words of its own rule, and an exception needs the words around.
+    const fixesOf = new Map(able.filter(({ rule }) => !rule.not && rule.pattern.every((p) => typeof p === 'string')).map(({ rule, fix }) => [rule.pattern.join(' '), fix.filter((f) => typeof f === 'string')]));
+    for (const { rule, fix } of able) {
+      // Those of LanguageTool stay as LanguageTool writes them.
+      if (rule.id.startsWith('lt.')) continue;
+      const all = new Set(fix);
+      // The loop also reaches the items that it adds.
+      for (const one of all) {
+        const words = typeof one === 'string' ? one.toLowerCase() : '';
+        // A rule for capitals finds the letters of its own replacement.
+        if (words !== rule.pattern.join(' ')) for (const next of fixesOf.get(words) ?? []) all.add(next);
+      }
+      if (all.size === fix.length) continue;
+      if (fix.length === 1) rule.first = true;
+      rule.fix = [...all];
+    }
+  }
   const found = Object.keys(coverage);
   for (const [entry, id] of [...Object.entries(covered), ...beside]) if (!found.some((name) => name === entry || name.startsWith(`${entry}:`))) throw new Error(`${id} in rules/manual/ names "${entry}" in "from", and no reader found this entry`);
   for (const [entry, id] of beside) coverage[entry].rules = [id, ...(coverage[entry].rules ?? [])];
@@ -241,7 +261,7 @@ export async function build({ engine, ...input }) {
 
 /** The IDs that disappeared, and those whose pattern or code changed. @param {BuiltRule[]} before @param {BuiltRule[]} after */
 export function changedIds(before, after) {
-  const matching = (/** @type {any} */ { group, fix, message, from, on, lt, ...rest }) => JSON.stringify(rest);
+  const matching = (/** @type {any} */ { group, fix, first, message, from, on, lt, ...rest }) => JSON.stringify(rest);
   const now = new Map(after.map((rule) => [rule.id, matching(rule)]));
   const known = before.filter(({ id }) => now.has(id));
   return { gone: before.filter(({ id }) => !now.has(id)).map(({ id }) => id), changed: known.filter((rule) => now.get(rule.id) !== matching(rule)).map(({ id }) => id) };

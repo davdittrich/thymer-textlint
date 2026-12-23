@@ -341,6 +341,16 @@ test('CUJ 2: one button fixes all findings of a rule, at its first finding, and 
   assert.equal(calls.length, 3, 'the second click of a double-click');
 });
 
+test('a bulk action takes the first of several replacements if the others only follow from it', () => {
+  const calls = [];
+  const findings = same(2, 'en.a', 'in regards to', 'in regard to', { replacements: ['in regard to', 'about'], shortMessage: 'first' });
+  const root = draw({ groups: [{ id: 'a', title: 'A', findings }] }, { ...none, onFixAll: (picks) => calls.push(picks) });
+  assert.deepEqual(labels(root, BULK), ['Fix all 2', 'Replace 2 x "in regards to" with "in regard to"']);
+  press(root, 'Fix all 2');
+  assert.deepEqual(calls, [findings.map((f) => ({ finding: f, replacement: 'in regard to' }))]);
+  assert.equal(labels(root, /^Replace with "about"$/).length, 2);
+});
+
 test('a button for a rule names each text that it changes, but not its other forms with a capital', () => {
   const able = [...same(1, 'en.able', 'is able to', 'can'), ...same(1, 'en.able', 'Is able to', 'Can'), ...same(1, 'en.able', 'are able to', 'can')];
   const root = draw({ groups: [{ id: 'a', title: 'A', findings: able }] });

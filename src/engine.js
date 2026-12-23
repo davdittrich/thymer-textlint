@@ -15,7 +15,7 @@ import { isLink, latin, sentences } from './words.js';
  * min, max: how often it may occur, and -1 is 99. gap: how many other words may follow, and -1 is up to the end of the sentence. space: whether a space comes before the word */
 /** @typedef {{ n: number, find?: string, put?: string, case?: true, letters?: keyof typeof LETTERS }} Part the word of position n, counted from 1. find, put: all hits of an expression become another text, and without `case` the word is in lower case first */
 /** @typedef {string | (string | Part)[]} Fix a text, or the parts of one */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], fix?: Fix[], message?: Fix }} WordRule mark: the first and the last position to mark and replace. fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], fix?: Fix[], first?: true, message?: Fix }} WordRule mark: the first and the last position to mark and replace. fix: the replacements, and an empty one deletes the match. first: the replacements after the first one only follow from it, so a bulk action can take the first. message: `{text}` in it is the match */
 /** @typedef {{ id: string, group: string, code: string, scope: 'line' | 'note', message: string }} CodeRule code: the name of a function in src/coderules/ */
 /** @typedef {{ id: string, group: string, line: string, case?: true, not?: string[], fix?: Fix[], message?: Fix }} LineRule In a part, n is a bracket group. line: an expression that searches anywhere in the line, in any case. case: upper and lower case matter. not: a match that touches a hit of one of these gives no finding */
 /** @typedef {WordRule | LineRule | CodeRule} Rule */
@@ -420,6 +420,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
       const replacements = fixes.filter((f) => (!fixed || /\p{L}\p{Lu}/u.test(f) || f.toLowerCase() === old.toLowerCase()) && safe(f, words, from, to, language)).map((value) => ({ value }));
       return [{ order, match: {
         offset, length: end - offset, message: message?.(wordAt) || (rule.group === 'own' ? rule.message : textOf(rule, old)) || messageOf(old, replacements[0]?.value, name, fixes[0]), replacements,
+        ...(rule.first && replacements[0]?.value === fixes[0] && { shortMessage: 'first' }),
         rule: { id: rule.id, category: { id: rule.group, name } },
       } }];
     };

@@ -50,6 +50,17 @@ test('a rule that "off" names stays in the plugin and is off', () => {
   assert.throws(() => run([['words', 'very']], { decisions: { off: { 'en.very': '9' } } }), /"en\.very" in "off"/);
 });
 
+test('a replacement that another rule finds brings the replacements of that rule', () => {
+  const entries = [['long', 'in regards to', { pattern: 'in regards to', fix: ['in regard to'] }], ['long', 'in regard to', { pattern: 'in regard to', fix: ['regarding', 'on'] }], ['long', 'regarding', { pattern: 'regarding', fix: ['about'] }]];
+  const fixes = (decisions) => run(entries, { decisions: { replaces: { one: true }, ...decisions } }).rules.en.map((r) => [r.fix, r.first]);
+  assert.deepEqual(fixes({}), [[['in regard to', 'regarding', 'on', 'about'], true], [['regarding', 'on', 'about'], undefined], [['about'], undefined]]);
+  assert.deepEqual(fixes({ off: { 'en.in-regard-to': '9' } })[0], [['in regard to'], undefined], 'the other rule is off');
+  const next = (more) => run([['long', 'feasable', { pattern: 'feasable', fix: ['feasible'] }], ['long', 'feasible', { pattern: 'feasible', ...more }]], { decisions: { replaces: { one: true } } }).rules.en[0].fix;
+  assert.deepEqual([next({ fix: ['workable', [{ n: 1 }, ' plan']] }), next({ fix: ['workable'], not: ['feasible plan'] })], [['feasible', 'workable'], ['feasible']], 'parts belong to the words of their rule');
+  const capitals = [['long', 'watchos', { pattern: 'watchos', fix: ['watchOS'] }], ['long', 'other', { pattern: 'watchos', not: ['the watchos'], fix: ['Watch OS'], id: 'en.other' }]];
+  assert.deepEqual(run(capitals, { decisions: { replaces: { one: true } } }).rules.en.map((r) => r.fix), [['watchOS'], ['Watch OS']], 'another rule for the same words');
+});
+
 test('"dropped" removes one replacement, and "except" adds an exception', () => {
   const rule = (decisions) => run([['long', 'needs', { pattern: 'needs', fix: ['must', 'wants'] }]], { decisions: { replaces: { one: true }, ...decisions } }).rules.en[0];
   assert.deepEqual(rule({ dropped: { 'en.needs': { must: 'It must help.' } } }).fix, ['wants']);

@@ -578,3 +578,10 @@ test('the line rules find together what each one finds alone, also with a back r
     assert.equal(found.length > 0, [...alone.values()].some((lines) => lines[i].length > 0), texts[i]);
   }
 });
+
+test('a finding says that its first replacement is the usual one, but not if that one does not fit', () => {
+  const marks = (rule, text) => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: ['option'], fix: ['choice', 'idea'], ...rule }], groups, language: 'en' }).lines([text])[0].map((m) => [m.shortMessage, m.replacements.map((r) => r.value)]);
+  assert.deepEqual(marks({ first: true }, 'The option is good.'), [['first', ['choice', 'idea']]]);
+  assert.deepEqual(marks({ first: true }, 'We have an option.'), [[undefined, ['idea']]]);
+  assert.deepEqual(marks({}, 'The option is good.'), [[undefined, ['choice', 'idea']]]);
+});
