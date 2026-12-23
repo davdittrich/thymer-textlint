@@ -203,6 +203,19 @@ const NO_MUST = /^(?:do|does|did|to|not|n['’]t|can|cannot|could|may|might|must
 /** Quantity words that cannot stand after "a". After "an" they stay, because LanguageTool wants "enough" for "an abundance". */
 const QUANTITY = /^(?:least|most|fewest|greatest|largest|smallest|many|enough|plenty)\b/i;
 
+/** Adverbs that the sources replace with "or", "but" or "so". Such a conjunction fits only at the start of its clause: "It consequently failed" is not "It so failed". */
+const LINKS = /^(?:alternatively|consequently|in view of the above|on the contrary|on the other hand)$/i;
+
+/**
+ * Whether words[first..last] start a clause.
+ * @param {import('./words.js').Word[]} words @param {number} first @param {number} last
+ */
+function startsClause(words, first, last) {
+  const [before, after] = [words[first - 1], words[last + 1]];
+  if (isWordOrLink(before)) return /^and$/i.test(before.text) && /^(?:consequently|in)$/i.test(words[first].text);
+  return isWordOrLink(after) || (after?.text === ',' && before?.text !== ',');
+}
+
 /**
  * Whether the sentence stays whole without words[first..last].
  * @param {import('./words.js').Word[]} words @param {number} first @param {number} last
@@ -233,6 +246,7 @@ function safe(fix, words, first, last, language) {
   if ((before?.text === '/' && !words[first].space) || (after?.text === '/' && !after.space)) return false;
   if (!fix && !droppable(words, first, last)) return false;
   if (language !== 'en') return true;
+  if (/^(?:or|but|so)$/i.test(fix) && LINKS.test(words.slice(first, last + 1).map((w) => w.text).join(' ')) && !startsClause(words, first, last)) return false;
   if (/^must\b/i.test(fix) && NO_MUST.test(before?.text ?? '')) return false;
   let article = first - 1;
   while (/^["“'‘([]$/.test(words[article]?.text)) article--;

@@ -481,7 +481,7 @@ test('the committed files hold each entry of the included sources once', () => {
       'vale-microsoft:Wordiness:(?:in order to|as a means to)', 'vale-microsoft:Wordiness:in order to', 'vale-google:WordListCase:in order to', 'vale-redhat:TermsWarnings:in order to', 'vale-elastic:Wordiness:(?:in order to|as a means to)', 'vale-elastic:Wordiness:in order to', 'vale-plainlanguage:SimpleWords:in order to', 'slopless:wordiness:in order to', 'languagetool-en-style:style:IN_ORDER_TO.1'], on: true, fix: ['to'],
   });
   assert.deepEqual([rule('en.very').group, rule('en.very').fix, rule('en.quite').on], ['weak', [''], false]);
-  assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 22, '21 with "omit", and "aforementioned"');
+  assert.equal(en.filter((r) => r.fix?.[0] === '' && r.from.some((id) => id.startsWith('retext-simplify:'))).length, 21, '21 with "omit" without "procure", and "aforementioned"');
   // A replacement that never fits is gone, also where the rule has a second one.
   const swaps = (language, text) => createEngine({ rules: json(`built/${language}.json`).filter((r) => r.on), groups: {}, language }).lines([text])[0].flatMap((m) => m.replacements.map((r) => r.value));
   assert.deepEqual(['They allocate memory.', 'It moves relative to the wall.', 'a type of tea', 'milk in lieu of cream', 'These require help.', 'They notify users.', 'They provide tea.'].map((text) => swaps('en', text)), [[], [], [], [], ['need'], ['tell'], ['give', 'offer']]);

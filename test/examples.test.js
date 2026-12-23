@@ -51,3 +51,10 @@ test('no rule finds a mistake in its own replacement', { timeout: 60_000 }, () =
   assert.ok(count > 10_000, `${count} replacements`);
   assert.deepEqual(wrong, []);
 });
+
+test('no replacement of a word or a comma changes the meaning', () => {
+  const found = (/** @type {'en' | 'de'} */ language, /** @type {string[]} */ texts) => createEngine({ rules: built(language).filter((rule) => rule.on), groups: {}, language }).lines(texts).map((matches) => matches.map((m) => m.replacements.map(({ value }) => value)));
+  // A comma may stand before a full clause with "noch" (paragraph 73 of the German spelling rules).
+  assert.deepEqual(found('de', ['Es erweitert weder die Rechte, noch vermindert es die Gefahr.', 'Sie hat weder angerufen, noch hat sie geschrieben.', 'Sie mag weder Regen, noch Schnee.', 'Das ist weder gut, noch für sie wichtig.']), [[], [], [['Regen']], [['gut']]]);
+  assert.deepEqual(found('en', ['Take it incase it rains.', 'We nevertheless met.', 'They procure tools.']), [[], [['even so', 'still']], [['buy', 'get']]]);
+});

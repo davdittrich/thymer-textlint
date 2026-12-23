@@ -2,7 +2,7 @@
 // When a note is checked, and what its findings are. Text enters only through `read`.
 import { applyFix, buildChunks, mapMatches, parts, proseLines, segmentsEqual, TITLE } from 'thymer-languagetool/src/text.js';
 import { detect } from './language.js';
-import { prose, sentences } from './words.js';
+import { hyphens, prose, sentences } from './words.js';
 
 /** An opened note waits, so a quick look at it starts no check. An edit waits longer, and later edits do not restart the wait. */
 const OPENED_MS = 300;
@@ -193,8 +193,10 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
   /** Passes the findings of the note that the user did not hide. @param {string} noteId @param {Note} note */
   function pass(noteId, note) {
     const { allowed, dismissed } = settings();
-    const [words, keys] = [new Set(allowed), new Set(dismissed)];
-    const all = [...note.lines.values()].flatMap((l) => (skip(l) ? [] : [...l.findings, ...l.whole])).filter((f) => (isWhole(f) || !words.has(f.matchedText)) && !(keys.size && keys.has(dismissalKey(f))));
+    // The rules find a word in each of its forms, so an allowed word counts in each of them.
+    const form = (/** @type {string} */ text) => hyphens(text.normalize());
+    const [words, keys] = [new Set(allowed.map(form)), new Set(dismissed)];
+    const all = [...note.lines.values()].flatMap((l) => (skip(l) ? [] : [...l.findings, ...l.whole])).filter((f) => (isWhole(f) || !(words.size && words.has(form(f.matchedText)))) && !(keys.size && keys.has(dismissalKey(f))));
     onFindings(noteId, [...all.filter(hasFix), ...all.filter((f) => !hasFix(f))]);
   }
 

@@ -739,6 +739,15 @@ test('a dismissal hides the same text of that rule in that line, and an allowed 
   assert.deepEqual([log.requests.length, log.notes.length, log.states.length], [requests, notes, states]);
 });
 
+test('an allowed word stays allowed with divided letters and a non-breaking hyphen', async () => {
+  const lines = [line('l1', 'cafe\u0301 e\u2011mail caf\u00e8')];
+  const check = async (request) => ({ n: 1, failed: [], matches: Object.fromEntries(request.lines.map(({ id, text }) => [id, id === 'l1' ? [...text.matchAll(/\S+/g)].map((m) => ({
+    offset: m.index, length: m[0].length, message: 'm', replacements: [], rule: { id: 'a', category: { id: 'wordy', name: 'Wordy phrases' } },
+  })) : []])) });
+  const { log } = await opened({ note: { title: '', lines }, settings: { allowed: ['caf\u00e9', 'e-mail'] }, check });
+  assert.deepEqual(log.findings.at(-1)[1].map((f) => f.matchedText), ['caf\u00e8']);
+});
+
 test('an allowed word does not hide a finding that marks more than its text', async () => {
   const lines = [line('l1', 'A plan', { type: 'heading', level: 1 }), line('l2', 'We utilize it.')];
   const { log } = await opened({ note: { title: '', lines }, settings: { allowed: ['A', 'utilize'] }, whole: async (request) => wholeAnswer(request) });

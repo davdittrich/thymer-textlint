@@ -618,3 +618,13 @@ test('a rule for the whole note reads divided letters too, and marks the real pl
   const has = 'Größe: verfügt über viel.'.normalize('NFD');
   assert.deepEqual(verb.note(['a', 'b'].map((id) => ({ id, type: 'text', level: 0, depth: 0, text: has, bold: [] }))).flatMap((l) => l.matches.map((m) => has.slice(m.offset, m.offset + m.length))), Array(2).fill('verfügt über'.normalize('NFD')));
 });
+
+test('a conjunction replaces an adverb only at the start of its clause', () => {
+  const rules = [['alternatively', 'or'], ['consequently', 'so'], ['on the other hand', 'but'], ['in order that', 'so']].map(([words, fix], i) => ({ id: `r${i}`, group: 'wordy', pattern: words.split(' '), fix: [fix] }));
+  const engine = createEngine({ rules, groups: {}, language: 'en' });
+  const offers = (/** @type {string[]} */ texts) => engine.lines(texts).map((matches) => matches.map((m) => m.replacements.map((r) => r.value).join()));
+  const right = ['Alternatively, use tea.', '"Consequently we left."', 'It was hot; consequently, we left.', 'It was hot, consequently we left.', 'It was hot and consequently we left.', 'On the other hand, it is cheap.', 'He waits in order that he can rest.'];
+  assert.deepEqual(offers(right).map((o) => o.length === 1 && o[0].length > 0), right.map(() => true));
+  const wrong = ['You can alternatively use tea.', 'It consequently failed.', 'It is, consequently, cheap.', 'Tea, on the other hand, is cheap.', 'It is cheap, on the other hand.', 'Use tea or alternatively coffee.', 'It is hot and on the other hand cheap.'];
+  assert.deepEqual(offers(wrong), wrong.map(() => ['']));
+});

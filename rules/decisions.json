@@ -1374,7 +1374,8 @@
     "en.terminology.list.213dab12": "wrong: It is a nice-to-have tool.",
     "en.terminology.list.265e3347": "wrong: He is color-blind.",
     "lt.en.A_INSTALL.2": "wrong: The makefile has an uninstall rule.",
-    "lt.en.ARROWS.2": "wrong: We know that 2 <= 3."
+    "lt.en.ARROWS.2": "wrong: We know that 2 <= 3.",
+    "en.incase": "wrong: Take it incase it rains. The source writes \"encase\""
   },
   "dropped": {
     "en.require": {
@@ -1456,6 +1457,12 @@
     },
     "en.additional": {
       "added": "We need two added tools."
+    },
+    "en.nevertheless": {
+      "besides": "We besides met."
+    },
+    "en.procure": {
+      "": "They tools."
     }
   },
   "except": {
@@ -1523,6 +1530,56 @@
       "immediately next",
       "immediately behind",
       "immediately beside"
+    ],
+    "lt.de.FEHLERHAFTES_KOMMA_IN_WENDUNG.2": [
+      [
+        "noch",
+        {},
+        {
+          "word": [
+            "er",
+            "es",
+            "ich",
+            "wir",
+            "du",
+            "man"
+          ]
+        }
+      ],
+      [
+        "noch",
+        {
+          "word": [
+            "hat",
+            "haben",
+            "hatte",
+            "hatten",
+            "ist",
+            "sind",
+            "war",
+            "waren",
+            "wird",
+            "werden",
+            "wurde",
+            "wurden",
+            "kann",
+            "können",
+            "konnte",
+            "konnten",
+            "muss",
+            "müssen",
+            "soll",
+            "sollen",
+            "sollte",
+            "sollten",
+            "darf",
+            "dürfen",
+            "will",
+            "wollen"
+          ]
+        },
+        {}
+      ]
     ]
   }
 }
