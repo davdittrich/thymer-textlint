@@ -72,8 +72,15 @@ function lexicon(code, name, language) {
   };
 }
 
+/** The signs before the numbered headings of these sources. Their rules stand in rules/manual/, so the reader takes only the numbers. */
+const HEADINGS = /** @type {Record<string, string>} */ ({ 'humanizer-de': '####', klartext: '###' });
+
+/** @param {string} text @param {string} name @returns {import('./lists.js').Read} */
+const headings = (text, name) => ({ entries: [...text.matchAll(new RegExp(`^${HEADINGS[name]} (\\d+)\\. `, 'gm'))].map(([, number]) => ({ id: `${name}:heading:${number}` })), rules: [] });
+
 /** @param {Record<string, string>} files path -> text @param {{ name: string, language?: 'en' | 'de' | 'any' }} source @returns {import('./lists.js').Read} */
 export function read(files, { name, language }) {
   const [code] = Object.values(files);
+  if (HEADINGS[name]) return headings(code, name);
   return name === 'text-cli' ? textCli(code, name) : lexicon(code, name, /** @type {'en' | 'de'} */ (language));
 }

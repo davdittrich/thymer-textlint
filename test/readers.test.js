@@ -632,3 +632,10 @@ test('remove-slop-skill: an expression also fits a curly apostrophe, and "Honest
   const { rules } = slop('en', JSON.stringify({ formen: [{ id: 'a', kurz: 'x', de: [], en: ["\\bit'?s no secret that\\b", '\\bhonestly,\\b'] }] }));
   assert.deepEqual(rules.map((r) => r.line), ["\\bit['’]?s no secret that\\b", '\\bhonestly,']);
 });
+
+test('humanizer-de and klartext: each numbered heading is an entry, and nothing else', () => {
+  const headings = (name, path, text) => german({ [path]: text }, { name, language: 'de' });
+  const text = '## 1. Teil\n### 2. Zwei\n#### 3. Drei [HIGH]\n#### Vier\n```\n#### 5.Fünf\n```\n1. Sechs\n';
+  assert.deepEqual(headings('humanizer-de', 'patterns.md', text), { entries: [{ id: 'humanizer-de:heading:3' }], rules: [] });
+  assert.deepEqual(headings('klartext', 'SKILL.md', text), { entries: [{ id: 'klartext:heading:2' }], rules: [] });
+});

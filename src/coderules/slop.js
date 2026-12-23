@@ -1,34 +1,13 @@
 // @ts-check
 // The 17 checks of slop.py in remove-slop-skill (3006c5d5), with its word lists and numbers. rules/manual/any.json and de.json have their messages.
-import { beginning, firstWord, sentences, withoutLinks } from '../words.js';
+import { beginning, withoutLinks } from '../words.js';
 import { whole } from './any.js';
+import { even, isItem, isParagraph, markLine, parts, plain, WORD } from './shared.js';
 
 /** @typedef {import('./any.js').Found} Found */
 /** @typedef {import('./any.js').NoteLine} NoteLine */
 /** @typedef {import('./any.js').Language} Language */
-/** link: it holds a link, so some of its words are not known. @typedef {{ start: number, text: string, words: string[], first: { start: number, text: string } | undefined, link: boolean }} Sentence */
-
-const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
-const QUOTE = /„[^“”„]{1,300}[“”]|»[^«»]{1,300}«/g;
-/** The source reads no quotation in German marks. Each sign keeps its place. @param {string} text */
-const plain = (text) => withoutLinks(text).replace(QUOTE, (quote) => ' '.repeat(quote.length));
-
-/** The line that was read last. Six rules read each line one after the other. @type {{ line?: string, language?: Language, found: Sentence[] }} */
-let last = { found: [] };
-
-/** @param {string} line @param {Language} language */
-function parts(line, language) {
-  if (last.line === line && last.language === language) return last.found;
-  const text = plain(line);
-  const found = sentences(text, language).map(({ start }, i, all) => {
-    const own = text.slice(start, all[i + 1]?.start);
-    const words = [...own.matchAll(WORD)].map(({ 0: word, index }) => ({ start: start + index, text: word }));
-    const read = line.slice(start, start + own.length);
-    return { start: start + own.length - own.trimStart().length, text: own.trim(), words: words.map((w) => w.text), first: words[0], link: withoutLinks(read) !== read };
-  });
-  last = { line, language, found };
-  return found;
-}
+/** @typedef {import('./shared.js').Sentence} Sentence */
 
 const ITEM = '\\p{L}[\\p{L}\\p{N}_-]*(?: [\\p{L}\\p{N}_-]+){0,2}?';
 const THREE = new RegExp(`(?<![\\p{L}\\p{N}_-])(${ITEM}), (${ITEM}),? (?:und|oder|sowie|and|or) (${ITEM})(?![\\p{L}\\p{N}_-])`, 'gu');
@@ -124,17 +103,15 @@ const BRAND = /(?<![\p{L}\p{N}_])(?:Netflix|Uber|Airbnb|Amazon|Apple|Google|Tesl
 /** @param {string} line @param {unknown} _ @param {Language} language @returns {Found[]} */
 export const brandParade = (line, _, language) => parts(line, language).flatMap((s) => (new Set(s.text.match(BRAND)).size >= 3 ? whole(s.first) : []));
 
-const INVISIBLE = /[\u200B\u200C\u200D\u2060\uFEFF\u00AD\u202A-\u202E\u2066-\u2069]/;
-/** This character is right between two parts of one emoji. */
-const JOINED = /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})/gu;
+const INVISIBLE = /[\u200B-\u200D\u2060-\u2064\uFEFF\u00AD\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
+/** These characters are right: between two parts of one emoji, after an emoji or the digit of a key, and in the flag of a region. */
+const JOINED = /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic}|[\d#*](?=.\u20E3))[\uFE0E\uFE0F]|(?<=\u{1F3F4})[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
 const CITATION = /【[^】]{0,60}】|:?contentReference\[oaicite:\d+\](?:\{[^}]*\})?|\[oaicite:\d+\]|(?<![\p{L}\p{N}_])turn\d+(?:search|news|view|fetch)\d+(?![\p{L}\p{N}_])|[?&]utm_source=(?:chatgpt\.com|openai|copilot\.com|perplexity(?:\.ai)?|gemini)[^\s)\]"'>]*/gu;
 
 /** It also reads quotations and addresses, as the source does. A mark on the invisible character alone would show nothing. @param {string} line @returns {Found[]} */
 export const artifacts = (line) => [...[...line.matchAll(/[\S\uFEFF]+/g)].filter(([word]) => INVISIBLE.test(word.replace(JOINED, ''))), ...line.matchAll(CITATION)]
   .map(({ 0: match, index }) => ({ offset: index, length: match.length }));
 
-/** The source reads no headings and list items in the checks of the whole note. @param {NoteLine} line */
-const isParagraph = ({ type, text }) => text !== null && (type === 'text' || type === 'quote');
 /** The sentences in the paragraphs of a note. @param {NoteLine[]} lines @param {Language} language */
 const paragraphs = (lines, language) => beginning(lines).filter(isParagraph).map(({ id, text }) => parts(/** @type {string} */ (text), language).map((s) => ({ id, ...s })));
 
@@ -152,12 +129,6 @@ export function sameStart(lines, _, language) {
   const all = paragraphs(lines, language).flat();
   const starts = all.map(({ words: [one, two] }) => two && `${one} ${two}`.toLowerCase());
   return all.flatMap(({ id, first }, i) => (starts[i] && starts[i] !== starts[i - 1] && starts[i] === starts[i + 1] && starts[i] === starts[i + 2] ? whole(first).map((f) => ({ id, ...f })) : []));
-}
-
-/** Whether there are at least `least` numbers with a coefficient of variation below `limit`. @param {number[]} sizes @param {number} least @param {number} limit */
-function even(sizes, least, limit) {
-  const mean = sizes.reduce((a, b) => a + b, 0) / sizes.length;
-  return sizes.length >= least && Math.sqrt(sizes.reduce((sum, n) => sum + (n - mean) ** 2, 0) / sizes.length) / mean < limit;
 }
 
 /** @param {NoteLine[]} lines @param {unknown} _ @param {Language} language */
@@ -182,16 +153,11 @@ export function connectorStarts(lines, _, language) {
   return found.length > 1 ? found : [];
 }
 
-/** A list of tasks is no text, so it does not count. @param {NoteLine | undefined} line */
-const isItem = (line) => line?.type === 'ulist' || line?.type === 'olist';
 /** One finding per place, as in the source. @template {{ id: string, offset: number }} T @param {T[]} found */
 const once = (found) => {
   const seen = new Set();
   return found.filter(({ id, offset }) => seen.size < seen.add(`${id}:${offset}`).size);
 };
-/** The first word of a line as the mark of more than this line. @param {NoteLine} line */
-const markLine = ({ id, text }) => whole(firstWord(text ?? '')).map((f) => ({ id, ...f }));
-
 const PAIRS = [[/\bErstens\b/, /\bZweitens\b/], [/\bFirst(?:ly)?,/, /\bSecond(?:ly)?,/], [/\b(?:Der|Die|Das) erste\b/, /\b(?:Der|Die|Das) zweite\b/], [/\bThe first\b/, /\bThe second\b/]];
 
 /** @param {NoteLine[]} lines */

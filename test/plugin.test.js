@@ -407,7 +407,7 @@ const allRules = ({ en, de }) => {
 test('CUJ 6: a German note gets only German and neutral rules, an English one only English and neutral, an undecided one only neutral', async () => {
   const words = 'neutral, sehr, very';
   for (const [text, name, found] of [
-    [`Das ist ein Satz auf Deutsch, und er hat Wörter: ${words}`, 'German', ['neutral', 'sehr']],
+    [`Das ist ein Satz auf Deutsch, und er hat Wörter: ${words}.`, 'German', ['neutral', 'sehr']],
     [`The walk to the market with these words: ${words}`, 'English', ['neutral', 'very']],
     ['Milch, Brot, Butter, Salz, Pfeffer, neutral, sehr, very', 'Undecided language', ['neutral']],
   ]) {
@@ -419,7 +419,7 @@ test('CUJ 6: a German note gets only German and neutral rules, an English one on
 });
 
 test('CUJ 7: the language that the user chose changes the findings, also after a reload, until "Automatic"', async () => {
-  const thymer = start({ n1: { title: 'Words', lines: [['l1', 'Sehr gut, the Voice of Germany, very British']] } }, { rules: allRules });
+  const thymer = start({ n1: { title: 'Words', lines: [['l1', 'Sehr gut, the Voice of Germany, very British.']] } }, { rules: allRules });
   await thymer.plugin.open();
   await thymer.check();
   assert.deepEqual([thymer.shows().split(' | ')[1], thymer.found()], ['English: 1 finding', ['very']]);

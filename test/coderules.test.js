@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/coderules/any.js';
-import { hedges, nounStyle, passiveDe } from '../src/coderules/de.js';
+import * as german from '../src/coderules/de.js';
 import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import * as slop from '../src/coderules/slop.js';
 import { FIRST } from '../src/limits.js';
@@ -286,7 +286,7 @@ test('reading score of a note: a low reading ease or a high school grade', () =>
 const PLAIN = 'Die Abteilung prüft die Anträge. Wir schicken die Antwort am Montag. Das Team meldet den Stand jede Woche. Wir rufen die Kunden an, wenn wir etwas brauchen. Danach schließen wir den Vorgang und legen die Unterlagen ab.';
 
 test('German passive voice: the cases of text-cli', () => {
-  const found = (text) => marks(passiveDe, 'de')(text).map(([, mark]) => mark);
+  const found = (text) => marks(german.passiveDe, 'de')(text).map(([, mark]) => mark);
   for (const [text, mark] of [
     ['Die Anträge werden von der Abteilung geprüft.', 'werden von der Abteilung geprüft'], ['Die Einhaltung der Fristen muss sichergestellt werden.', 'sichergestellt werden'],
     ['Der Vertrag wurde von der Kanzlei überarbeitet.', 'wurde von der Kanzlei überarbeitet'], ['Die Prüfung wird kommende Woche durchgeführt.', 'wird kommende Woche durchgeführt'],
@@ -295,7 +295,7 @@ test('German passive voice: the cases of text-cli', () => {
 });
 
 test('German passive voice: a clause ends at a sign, a participle counts once, and 12 words can stand between', () => {
-  const found = (text) => marks(passiveDe, 'de')(text).map(([, mark]) => mark);
+  const found = (text) => marks(german.passiveDe, 'de')(text).map(([, mark]) => mark);
   assert.deepEqual(found('Es wird kalt, sagte er gelassen.'), []);
   assert.deepEqual(found('Der Bericht ist geprüft worden, und er wurde gelobt.'), ['geprüft worden', 'wurde gelobt']);
   assert.deepEqual(found('Er wurde von uns überarbeitet worden.'), ['wurde von uns überarbeitet']);
@@ -307,26 +307,26 @@ test('German passive voice: a clause ends at a sign, a participle counts once, a
 
 test('noun style: the cases of text-cli', () => {
   const dense = 'Die Durchführung von Schulungen erfolgt nach Anmeldung. Die Bearbeitung der Anträge und die Prüfung der Unterlagen liegen in der Verantwortung der Fachabteilung. Die Genehmigung der Auszahlung setzt die Vorlage der Bescheinigung voraus. Die Einhaltung der Vorgaben unterliegt der Kontrolle der Leitung des Bereichs.';
-  assert.deepEqual(placesIn(nounStyle, dense).map(([, mark]) => mark), ['Durchführung von', 'Schulungen', 'Anmeldung', 'Bearbeitung', 'Prüfung'], 'at most 5');
-  assert.deepEqual(placesIn(nounStyle, PLAIN), []);
-  assert.deepEqual(placesIn(nounStyle, 'Die Zeitung liegt auf dem Tisch. Die Wohnung ist hell und ruhig. Meine Erfahrung mit dem Gerät ist gut. Die Gesellschaft lädt zur Feier. Das Ergebnis der Rechnung stimmt. Die Wahrheit ist einfach.'), []);
+  assert.deepEqual(placesIn(german.nounStyle, dense).map(([, mark]) => mark), ['Durchführung von', 'Schulungen', 'Anmeldung', 'Bearbeitung', 'Prüfung'], 'at most 5');
+  assert.deepEqual(placesIn(german.nounStyle, PLAIN), []);
+  assert.deepEqual(placesIn(german.nounStyle, 'Die Zeitung liegt auf dem Tisch. Die Wohnung ist hell und ruhig. Meine Erfahrung mit dem Gerät ist gut. Die Gesellschaft lädt zur Feier. Das Ergebnis der Rechnung stimmt. Die Wahrheit ist einfach.'), []);
 });
 
 test('stacked hedges: the cases of text-cli', () => {
   const hedged = 'Wir könnten die Anträge prüfen, sofern die Unterlagen vorliegen würden. Das Team sollte den Bericht schreiben, damit die Leitung entscheiden könnte. Es wäre gut, wenn die Frist verlängert würde und niemand von uns darauf lange warten müsste. Der Termin dürfte am Ende auch später liegen.';
-  assert.deepEqual(placesIn(hedges, hedged).map(([, mark]) => mark), ['könnten', 'würden', 'sollte', 'könnte', 'wäre'], 'at most 5');
-  assert.deepEqual(placesIn(hedges, 'Wir prüfen die Anträge und schicken die Antwort. Das Team meldet den Stand jede Woche. Vielleicht könnte der Termin am Montag stattfinden. Danach schließen wir den Vorgang und legen die Unterlagen ab.'), []);
+  assert.deepEqual(placesIn(german.hedges, hedged).map(([, mark]) => mark), ['könnten', 'würden', 'sollte', 'könnte', 'wäre'], 'at most 5');
+  assert.deepEqual(placesIn(german.hedges, 'Wir prüfen die Anträge und schicken die Antwort. Das Team meldet den Stand jede Woche. Vielleicht könnte der Termin am Montag stattfinden. Danach schließen wir den Vorgang und legen die Unterlagen ab.'), []);
 });
 
 test('noun style and hedges: from 3 hits and 40 words in the whole note on, and both limits can change', () => {
-  for (const [rule, limit, first, word] of [[nounStyle, 'nounStyle', 0.06, 'Prüfung'], [hedges, 'hedges', 0.025, 'Könnte']]) {
+  for (const [rule, limit, first, word] of [[german.nounStyle, 'nounStyle', 0.06, 'Prüfung'], [german.hedges, 'hedges', 0.025, 'Könnte']]) {
     // One hit per line, and each other line holds only words without a hit.
     const found = (hits, words, share) => rule(note(...Array(hits).fill(word), null, ...Array(words - hits).fill('und, <seg/>')), share === undefined ? FIRST : { ...FIRST, [limit]: share }).length;
     assert.deepEqual([found(3, 39), found(3, 40), found(2, 40), found(2, 40, 0)], [0, 3, 0, 0], limit);
     assert.deepEqual([found(6, 6 / first), found(6, 6 / first + 1)], [5, 0], `${limit}: 6 hits are reported as 5`);
     assert.deepEqual([found(6, 6 / first, first + 0.01), found(6, 6 / first + 1, first / 2)], [0, 5], limit);
   }
-  const nouns = (text) => placesIn(nounStyle, `${text} ${'Wartung '.repeat(3)}${'und '.repeat(40)}`)[0][1];
+  const nouns = (text) => placesIn(german.nounStyle, `${text} ${'Wartung '.repeat(3)}${'und '.repeat(40)}`)[0][1];
   assert.deepEqual(['Kenntnisnahme von', 'Freiheit', 'Datum', 'Dung', 'vermutung', 'Wartung, von', 'Eigentümer', 'Ereignisse'].map(nouns), ['Kenntnisnahme von', 'Wartung', 'Wartung', 'Wartung', 'Wartung', 'Wartung', 'Eigentümer', 'Ereignisse']);
 });
 
@@ -518,4 +518,126 @@ test('slop, dramatic fragment: a paragraph of up to 4 words, but not the first o
     assert.deepEqual(found('', short, '', short), [['l3', short.split(' ')[0]]]);
     for (const other of [five, `# ${short}`, short.slice(0, -1), '...', 'Siehe <seg/>.']) assert.deepEqual(found('So.', other), [], other);
   }
+});
+
+// humanizer-de. The numbers are those of its scripts, or those of docs/decision-list.md.
+const inLine = (rule) => (text) => marks(rule, 'de')(text).map(([, mark]) => mark);
+
+test('humanizer-de 4: two connectors in one line', () => {
+  const found = inLine(german.connectorPile);
+  assert.deepEqual(found('Außerdem ist es neu. Zudem ist es billig.'), ['Außerdem', 'Zudem']);
+  assert.deepEqual(found('Des Weiteren wächst die Stadt, und in der heutigen Zeit hilft das.'), ['Des Weiteren', 'in der heutigen']);
+  for (const text of ['Außerdem ist es neu und billig.', 'Er sagte „außerdem“ und „zudem“.', 'Der ferne Hafen und die Fernerkundung sind neu.']) assert.deepEqual(found(text), [], text);
+});
+
+test('humanizer-de 40: three conditions in one line', () => {
+  const found = inLine(german.conditionPile);
+  assert.deepEqual(found('Wenn das stimmt und wenn es hält, sofern niemand widerspricht, gilt es.'), ['Wenn', 'wenn', 'sofern']);
+  assert.deepEqual(found('Wenn das stimmt, falls es hält, gilt es. Keinesfalls sonst.'), []);
+});
+
+test('humanizer-de 58: three words such as "Maßnahme" in a note', () => {
+  assert.deepEqual(placesIn(german.abstractNouns, 'Maßnahmen, Aspekte und Lösungen stehen im Plan.'), [['l0', 'Maßnahmen'], ['l0', 'Aspekte'], ['l0', 'Lösungen']]);
+  assert.deepEqual(placesIn(german.abstractNouns, '# Prozesse', 'Ein Faktor zählt.', 'Die Herausforderung bleibt.').map(([id]) => id), ['l0', 'l1', 'l2'], 'in the whole note');
+  assert.deepEqual(placesIn(german.abstractNouns, 'Der Prozessor hat zwei Aspekte.', 'Eine Lösung fehlt.'), []);
+});
+
+test('humanizer-de 64: three words such as "vielschichtig" in a note', () => {
+  assert.deepEqual(placesIn(german.markerWords, 'Wir beleuchten das spannende, vielschichtige Thema.').map(([, mark]) => mark), ['beleuchten', 'spannende', 'vielschichtige']);
+  assert.deepEqual(placesIn(german.markerWords, 'Die Beleuchtung und die Unterstreichung sind dynamisch.', 'Die digitale Landschaft wächst.'), [], 'a noun of another meaning does not count');
+});
+
+test('humanizer-de 65: two forms in a note that stand for "ist" or "hat"', () => {
+  assert.deepEqual(placesIn(german.insteadOfIs, 'Das Haus dient als Büro. Es fungiert als Lager.').map(([, mark]) => mark), ['dient als', 'fungiert als']);
+  assert.deepEqual(placesIn(german.insteadOfIs, 'Das stellt für alle ein Problem dar.', 'Es verfügt über Strom.').map(([, mark]) => mark), ['stellt für alle ein Problem dar', 'verfügt über']);
+  assert.deepEqual(placesIn(german.insteadOfIs, 'Sie stellt den Stuhl hin. Er dient als Koch.'), []);
+});
+
+test('humanizer-de 13: five bold parts in a note', () => {
+  const bold = (...counts) => counts.map((n, i) => ({ id: `b${i}`, type: 'text', level: 0, depth: 0, text: 'Ziel und Plan und Team', bold: [[0, 4], [9, 13], [18, 22], [0, 0]].slice(0, n) }));
+  assert.deepEqual(places(german.manyBold, bold(0, 3, 2)), [['b1', 'Ziel']], 'one finding for the note');
+  assert.deepEqual(places(german.manyBold, bold(2, 2, 0)), []);
+  assert.deepEqual(places(german.manyBold, bold(4, 1, 0)), [], 'an empty part does not count');
+});
+
+test('humanizer-de 16: many dashes in one line, or three in each of four lines', () => {
+  const found = (...texts) => placesIn(german.dashCluster, ...texts).map(([id]) => id);
+  const three = 'Der Plan – neu – gilt - ab Mai.';
+  assert.deepEqual(found('Eins.', 'Der Plan – neu – gilt – ab Mai – für alle – sofort.'), ['l1']);
+  assert.deepEqual(found(`Der Plan – neu – gilt – ab Mai – für alle – sofort.${' Er gilt nun auch.'.repeat(90)}`), [], 'below 15 for 1,000 words');
+  assert.deepEqual(found(three, three, 'Ja.', three, three), ['l0', 'l1', 'l3', 'l4']);
+  assert.deepEqual(found(three, three, three), []);
+  assert.deepEqual(found('Von 1 – 2, 3–4, 5 - 6, 7–8 und 9 – 10 bis „a – b – c – d – e – f“.', '# A – b – c – d – e – f'), [], 'no numbers, quotations and headings');
+});
+
+test('humanizer-de 22: the address of a search', () => {
+  const found = inLine(german.searchAddress);
+  assert.deepEqual(found('Quelle: https://duckduckgo.com/?q=hafen (neu).'), ['https://duckduckgo.com/?q=hafen']);
+  assert.deepEqual(found('Siehe www.google.de/search?hl=de&q=hafen+stadt.'), ['www.google.de/search?hl=de&q=hafen+stadt']);
+  assert.deepEqual(found('Siehe https://www.google.com/maps und https://example.com/?q=hafen.'), []);
+});
+
+test('humanizer-de 29: the last line stops in the middle of a sentence', () => {
+  const found = (...texts) => placesIn(german.cutOff, ...texts);
+  assert.deepEqual(found('Eins.', 'Die Gründung der Stadt war', ''), [['l1', 'war']]);
+  for (const texts of [['Die Gründung der Stadt war', 'Ende.'], ['Die Stadt ist alt.'], ['Er sagte: „Die Stadt ist alt.“'], ['Die alte Stadt'], ['# Die Gründung der Stadt war'], ['Die Gründung der Stadt war', null],
+    ['Die Quelle steht auf <seg/>'], ['Das Bild der Stadt (2024)'], []]) assert.deepEqual(found(...texts), [], texts.join('/'));
+});
+
+test('humanizer-de 50: a list with and without full stops', () => {
+  const found = (...items) => places(german.mixedListEnd, list('ulist', ...items));
+  assert.deepEqual(found('Obst.', 'Brot', 'Käse.'), [['i0', 'Obst']]);
+  assert.deepEqual(found('Obst.', 'Brot'), [], 'two items');
+  assert.deepEqual(found('Obst.', 'Brot.', 'Käse.'), []);
+  assert.deepEqual(found('Obst', 'Brot?', 'Käse usw.'), [], 'other marks and "usw." do not count');
+  assert.deepEqual(found('Obst', ['Apfel.', 1], ['Birne.', 1], ['Kirsche.', 1], 'Brot', 'Käse'), [], 'each level is a list');
+  assert.deepEqual(found('Obst', ['Apfel.', 1], ['Birne.', 1], 'Brot', ['Weiß', 1], ['Schwarz', 1]), [], 'a list below another item is another one');
+  assert.deepEqual(places(german.mixedListEnd, [...list('ulist', 'Obst.', 'Brot.'), ...note('Text'), ...list('ulist', 'Käse')]), []);
+});
+
+test('humanizer-de 57: a heading that skips a level, and a divider before a heading', () => {
+  const found = (...texts) => placesIn(german.headingSteps, ...texts);
+  assert.deepEqual(found('# Installation', '### Voraussetzungen', 'Text.'), [['l1', 'Voraussetzungen']]);
+  assert.deepEqual(found('Text.', '---', '', '## Ziel', 'Text.', '***', 'Text.'), [['l1', '---']]);
+  assert.deepEqual(found('### Eins', '# Zwei', '## Drei', '## Vier', '# Fünf'), [], 'the first heading can have any level');
+});
+
+test('humanizer-de 54: two headings with a colon', () => {
+  const found = (...texts) => placesIn(german.colonHeadings, ...texts).map(([id]) => id);
+  assert.deepEqual(found('# Archive: die zweite Zeitbombe', 'Text.', '### Daten: der neue Hafen'), ['l0', 'l2']);
+  assert.deepEqual(found('# Archive: die zweite Zeitbombe', '# Start um 10:30', '# Ziele:', '#### Daten: der Hafen', 'Rat: Lies es.'), []);
+});
+
+test('humanizer-de 61: four paragraphs with almost the same number of sentences', () => {
+  const found = (...texts) => placesIn(german.evenParagraphs, ...texts);
+  const two = 'Es regnet. Es stürmt.';
+  assert.deepEqual(found('# Wetter', two, two, '', two, `${two} ${two}`), [['l1', 'Es']]);
+  assert.deepEqual(found(two, two, two), []);
+  assert.deepEqual(found(two, two, two, `${two} ${two} Es taut.`), []);
+  assert.deepEqual(found(two, two, two, two, 'Es taut.'), [], 'lines of one sentence are normal in a note');
+});
+
+test('humanizer-de 55: sentences of the same length, with the subject first, or with the same start', () => {
+  const found = (...texts) => placesIn(german.rhythm, ...texts);
+  const even = 'Das Team las den Bericht. Die Chefin prüfte alle Zahlen. Der Rat wählte einen Termin. Die Firma baute ein Lager. Das Amt gab die Erlaubnis. Der Bus fuhr zum Hafen. Die Stadt zahlte die Miete. Der Verein bekam neue Räume.';
+  assert.deepEqual(found('# Wetter', even), [['l1', 'Das']]);
+  assert.deepEqual(found(even.replace(/ [^.]*\.$/, '')), [], 'seven sentences');
+  // Lengths 3 and 9: a variation of 0.5.
+  const [short, long] = ['Team las lange.', 'Rat wählte nach der Pause einen neuen Termin aus.'];
+  const eight = (first, second) => Array.from({ length: 4 }, (_, i) => `${first[i]} ${short} ${second[i]} ${long}`).join(' ');
+  const [subject, other] = [['Das', 'Ihr', 'Kein', 'Unser'], ['Der', 'Ein', 'Dieser', 'Jener']];
+  assert.deepEqual(found(eight(subject, other)), [['l0', 'Das']]);
+  assert.deepEqual(found(eight(subject, ['Dort', 'Gestern', 'Danach', 'Damals'])), [], 'half of them start with another word');
+  assert.deepEqual(found('Der Hafen ist alt. Der Hafen ist groß. Er wächst. Der Hafen ist neu.'), [['l0', 'Der'], ['l0', 'Der']]);
+  assert.deepEqual(found('Der Hafen ist alt. Der Hafen ist groß. Er wächst. Sie auch. Der Hafen ist neu.'), [], 'only one is near');
+  assert.deepEqual(placesIn(german.rhythm, '# Der Hafen', '# Der Hafen', '# Der Hafen'), [], 'headings are no sentences');
+});
+
+test('humanizer-de 43: the other invisible characters, but not those of a flag or an emoji', () => {
+  const found = inLine(slop.artifacts);
+  const tags = (text) => String.fromCodePoint(...[...text].map((c) => 0xE0000 + c.codePointAt(0)));
+  assert.deepEqual(found('Der Ha\u2063fen ist alt.'), ['Ha\u2063fen']);
+  assert.deepEqual(found(`Der Hafen${tags('abc')} ist alt.`), [`Hafen${tags('abc')}`]);
+  assert.deepEqual(found('Der Ha\uFE0Ffen ist alt.'), ['Ha\uFE0Ffen']);
+  assert.deepEqual(found(`\u{1F3F4}${tags('gbsct')}\u{E007F} und \u2764\uFE0F und 1\uFE0F\u20E3 und 10\u00A0Euro`), []);
 });

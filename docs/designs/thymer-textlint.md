@@ -776,7 +776,7 @@ Four rules hold for all readers:
 - **Checks without a limit:** some entries of `humanizer-de` and `klartext` name no limit, for example for dashes. They take the limit of the same form in `remove-slop-skill`. If it has none, the agent sets a value and puts it on the decision list.
 - **Templates:** the 102 templates of `slopless`, such as "in {noun} of", stand for 52,905 phrases. The compiler does not expand them. Values of a slot that differ in only one word share a pattern with a word list at that position. Other values get a pattern each. So the patterns fit exactly the listed values, and never a mixture of two. In the prototype, this gave 205 rules with 47 KB ([`template.mjs`](../trial/template.mjs)).
 
-**German headings.** `humanizer-de` and `klartext` have 108 numbered headings. With the first change below, 39 of them become word lists, 28 become `line` rules, and 23 become code in `src/coderules/de.js`. 18 get a reason, because they need understanding or do not apply to a note. [Part 5 of the decisions file](../research-sources-decisions.md#5-the-108-german-headings) has the table. Its final form is the first result of stage 5d, and its changed rows stand on the decision list. Two changes to the draft in that table are already decided:
+**German headings.** `humanizer-de` and `klartext` have 108 numbered headings. 39 of them are word lists, 27 are other expressions, and 24 are code. 18 get a reason, because they need understanding or do not apply to a note. [Part 5 of the decisions file](../research-sources-decisions.md#5-the-108-german-headings) has the table. Its final form is the first result of stage 5d, and its changed rows stand on the decision list. The word lists and expressions are 52 `line` rules, with one rule where both sources report the same problem. 14 new rules are code in `src/coderules/de.js`. The other headings join rules that exist. Two changes to the draft in that table are already decided:
 
 - `klartext` 33 wants straight quotation marks and gets a reason, because German uses its own marks (`humanizer-de` 46).
 - `humanizer-de` 22 finds addresses of search pages. It sees only an address in plain text, because a link is `<seg/>` for the engine. It must be a code rule, because the engine drops a match of a `line` rule that touches an address.
@@ -954,6 +954,7 @@ If the problem is a whole sentence, the function marks the first word that is no
 | `src/coderules/en.js` | Stage 1: passive voice of `write-good`. Its list of participles gets "beaten", "shaved", "undergone" and "withdrawn" from `rousseau`. Stage 5b: readability and the three sentence checks of `rousseau` (no space before the start, space before the full stop, small first letter). Stage 5c: sentence length, paragraph length, headings, acronyms, consistent spelling and mixed quotation marks, for proselint and Vale | `readabilityWords` 14, `readabilityScore` 12: the rule reports a sentence with more words and a higher score. `sentenceWords` 25, `paragraphWords` 150 |
 | `src/coderules/slop.js` | The 17 checks of `remove-slop-skill`, for German and English | Fixed, see [part 3 of the counts file](../research-sources-counts.md#3-the-17-checks-of-remove-slop-skill) |
 | `src/coderules/de.js` | Passive voice, noun style and stacked hedges of `text-cli`. Noun style and hedges need the whole note. Also the code rules for `humanizer-de` and `klartext` | `nounStyle` 0.06 and `hedges` 0.025, the share of all words. Both report from 3 hits and 40 words on, at most 5 times, as in the source |
+| `src/coderules/shared.js` | No rule, only what `slop.js` and `de.js` share | None |
 | `src/coderules/slopless.js` | `slopless` rules that need code | `requiredTerms` empty, `recommendedTerms` empty, `recommendedCount` 1. With empty lists, these two rules report nothing, as in `slopless` |
 
 One table in `src/limits.js` holds the name, label, first value and type of each limit. The code rules and the settings tab both use it.
@@ -969,6 +970,38 @@ One table in `src/limits.js` holds the name, label, first value and type of each
 | `markdown_deko` | Both | `note` | Bold text, list items and headings |
 
 The rule IDs, in the order of `rules/manual/any.json`: `any.three-items` (`trikolon`), `any.dash` (`gedankenstrich`), `any.question-answer` (`hypophora`), `any.short-sentences` (`stakkato`), `any.negation-run` (`negations_countdown`), `any.stacked-hedges` (`absicherungs_stapel`), `any.hedge-in-brackets` (`klammer_nuance`), `any.brand-parade` (`analogie_parade`), `any.artifact` (`artefakte`), `any.short-lead-in` (`doppelpunkt`), `any.same-start` (`anapher`), `any.even-rhythm` (`gleichtakt`), `any.connector-start` (`konnektoren_sucht`), `any.even-list` (`listen_reflex`), `any.decoration` (`markdown_deko`) and `any.dramatic-fragment` (`dramatisches_fragment`). `nominalstil` is `de.noun-heavy-sentence` in `rules/manual/de.json`.
+
+**The code rules of `humanizer-de` and `klartext`.** They belong to the group `machine`, and they are off at first. The new ones are in `rules/manual/de.json`. A rule with words reports the first five:
+
+| ID | Scope | Heading of `humanizer-de` | What it reports |
+| --- | --- | --- | --- |
+| `de.connector-pile` | `line` | 4 | 2 connectors, such as "zudem" |
+| `de.search-address` | `line` | 22 | The address of a search, in plain text |
+| `de.condition-pile` | `line` | 40 | 3 of "wenn", "falls" and "sofern" |
+| `de.many-bold` | `note` | 13 | 5 bold parts. The mark is the first one |
+| `de.dash-cluster` | `note` | 16 | 5 dashes and 15 per 1,000 words in a line, or 3 dashes in each of 4 lines |
+| `de.cut-off` | `note` | 29 | A last paragraph of 4 words or more without an end |
+| `de.mixed-list-end` | `note` | 50 | A list of 3 items or more with and without full stops |
+| `de.colon-headings` | `note` | 54 | 2 headings of the levels 1 to 3 with a colon |
+| `de.rhythm` | `note` | 55 | 8 sentences of almost the same length, or 2 that start as one of the 2 sentences before |
+| `de.heading-steps` | `note` | 57 | A skipped level, or a line such as `---` directly before a heading |
+| `de.abstract-nouns` | `note` | 58 | 3 words such as "Maßnahme" |
+| `de.even-paragraphs` | `note` | 61 | 4 paragraphs or more, each with 2 sentences or more, whose numbers of sentences differ by at most 2 |
+| `de.marker-words` | `note` | 64 | 3 words such as "vielschichtig" |
+| `de.instead-of-is` | `note` | 65 | 2 forms such as "dient als" |
+
+These headings join a rule that exists:
+
+| Rule | `humanizer-de` | `klartext` |
+| --- | --- | --- |
+| `de.passive` | 39 | 20 |
+| `any.three-items` | 9 | 17 |
+| `any.even-list` | 9 | |
+| `any.dash` | | 21 |
+| `any.decoration` | 15, 57 | 22, 23, 24 |
+| `any.dramatic-fragment` | 34 | 26 |
+| `any.stacked-hedges` | | 35 |
+| `any.artifact` | 24, 43 | |
 
 The source omits headings and list items in most `line` checks. This plugin includes them, because a sentence in a list item can have the same problem.
 

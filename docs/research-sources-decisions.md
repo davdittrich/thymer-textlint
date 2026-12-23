@@ -277,7 +277,7 @@ How to read the tables:
 | 50 | 1532 | Interpunktion bei Stichpunkt-Aufzählungen | code | note, list | a list of 3 items or more with and without a full stop **(P)** | - Obst. / - Brot / - Käse. | none | - |
 | 51 | 1552 | Obsessive Parataxe | reason | note | - | Das Team las. Die Zahl stieg. Alle gingen. | slop anapher in part | Needs clause parsing |
 | 57 | 1574 | Markdown-Struktur-Artefakte | code | note; heading, list, bold | 1 skipped heading level; 1 divider line directly before a heading [source]; 2 list items in a row with a bold lead [slop `markdown_deko`] | ## Installation / #### Voraussetzungen | slop markdown_deko in part | A table that should be one sentence needs understanding |
-| 54 | 1617 | Doppelpunkt-Titel-Schema | code | note, heading | 2 headings with a colon, levels 1 to 3 [source] | ## Archive: die zweite Zeitbombe | none (slop doppelpunkt reads prose only) | - |
+| 54 | 1617 | Doppelpunkt-Titel-Schema | code | note, heading | 2 headings with a colon, levels 1 to 3 [source] | ## Archive: die zweite Zeitbombe / ## Daten: der neue Hafen | none (slop doppelpunkt reads prose only) | - |
 | 55 | 1652 | Gleichförmiger Satzrhythmus | code | note | 8 sentences or more with a length variation (standard deviation / mean) below 0.4; or a variation below 0.6 if more than 70 % of the sentences start with the subject; or 2 sentences that start with the same two words as one of the 2 sentences before [source] | Das Team las den Bericht. Die Chefin prüfte alle Zahlen. Der Rat wählte einen Termin. Die Firma baute ein Lager. Das Amt gab die Erlaubnis. Der Bus fuhr zum Hafen. Die Stadt zahlte die Miete. Der Verein bekam neue Räume. | slop gleichtakt, anapher | The source guesses the subject from word lists |
 
 ### klartext (36)

@@ -78,4 +78,4 @@ The runner answers the requests of LanguageTool and of the update notice itself 
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0-or-later. See [LICENSE](LICENSE). The built plugin also holds data of other projects, and as a whole it is under GPL version 3 only. See [NOTICE.md](NOTICE.md).

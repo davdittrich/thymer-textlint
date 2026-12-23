@@ -15,7 +15,7 @@ import { read as vale } from './readers/vale.js';
 import { slowRules } from './stress.js';
 
 /** The last included source. The build skips all sources after it in sources.json. */
-export const LAST = 'remove-slop-skill-en';
+export const LAST = 'klartext';
 const READERS = { diction, german, lists, proselint, vale };
 
 /** @typedef {import('../src/engine.js').Position} Position */
@@ -25,7 +25,7 @@ const READERS = { diction, german, lists, proselint, vale };
 /** @typedef {{ groups: Record<string, string>, groupOf: Record<string, string>, defaultOn: string[],
  *   replaces: Record<string, boolean>, cannotApply: Record<string, string>, names: Record<string, string>,
  *   corrected?: Record<string, string>, slow?: Record<string, string> }} Decisions corrected: what a reader changes in an entry with a mistake. slow: why a rule that needs over 100 ms may stay */
-/** @typedef {import('../src/engine.js').CodeRule & { from: string[], lt?: boolean, beside?: string[] }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries. beside: entries that also keep the rules of the reader */
+/** @typedef {(import('../src/engine.js').CodeRule | (import('../src/engine.js').LineRule & { scope?: undefined })) & { from: string[], lt?: boolean, beside?: string[] }} ManualRule a rule of rules/manual/. `from` holds all entries that it reports, or the name of a list for all its entries. beside: entries that also keep the rules of the reader */
 /** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], from: string[], on: boolean, fix?: import('../src/engine.js').Fix[], message?: string }} WordRule */
 /** @typedef {import('../src/engine.js').LineRule & { from: string[], on: boolean, fix?: undefined }} LineRule */
 /** @typedef {WordRule | LineRule | (ManualRule & { on: boolean })} BuiltRule */
@@ -197,7 +197,7 @@ export function compile({ sources, decisions, manual, last, text, readers }) {
       examples[id].good.push(...good);
     }
   }
-  const notice = `${['# Notices', 'Prose is under GPL-3.0-or-later. It holds data and code from these sources.', ...sources.slice(0, end).map((s) => noticeOf(s, text))].join('\n\n')}\n`;
+  const notice = `${['# Notices', 'The own code of Prose is under GPL-3.0-or-later. The bundle also holds data and code from the sources below. One of them, `humanizer-de`, is under CC BY-SA 4.0. So the bundle as a whole can be used under GPL version 3 only.', ...sources.slice(0, end).map((s) => noticeOf(s, text))].join('\n\n')}\n`;
   return { rules, coverage, examples, notice, skipped: sources.slice(end).map((s) => s.name) };
 }
 

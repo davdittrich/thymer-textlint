@@ -1740,7 +1740,10 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/references/patterns.md",
-        "sha256": "3bdad5f467d442472e4e095de6d9ab8fcb85a3221f8cb9d9c8eb32258d8ed70e"
+        "sha256": "3bdad5f467d442472e4e095de6d9ab8fcb85a3221f8cb9d9c8eb32258d8ed70e",
+        "paths": [
+          "patterns.md"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/marmbiz/humanizer-de/0d6f4f9e93ae6475eb4a7a7b3b2da8687ff12158/scripts/german_pattern_lint.py",
@@ -1789,7 +1792,10 @@
     "files": [
       {
         "url": "https://raw.githubusercontent.com/severinschweiger/klartext/d000b739f74e6c90f966353d93816a5326b15661/SKILL.md",
-        "sha256": "86f109e55a59869f456f3303b846fb2f5163b819d403a6c34a8956f4b6f52229"
+        "sha256": "86f109e55a59869f456f3303b846fb2f5163b819d403a6c34a8956f4b6f52229",
+        "paths": [
+          "SKILL.md"
+        ]
       },
       {
         "url": "https://raw.githubusercontent.com/severinschweiger/klartext/d000b739f74e6c90f966353d93816a5326b15661/LICENSE",

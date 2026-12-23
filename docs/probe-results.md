@@ -1641,3 +1641,89 @@ The checks for lines divide each line into sentences once, not once for each che
 - How useful the limits are. No text written by a machine was in the sample.
 - The speed inside Thymer with a German note, which runs 276 new expressions on each line.
 - The web client. Its test needs the owner's browser and did not run.
+
+## humanizer-de and klartext (ttl-zjn.30, 2026-12-23)
+
+| Source | Entries | Expressions | Code rules | Entries with a reason | Rules that no other source has |
+| --- | --- | --- | --- | --- | --- |
+| `humanizer-de` | 72 | 40 | 20 | 14 | 43 |
+| `klartext` | 36 | 23 | 6 | 4 | 12 |
+
+- An entry is a numbered heading of `patterns.md` at the commit `0d6f4f9e`, or of `SKILL.md` at the commit `d000b739`. The reader takes only these headings. The rules are written by hand.
+- `humanizer-de` is under CC BY-SA 4.0, its scripts are under MIT, and `klartext` is under MIT. `NOTICE.md` holds the texts. It says that the bundle as a whole can be used under GPL version 3 only.
+- `npm run rules` counts 72 and 36 headings, 16,090 entries in all, and gave the same files twice. No ID disappeared, and no ID has another pattern. The German rules grew from 406 to 472: 52 expressions and 14 code rules. They are all off at first.
+- 15 headings report through 8 rules that exist (see the design). `humanizer-de` 24 and 57 also have new rules. `any.artifact` now also finds more invisible characters.
+- Each of the 90 headings with a rule has a test with the example of its row in the table. Each new expression and each new code rule also has a clean text.
+- No rule failed the stress test.
+
+### Findings
+
+`node rules/report.js` ran on the 7 German public texts of ttl-zjn.11, in the same revisions, before and after the change. They have 2,683 lines. The texts were divided in another way than before, so only the two columns compare. The English rules did not change. All texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 542, 20.2 per 100 lines | 542, 20.2 per 100 lines |
+| All rules on | 3,447, 128.5 per 100 lines | 3,748, 139.7 per 100 lines |
+| Group "Machine-written text" | 905, 33.7 per 100 lines | 1,214, 45.2 per 100 lines |
+
+The report does not count rules for a whole note. So a script ran only the 66 new rules, each alone and with the headings, lists and bold text: 502 findings, 18.7 per 100 lines. The most frequent ones:
+
+| Rule | Findings |
+| --- | --- |
+| `de.stiff-but` ("jedoch", "allerdings") | 106 |
+| `de.abstract-word` | 57 |
+| `de.chatbot-word` | 49 |
+| `de.office-word` | 33 |
+| `de.mixed-list-end` | 31 |
+| `de.rhythm` | 28 |
+| `de.dash-cluster` | 26 |
+
+32 of the 66 rules have no finding in these texts. The agent that wrote the change read up to 26 marks for each of 17 rules. Two rules then changed:
+
+- `de.false-range` also marked numbers in words ("von drei bis fünf") and "um bis zu". It went from 25 to 18 findings.
+- `de.comparison-frame` also marked amounts ("mehr Elektrofahrräder als"). It went from 6 to 3.
+
+False findings remain. `de.apostrophe` marks names such as "Wombat's". `de.mixed-list-end` marks lists of addresses and sources. `de.false-range` marks real ranges such as "von der Lehre bis zur Pensionierung".
+
+**Paragraphs of the same length (`humanizer-de` 61).** The texts were also divided at their main headings, so each part is like a note. 43 of the 105 parts have 4 paragraphs or more.
+
+| Form | Parts with a finding |
+| --- | --- |
+| As in the source | 7 |
+| Without the paragraphs of one sentence | 6 |
+| Only if each paragraph has 2 sentences or more | 3 |
+
+The last form is in use (`decision-list.md`).
+
+### Speed
+
+`test/live/speed.live.js` in the desktop app, with the note of ttl-zjn.11, in the full run directly after `settings.live.js`. Each time is the median of 10 runs. All goals hold.
+
+| Run | Start settings, 500 findings | All groups on, 2,396 findings |
+| --- | --- | --- |
+| A, LT alone: LT | 729 ms | 734 ms |
+| B, both: LT | 734 ms | 752 ms |
+| B, both: Prose, first and last finding | 329 and 363 ms | 349 and 496 ms |
+| C, Prose alone, first and last finding | 323 and 359 ms | 356 and 525 ms |
+| Longest task on the page while the note opens | None over 50 ms | None over 50 ms |
+| C: longest block during "Check this note", median and worst run | 5 and 8 ms | 15 and 19 ms |
+| C: the same at a quarter of the processor speed | 13 and 16 ms | 18 and 45 ms |
+
+In Node, all rules over the German texts, as the median of 9 runs, before and after:
+
+| Rules for lines | Rules for a note | Slowest note |
+| --- | --- | --- |
+| 780 and 1,037 ms | 243 and 403 ms | 54 and 88 ms |
+
+Another program used one processor core during these runs.
+
+**Size.** The plugin has 2,431,012 of 5,242,880 bytes. It had 2,391,920 before.
+
+**Live.** `npm run test:live` in the desktop app, on the hidden screen. The full run reached the end, and all 11 files passed. Before it, `settings.live.js` and `speed.live.js` ran together three times. Each time, the first one passed and the second one stopped with "Thymer did not create the line" (ttl-zjn.58).
+
+**Not proven:**
+
+- The noise in real notes. Public articles are a sample. `de.cut-off` reports each note whose last paragraph has 4 words or more and no full stop. This can be frequent in real notes, and the articles have no such end.
+- How useful the limits are. No text written by a machine was in the sample.
+- The speed inside Thymer with a German note. The note of the speed test is in English, so it does not run the 66 new rules.
+- The web client. Its test needs the owner's browser and did not run.
