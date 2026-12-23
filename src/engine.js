@@ -357,6 +357,14 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
     const search = (/** @type {string} */ source) => new RegExp(latin(source), rule.case ? 'gu' : 'giu');
     return [{ rule, order, re: search(rule.line), fix: rule.fix?.map(template), message: partsOf(rule), not: (rule.not ?? []).map(search) }];
   }) : []));
+  /**
+   * The line rules in sets with one expression that tells if any of them can match. It is about ten times faster than one after the other, and most lines have no match.
+   * In a joined expression, groups have other numbers, so a rule that names a group is alone.
+   */
+  const lineSets = [...lineRules.reduce((sets, item) => {
+    const key = /\\[1-9k]|\(\?<[^=!]/.test(item.re.source) ? item : item.re.flags;
+    return sets.set(key, [...(sets.get(key) ?? []), item]);
+  }, /** @type {Map<unknown, typeof lineRules>} */ (new Map())).values()].map((set) => ({ set, any: new RegExp(set.map(({ re }) => `(?:${re.source})`).join('|'), set[0].re.flags.replace('g', '')) }));
   /** The expressions of the user. Each phrase becomes a word pattern. @type {{ own: import('./own.js').Own, order: number, re: RegExp }[]} */
   const expressions = own.filter((o) => !o.off && (o.language === 'any' || o.language === language)).flatMap((o, order) => attempt(o, () => {
     if (o.regex) return [{ own: o, order, re: expression(o.text) }];
@@ -425,7 +433,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
   });
 
   /** @param {string} line @returns {Found[]} */
-  const lineMatches = (line) => lineRules.flatMap(({ rule, order, re, fix, message, not }) => attempt(rule, () => {
+  const lineMatches = (line) => lineSets.flatMap(({ set, any }) => (any.test(line) ? set : [])).flatMap(({ rule, order, re, fix, message, not }) => attempt(rule, () => {
     const hits = [...line.matchAll(re)].filter(([old]) => old);
     if (!hits.length) return [];
     const parts = sentences(line, language);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createEngine } from '../src/engine.js';
 
 const groups = { wordy: 'Wordy phrases' };
@@ -559,4 +560,21 @@ test('a "line" rule can have replacements and a message with the bracket groups 
   assert.deepEqual(find('It is 5 % now.'), [[6, 3, 'Write "5 percent".', [{ value: '5 percent' }]]]);
   assert.deepEqual(hits({ line: '5', fix: ['5'] }, 'a 5'), [], 'a replacement that changes nothing gives no finding');
   assert.deepEqual(createEngine({ rules: [{ ...rule, line: 'src', fix: ['source'], message: 'x' }], groups, language: 'en' }).lines(['src/interface'])[0].map((m) => m.replacements), [[]], 'not safe beside a slash');
+});
+
+test('the line rules find together what each one finds alone, also with a back reference or a group of the same name', () => {
+  const built = (name) => JSON.parse(readFileSync(new URL(`../rules/built/${name}.json`, import.meta.url), 'utf8'));
+  const examples = built('examples');
+  const extra = [['(ha) \\1', 'ha ha'], ['(?<a>x)-\\k<a>', 'x-x'], ['(?<a>y)-(?<b>y)', 'y-y'], ['(ho) \\1', 'ho ho']].map(([line, text], i) => ({ id: `x${i}`, group: 'wordy', line, text }));
+  const rules = [...built('de').filter((rule) => rule.line && rule.on), ...extra];
+  const texts = [...new Set([...rules.flatMap(({ id }) => examples[id]?.bad ?? []).map(({ text }) => text), ...extra.map(({ text }) => text), 'Nichts zu sehen.'])];
+  const of = (list) => createEngine({ rules: list, groups, language: 'de' }).lines(texts);
+  const together = of(rules);
+  assert.deepEqual(together.slice(-5).map((found) => found.map((m) => m.rule.id)), [['x0'], ['x1'], ['x2'], ['x3'], []]);
+  // Two findings on the same words are one, so the rule alone can find more.
+  const alone = new Map(rules.map((rule) => [rule.id, of([rule])]));
+  for (const [i, found] of together.entries()) {
+    for (const m of found) assert.ok(alone.get(m.rule.id)[i].some((other) => other.offset === m.offset && other.message === m.message), texts[i]);
+    assert.equal(found.length > 0, [...alone.values()].some((lines) => lines[i].length > 0), texts[i]);
+  }
 });
