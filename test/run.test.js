@@ -619,7 +619,9 @@ const ended = async (child) => {
 test('a hidden app that does not start is not tested, and leaves no process', async () => {
   const child = screen();
   const exit = once(child, 'exit');
-  const desktop = hiddenDesktop({ app: 'x', start: () => child, connect: async () => { throw new Error('no page'); } });
+  // Never the default `close`: it sends Browser.close to the real port 9223 and ends a running app.
+  const close = async () => { throw new Error('nothing listens'); };
+  const desktop = hiddenDesktop({ app: 'x', start: () => child, connect: async () => { throw new Error('no page'); }, close });
   await assert.rejects(desktop.connect(), { code: 'NOT_TESTED' });
   await desktop.close();
   await exit;
