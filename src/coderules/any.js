@@ -23,13 +23,13 @@ const INWARDS = new Map([['»', '«'], ['›', '‹']]);
 
 const MARK = new RegExp(`[${[...PAIRS].flat().join('').replace(/[[\]]/g, '\\$&')}]`, 'g');
 
-/** An opening mark without its partner. The source accepts a lone closing mark, as in "1) first". A pair can hold several sentences. @param {string} text @returns {Found[]} */
+/** An opening mark without its partner. The source accepts a lone closing mark, as in "1) first". A pair can hold several sentences. A straight mark after a letter or a mark of a sentence closes; after ":" it can open. @param {string} text @returns {Found[]} */
 export function unmatchedPair(text) {
   /** The open marks, by the mark that closes them. @type {Map<string, { offset: number, lone: boolean }[]>} */
   const open = new Map([...PAIRS.values(), ...INWARDS.values()].map((end) => [end, []]));
   for (const { 0: mark, index } of text.matchAll(MARK)) {
     const end = PAIRS.get(mark) ?? INWARDS.get(mark);
-    if (!open.get(mark)?.pop() && end && !(mark === '"' && /[\p{L}\p{N}]/u.test(text[index - 1] ?? ''))) open.get(end)?.push({ offset: index, lone: INWARDS.has(mark) });
+    if (!open.get(mark)?.pop() && end && !(mark === '"' && /[\p{L}\p{N}.,!?;)…]/u.test(text[index - 1] ?? ''))) open.get(end)?.push({ offset: index, lone: INWARDS.has(mark) });
   }
   return [...open.values()].flat().filter((o) => !o.lone).map(({ offset }) => ({ offset, length: 1 }));
 }

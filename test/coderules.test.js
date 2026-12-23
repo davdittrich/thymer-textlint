@@ -980,6 +980,12 @@ test('unmatched pair: a mark of inches opens no pair', () => {
   assert.deepEqual(marks(unmatchedPair, 'de')('Ein 27" Monitor steht hier.'), []);
 });
 
+test('unmatched pair: a quotation mark after a mark of the sentence closes, one after a colon opens', () => {
+  const pair = marks(unmatchedPair, 'en');
+  for (const text of ['He left," she said.', 'Go.", then', 'Go!" he said.', 'Why?" he asked.', 'So;" then', 'So…" then', '(a)" then']) assert.deepEqual(pair(text), [], text);
+  assert.deepEqual(pair('Label:"unfinished'), [[6, '"']]);
+});
+
 test('slopless terms: a term with signs in an address or a quotation counts as present', () => {
   const run = (text, term) => slopless.requiredTerms(note(text), { ...FIRST, requiredTerms: [term] }, 'en').length;
   for (const [text, term] of [['A well‑known fact.', 'well-known'], ['A well-known fact.', 'well‑known']]) assert.equal(run(text, term), 0, 'a non-breaking hyphen');
