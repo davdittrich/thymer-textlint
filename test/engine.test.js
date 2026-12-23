@@ -472,3 +472,73 @@ test('an own pattern that cannot be used is reported once, and the others work',
   assert.deepEqual(own([{ regex: true, text: '(abc' }, { text: '*' }, { regex: true, text: 'abc' }], 'abc', 'en', { onFail: (id) => failed.push(id) }), [['abc', []]]);
   assert.deepEqual(failed, ['own.0', 'own.1']);
 });
+
+// The fields that LanguageTool needs.
+const hits = (rule, text, language = 'en') => createEngine({ rules: [{ id: 'x', group: 'wordy', ...rule }], groups, language, onFail: (id) => { throw new Error(id); } })
+  .lines([text])[0].map((m) => text.slice(m.offset, m.offset + m.length));
+
+test('"min" and "max": a position can be absent or occur several times, and the longest form wins', () => {
+  const big = (more) => ({ pattern: ['a', { word: ['big'], ...more }, 'house'] });
+  assert.deepEqual(hits(big({ min: 0 }), 'A house, a big house, a big big house.'), ['A house', 'a big house']);
+  assert.deepEqual(hits(big({ max: 2 }), 'A house, a big house, a big big house.'), ['a big house', 'a big big house']);
+  assert.deepEqual(hits(big({ min: 2 }), 'A big house, a big big house.'), ['a big big house']);
+  assert.deepEqual(hits(big({ max: -1 }), 'A big big big big house.'), ['A big big big big house']);
+  assert.deepEqual(hits({ pattern: ['a', { min: 0 }, 'a'] }, 'a a a'), ['a a a']);
+  assert.deepEqual(hits({ pattern: [{ word: ['big'], max: 2 }] }, 'big big big'), ['big big', 'big'], 'it continues after the end of a match');
+});
+
+test('"gap": other words may follow, and "after" is what they and the next position must not be', () => {
+  const far = (more) => ({ pattern: [{ word: ['not'], ...more }, 'only'] });
+  assert.deepEqual(hits(far({ gap: 1 }), 'Not only. Not so only. Not so very only.'), ['Not only', 'Not so only']);
+  assert.deepEqual(hits(far({ gap: -1 }), 'Not <seg/> so very only. Not. Only.'), ['Not <seg/> so very only']);
+  assert.deepEqual(hits(far({ gap: -1, after: ['but'] }), 'Not so only. Not but only.'), ['Not so only']);
+  assert.deepEqual(hits({ pattern: [{ word: ['so'], after: ['far'] }] }, 'So far. So good.'), ['So']);
+  assert.deepEqual(hits({ pattern: [{ word: ['so'], min: 0, gap: 3, after: ['x'] }, 'far'] }, 'x y far'), ['far'], 'neither holds for an absent position');
+});
+
+test('a gap without a limit does not hang on a line of the longest size', () => {
+  const gap = (word) => ({ word: [word], gap: -1 });
+  const start = performance.now();
+  assert.deepEqual(hits({ pattern: [gap('a'), gap('b'), gap('a'), 'c'], not: [[gap('b'), gap('a'), 'd']] }, 'a b '.repeat(1250)), []);
+  assert.ok(performance.now() - start < 500);
+});
+
+test('"but", "before" and "space": what the word, the one before it and the space before it must not be', () => {
+  assert.deepEqual(hits({ pattern: ['the', { but: ['cat', { is: ['Dog'] }] }] }, 'The cat, the dog, the Dog.'), ['the dog']);
+  assert.deepEqual(hits({ pattern: [{ word: [{ re: 'c.*' }], but: [{ re: 'ca.*' }] }] }, 'cat cot'), ['cot']);
+  assert.deepEqual(hits({ pattern: [{ word: ['very'], before: ['not'] }] }, 'Very good, not very good.'), ['Very']);
+  assert.deepEqual(hits({ pattern: [{ word: ['very'], before: [{ at: 'start' }] }] }, 'Very, very good.'), ['very']);
+  assert.deepEqual(hits({ pattern: ['a', { word: [','], space: true }] }, 'a, a ,'), ['a ,']);
+  assert.deepEqual(hits({ pattern: ['a', { word: [','], space: false }] }, 'a, a ,'), ['a,']);
+});
+
+test('the end of a sentence is a test for its last word, and a position without words fits no link and no end', () => {
+  const end = { at: 'end' };
+  assert.deepEqual(hits({ pattern: ['though', { word: [end] }] }, 'Though it is so though. Yes though'), ['though.']);
+  assert.deepEqual(hits({ pattern: [{ word: ['though'], but: [end] }] }, 'though it is though'), ['though']);
+  assert.deepEqual(hits({ pattern: ['so', {}] }, 'so <seg/> so'), []);
+  assert.deepEqual(hits({ pattern: [{ word: [{ at: 'start' }] }, { but: ['the'] }] }, 'The end. An end.'), ['An']);
+});
+
+test('"mark" is the part that is marked and replaced, and an absent position has no text', () => {
+  const rule = { pattern: [{ word: ['a'], min: 0 }, { word: ['big'], max: 2 }, 'house'], mark: [2, 2] };
+  assert.deepEqual(hits(rule, 'A big big house'), ['big big']);
+  const [match] = createEngine({ rules: [{ id: 'x', group: 'wordy', ...rule, message: ['Use "', { n: 1 }, '" and "', { n: 2 }, '".'], fix: [['very ', { n: 2 }]] }], groups, language: 'en' }).lines(['Yes, big big house'])[0];
+  assert.deepEqual([match.offset, match.length, match.message, match.replacements], [5, 7, 'Use "" and "big big".', [{ value: 'very big big' }]]);
+  const text = (fix) => createEngine({ rules: [{ id: 'x', group: 'wordy', pattern: ['a', { word: ['very'], min: 0 }, 'dog'], fix: [fix] }], groups, language: 'en' }).lines(['We see a dog'])[0][0].replacements[0].value;
+  assert.deepEqual([['one ', { n: 2 }, ' cat'], [{ n: 2 }, ' cat'], ['cat ', { n: 2 }]].map(text), ['one cat', 'cat', 'cat'], 'an absent word takes a space with it');
+  assert.deepEqual(hits({ pattern: ['a', { word: ['big'], min: 0 }], mark: [2, 2] }, 'a house'), [], 'nothing to mark');
+});
+
+test('a rule whose words are all optional or unlisted runs on each sentence', () => {
+  assert.deepEqual(hits({ pattern: [{ but: ['a'] }, { word: ['x'], min: 0 }] }, 'a b. A c.'), ['b', '.', 'c', '.']);
+  assert.deepEqual(hits({ pattern: [{ word: ['„'], gap: -1 }, { word: [{ re: '.*' }], but: ['b'] }, '“'] }, '„a b c“'), ['„a b c“']);
+});
+
+test('a "line" rule can have replacements and a message with the bracket groups of the match', () => {
+  const rule = { id: 'x', group: 'wordy', line: '(\\d+) ?%(\\w*)', fix: [[{ n: 1 }, ' percent']], message: ['Write "', { n: 1 }, ' percent".'] };
+  const find = (text) => createEngine({ rules: [rule], groups, language: 'en' }).lines([text])[0].map((m) => [m.offset, m.length, m.message, m.replacements]);
+  assert.deepEqual(find('It is 5 % now.'), [[6, 3, 'Write "5 percent".', [{ value: '5 percent' }]]]);
+  assert.deepEqual(hits({ line: '5', fix: ['5'] }, 'a 5'), [], 'a replacement that changes nothing gives no finding');
+  assert.deepEqual(createEngine({ rules: [{ ...rule, line: 'src', fix: ['source'], message: 'x' }], groups, language: 'en' }).lines(['src/interface'])[0].map((m) => m.replacements), [[]], 'not safe beside a slash');
+});

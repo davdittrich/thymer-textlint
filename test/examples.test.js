@@ -12,9 +12,11 @@ test('each rule finds the examples of its sources, and nothing in their correct 
   const wrong = Object.entries(examples).flatMap(([id, { bad, good }]) => {
     const { rule, language } = rules[id];
     const { lines, note } = createEngine({ rules: [rule], groups: {}, language: language === 'any' ? null : language });
-    const starts = (text) => (rule.scope === 'note' ? note([{ id: 'a', type: 'heading', level: 1, depth: 0, text, bold: [] }]).map(({ match }) => match.offset) : lines([text])[0].map((match) => match.offset));
-    // The mark of a whole sentence is its first word, and that is also where the source reports it.
-    return [...bad.filter(({ text, start }) => !starts(text).includes(start)), ...good.filter((text) => starts(text).length).map((text) => ({ good: text }))].map((item) => ({ id, ...item }));
+    const found = (text) => (rule.scope === 'note' ? note([{ id: 'a', type: 'heading', level: 1, depth: 0, text, bold: [] }]).map(({ match }) => match) : lines([text])[0]);
+    // The mark of a whole sentence is its first word, and that is also where the source reports it. An example of LanguageTool also has the end and the replacements.
+    const right = ({ text, start, end, fixes }) => found(text).some(({ offset, length, replacements }) => (offset === start || (start === undefined && id.startsWith('lt.')))
+      && (!id.startsWith('lt.') || ((end === undefined || offset + length === end) && (!fixes || replacements.some(({ value }) => fixes.includes(value))))));
+    return [...bad.filter((example) => !right(example)), ...good.filter((text) => found(text).length).map((text) => ({ good: text }))].map((item) => ({ id, ...item }));
   });
   assert.deepEqual(wrong, []);
 });

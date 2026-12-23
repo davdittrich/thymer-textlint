@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { compile } from '../rules/compile.js';
 import { read as diction } from '../rules/readers/diction.js';
 import { read as german } from '../rules/readers/german.js';
+import { read as languagetool } from '../rules/readers/languagetool.js';
 import { read } from '../rules/readers/lists.js';
 import { rulesOf } from '../rules/readers/proselint.js';
 import { read as readSlopless } from '../rules/readers/slopless.js';
@@ -804,4 +805,104 @@ test('slopless: "the rule that helps:", "here is the interesting part", and "wha
 test('slopless: a judgement before a colon, and an abstract cost', () => {
   frame(['The most useful lesson: rest.', 'The useful lesson is simple: rest for 2 days.', 'Our plan is simple: rest and wait.', 'We think the real trade-off is lost time.', 'The cost’s time, of course.', 'The real cost is a loss of time!'],
     ['The useful lesson is: rest.', 'Our plan is simple: rest.', 'Our plan is simple: two days off.', 'Our plan is simple: "rest and wait".', 'Our plan is simple: use x = 3.', 'Our plan is simple: a: b c.', 'We say our own good plan is simple: rest and wait.', 'The real cost is time spent.', 'The real cost is money.']);
+});
+
+// LanguageTool. The rules are made up, in the form of the real files.
+const LT = 'languagetool-language-modules/de/src/main/resources/org/languagetool/rules/de/grammar.xml';
+/** Reads rules as XML. All of them are in one category. */
+const readTool = (xml, { category = '', name = 'languagetool-de', language = 'de', file = LT, head = '' } = {}) => languagetool({ [file]: `<?xml version="1.0"?>\n<!-- Copyright -->\n<!DOCTYPE rules [\n${head}]>\n<rules lang="${language}"><category id="C" name="c" ${category}>${xml}</category></rules>` }, { name, language });
+const WRONG = '<example correction="gut">Es ist <marker>schlecht</marker>.</example>';
+const toolRule = (inside, { more = '', message = 'Nimm <suggestion>gut</suggestion>.', examples = WRONG } = {}) => `<rule id="X" name="x" ${more}>${inside}<message>${message}</message>${examples}</rule>`;
+const one = (...args) => {
+  const { entries: [entry, ...others], rules: [rule] } = readTool(toolRule(...args));
+  assert.equal(others.length, 0);
+  return rule ?? entry.reason;
+};
+const BAD = '<pattern><token>schlecht</token></pattern>';
+
+test('languagetool: a rule gets its ID, its message, its replacement, its examples and the mark for LT', () => {
+  const read = readTool(`${toolRule(BAD)}<rulegroup id="G" name="g">${toolRule(BAD).replace('id="X" ', '')}${toolRule(BAD).replace('id="X"', 'id="OWN"')}</rulegroup>`);
+  assert.deepEqual(read.entries, ['X.1', 'G.1', 'OWN.2'].map((id) => ({ id: `languagetool-de:grammar:${id}` })));
+  assert.deepEqual(read.rules[0], { from: ['languagetool-de:grammar:X.1'], id: 'lt.de.X.1', pattern: ['schlecht'], fix: ['gut'], message: 'Nimm "gut".', explains: true, on: true, lt: true });
+  assert.deepEqual(read.examples['languagetool-de:grammar:X.1'], { bad: [{ text: 'Es ist schlecht.', start: 7, end: 15, fixes: ['gut'] }], good: [] });
+});
+
+test('languagetool: each form of a word', () => {
+  const pattern = (tokens, more = '') => one(`<pattern ${more}>${tokens}<marker><token>schlecht</token></marker></pattern>`, { examples: '' }).pattern;
+  assert.deepEqual(pattern('<token>Das</token><token>,</token><token>geht\'s</token>'), ['das', ',', { word: ["geht's"] }, 'schlecht'], 'a text that is no single word stays one position');
+  assert.deepEqual(pattern('<token>Das</token>', 'case_sensitive="yes"'), [{ word: [{ is: ['Das'] }] }, { word: [{ is: ['schlecht'] }] }]);
+  assert.deepEqual(pattern('<token case_sensitive="no">Das</token>', 'case_sensitive="yes"')[0], 'das');
+  assert.deepEqual(pattern('<token regexp="yes">wei(ß|ss)|a[bc]?</token>'), [{ word: ['weiß', 'weiss', 'a', 'ab', 'ac'] }, 'schlecht']);
+  assert.deepEqual(pattern('<token regexp="yes">.*en</token><token regexp="yes" case_sensitive="yes">a++\\-</token><token regexp="yes">(?-i)\\d+</token><token regexp="yes">\\p{Lu}+</token>').slice(0, -1),
+    [{ word: [{ re: '.*en' }] }, { word: [{ re: 'a+-', case: true }] }, { word: [{ re: '\\d+', case: true }] }, { word: [{ re: '\\p{Lu}+', case: true }] }]);
+  assert.deepEqual(pattern('<token negate="yes">a</token><token min="0" max="2" skip="-1" spacebefore="no"/><token postag="SENT_START"/>'), [{ but: ['a'] }, { min: 0, max: 2, gap: -1, space: false }, { word: [{ at: 'start' }] }, 'schlecht']);
+  assert.deepEqual(pattern('<token>a<exception>b</exception><exception scope="next">c</exception><exception scope="previous" postag="SENT_START"/></token><or><token>d</token><token postag="SENT_END"/></or>'),
+    [{ word: ['a'], but: ['b'], after: ['c'], before: [{ at: 'start' }] }, { word: ['d', { at: 'end' }] }, 'schlecht']);
+});
+
+test('languagetool: exceptions, the marked part, and names of the XML file', () => {
+  const xml = `<rulegroup id="G" name="g"><antipattern><token>so</token><marker><token>schlecht</token></marker></antipattern>${toolRule('<antipattern><token>nie</token></antipattern><pattern><token>ist</token><marker><token regexp="yes">&bad;</token></marker><token>.</token></pattern>')}</rulegroup>`;
+  const { rules: [rule] } = readTool(xml, { head: '<!ENTITY worse "schlechter|&less;"> <!-- x -->\n<!ENTITY less \'schlecht\'><!ENTITY bad "&worse;">' });
+  assert.deepEqual([rule.pattern, rule.not, rule.mark], [['ist', { word: ['schlechter', 'schlecht'] }, '.'], [['so', 'schlecht'], ['nie']], [2, 2]]);
+});
+
+test('languagetool: a message and a replacement with parts, and one outside the message', () => {
+  const rule = one('<pattern><token>sehr</token><token>schlecht</token></pattern><suggestion>nicht  z.\u00a0B.\n gut</suggestion>', { examples: '',
+    message: 'Statt \\1 <suggestion><match no="1" regexp_match="(s)ehr" regexp_replace="$1o" case_conversion="startupper"/> \\2</suggestion>, <match no="2"/>?' });
+  assert.deepEqual(rule.message, ['Statt ', { n: 1 }, ' "', { n: 1, find: '(s)ehr', put: '$1o', case: true, letters: 'startupper' }, ' ', { n: 2 }, '", ', { n: 2 }, '?']);
+  assert.deepEqual(rule.fix, [[{ n: 1, find: '(s)ehr', put: '$1o', case: true, letters: 'startupper' }, ' ', { n: 2 }], 'nicht z.\u00a0B. gut']);
+});
+
+test('languagetool: an expression for the line fits any spaces, or with "exact" one', () => {
+  const line = (text, more = '') => one(`<regexp ${more}>${text}</regexp>`, { examples: '' });
+  assert.deepEqual([line('sehr [a b] schlecht').line, line('a b', 'type="exact"').line, line('a', 'case_sensitive="yes"').case], ['sehr(?:\\s+)[a b](?:\\s+)schlecht', 'a b', true]);
+});
+
+test('languagetool: a "(?i)" in a replacement gets both cases of each letter, and position 0 is the whole match of an expression', () => {
+  const rule = one('<regexp>so</regexp>', { examples: '', message: '<suggestion><match no="0" regexp_match="(?i)s[oa]ß\\-\\w\\p{Lu}" regexp_replace="x"/></suggestion>' });
+  assert.deepEqual(rule.fix, [[{ n: 0, find: '[sS][oaOA]ß-\\w\\p{Lu}', put: 'x', case: true }]]);
+});
+
+test('languagetool: a rule that LanguageTool has off at first is off and has no mark', () => {
+  const state = (xml, options) => readTool(xml, options).rules.map((r) => [r.on, r.lt]);
+  for (const more of ['default="off"', 'default="temp_off"', 'tags="a picky"', 'is_goal_specific="true"']) {
+    assert.deepEqual(state(toolRule(BAD, { more })), [[false, undefined]], more);
+    if (more.startsWith('is')) continue;
+    assert.deepEqual(state(`<rulegroup id="G" name="g" ${more}>${toolRule(BAD)}</rulegroup>`), [[false, undefined]], more);
+    assert.deepEqual(state(toolRule(BAD), { category: more }), [[false, undefined]], more);
+  }
+  assert.deepEqual(state(toolRule(BAD, { more: 'tags="other"' })), [[true, true]]);
+});
+
+test('languagetool: a rule with a failed example has a reason and is no rule', () => {
+  const failed = 'It fails an example of LanguageTool';
+  for (const examples of ['<example correction="gut">Es ist <marker>gut</marker>.</example>', '<example correction="besser">Es ist <marker>schlecht</marker>.</example>', '<example correction="gut">Es <marker>ist schlecht</marker>.</example>', '<example correction="">Es <marker>ist</marker> schlecht.</example>', `${WRONG}<example>Das ist schlecht.</example>`]) {
+    assert.equal(one(BAD, { examples }), failed, examples);
+  }
+  assert.deepEqual(one(BAD, { examples: '<example type="triggers_error">Es <marker>ist</marker> schlecht.</example><example correction="">Das ist <marker>schlecht</marker>.</example>' }).pattern, ['schlecht']);
+});
+
+test('languagetool: what the rule format cannot hold gets a reason', () => {
+  const reason = (tokens, options) => one(`<pattern><token>schlecht</token>${tokens}</pattern>`, options);
+  for (const [tokens, expected] of [
+    ['<token postag="SUB.*" postag_regexp="yes"/>', /word classes/], ['<token inflected="yes">a</token>', /word classes/], ['<token chunk="NP"/>', /word classes/], ['<token>a<exception postag="ADJ"/></token>', /word classes/],
+    ['<and><token>a</token></and>', /<and>/], ['<unify><token>a</token></unify>', /<unify>/], ['<phraseref idref="a"/>', /<phraseref>/],
+    ['<token><match no="0"/></token>', /repeats/], ['<or><token negate="yes">a</token></or>', /negat/], ['<token>a<exception negate="yes">b</exception></token>', /negat/], ['<token>a<exception spacebefore="no">b</exception></token>', /space/],
+    ['<token regexp="yes">(a</token>', /cannot read/], ['<token regexp="yes">[a-z&amp;&amp;[^b]]</token>', /cannot read/], ['<token regexp="yes">a|(?-i)b</token>', /cannot read/],
+  ]) assert.match(reason(tokens), expected, tokens);
+  const say = (message) => reason('', { message });
+  assert.match(say('<suggestion><match no="1" postag="SUB"/></suggestion>'), /word forms/);
+  assert.match(say('<suggestion><match no="1" case_conversion="notashkeel"/></suggestion>'), /notashkeel/);
+  assert.match(say('<suggestion><match no="1" include_skipped="all"/></suggestion>'), /skipped/);
+  assert.match(say('<suggestion suppress_misspelled="yes">a</suggestion>'), /spelling/);
+  assert.match(say('<suggestion>\\3</suggestion>'), /position 3/);
+  assert.match(one('<regexp mark="1">(a)</regexp>'), /mark/i);
+  assert.match(one(`${BAD}<filter class="x" args="y"/>`), /<filter>/);
+  assert.match(readTool(`<rulegroup id="G" name="g" min_prev_matches="2">${toolRule(BAD)}</rulegroup>`).entries[0].reason, /counts/);
+});
+
+test('languagetool: an unknown element, attribute, value or name stops the build', () => {
+  for (const xml of [toolRule('<pattern><wort/></pattern>'), toolRule('<pattern><token lemma="a"/></pattern>'), toolRule(BAD, { more: 'default="maybe"' }), toolRule('<pattern><token scope="x">a<exception scope="far">b</exception></token></pattern>'), toolRule('<pattern><token>&nothing;</token></pattern>')]) {
+    assert.throws(() => readTool(xml), xml);
+  }
 });

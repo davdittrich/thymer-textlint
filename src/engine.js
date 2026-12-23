@@ -7,15 +7,17 @@ import * as slop from './coderules/slop.js';
 import * as slopless from './coderules/slopless.js';
 import { FIRST } from './limits.js';
 import { expression, phrase } from './own.js';
+import { SEGMENT_MARK } from 'thymer-languagetool/src/text.js';
 import { isLink, latin, sentences } from './words.js';
 
-/** @typedef {string | { at: 'start' } | { re: string, case?: true } | { is: string[] }} Test a word in any case, the start of the sentence, an expression for the whole word, or words with exactly these letters. case: upper and lower case matter */
-/** @typedef {string | { word: Test[] }} Position */
+/** @typedef {string | { at: 'start' | 'end' } | { re: string, case?: true } | { is: string[] }} Test a word in any case, the start of the sentence, its last word, an expression for the whole word, or words with exactly these letters. case: upper and lower case matter */
+/** @typedef {string | { word?: Test[], but?: Test[], before?: Test[], after?: Test[], min?: number, max?: number, gap?: number, space?: boolean }} Position word: one of these tests must fit, and without it each word does. but, before, after: none may fit the word, the one before it, or one after it up to the next position.
+ * min, max: how often it may occur, and -1 is 99. gap: how many other words may follow, and -1 is up to the end of the sentence. space: whether a space comes before the word */
 /** @typedef {{ n: number, find?: string, put?: string, case?: true, letters?: keyof typeof LETTERS }} Part the word of position n, counted from 1. find, put: all hits of an expression become another text, and without `case` the word is in lower case first */
 /** @typedef {string | (string | Part)[]} Fix a text, or the parts of one */
-/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], fix?: Fix[], message?: string }} WordRule fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
+/** @typedef {{ id: string, group: string, pattern: Position[], not?: Position[][], mark?: [number, number], fix?: Fix[], message?: Fix }} WordRule mark: the first and the last position to mark and replace. fix: the replacements, and an empty one deletes the match. message: `{text}` in it is the match */
 /** @typedef {{ id: string, group: string, code: string, scope: 'line' | 'note', message: string }} CodeRule code: the name of a function in src/coderules/ */
-/** @typedef {{ id: string, group: string, line: string, case?: true, not?: string[], message?: string }} LineRule line: an expression that searches anywhere in the line, in any case. case: upper and lower case matter. not: a match that touches a hit of one of these gives no finding */
+/** @typedef {{ id: string, group: string, line: string, case?: true, not?: string[], fix?: Fix[], message?: Fix }} LineRule In a part, n is a bracket group. line: an expression that searches anywhere in the line, in any case. case: upper and lower case matter. not: a match that touches a hit of one of these gives no finding */
 /** @typedef {WordRule | LineRule | CodeRule} Rule */
 /** @typedef {{ offset: number, length: number, message: string, shortMessage?: string, replacements: { value: string }[],
  *   rule: { id: string, category: { id: string, name: string } } }} Match */
@@ -25,24 +27,87 @@ import { isLink, latin, sentences } from './words.js';
 /** @type {Record<string, (...args: any[]) => (import('./coderules/any.js').Found & { id?: string })[]>} */
 const CODE = { ...any, ...en, ...de, ...slop, ...slopless };
 
+/** The sentence start as a word of the index. No word of a note holds a line break. */
 const START = '\n';
-/** What fits a position: a set of keys, or a test if it has an expression. No word of a note holds a line break, so START fits only the sentence start.
- * exact: a second test for the word with its own letters, if the position has `is` or `case`. @param {Position} p @returns {(Set<string> | { has(key: string): boolean }) & { exact?: (word: string) => boolean }} */
-function keys(p) {
-  const tests = typeof p === 'string' ? [p] : p.word;
-  const words = new Set(tests.flatMap((t) => (typeof t === 'string' ? t.toLowerCase() : 'at' in t ? START : [])));
+/** A sentence for the patterns. Its start is text[0], so words[i - 1] is the word of text[i]. text: in lower case. own: with its letters. @typedef {{ words: import('./words.js').Word[], text: string[], own: string[] }} Sentence */
+
+/** What fits a list of tests: a set of keys, or a test if it has an expression.
+ * exact: a second test for the word with its own letters, if the list has `is` or `case`. start, end: the sentence start and the last word fit.
+ * @param {Test[]} tests @returns {(Set<string> | { has(key: string): boolean }) & { exact?: (word: string) => boolean, start?: boolean, end?: boolean, any?: boolean }} */
+function keys(tests) {
+  const words = new Set(tests.flatMap((t) => (typeof t === 'string' ? t.toLowerCase() : [])));
   const all = tests.flatMap((t) => (typeof t === 'object' && 're' in t ? new RegExp(`^(?:${latin(t.re)})$`, 'iu') : []));
   const base = all.length ? { has: (/** @type {string} */ key) => words.has(key) || all.some((re) => re.test(key)) } : words;
+  const at = (/** @type {'start' | 'end'} */ place) => tests.some((t) => typeof t === 'object' && 'at' in t && t.at === place);
+  // An expression for each word says nothing for the index.
+  Object.assign(base, { start: at('start'), end: at('end'), any: tests.some((t) => typeof t === 'object' && 're' in t && /^\.[*+]$/.test(t.re)) });
   const is = tests.flatMap((t) => (typeof t === 'object' && 'is' in t ? t.is : []));
   const cased = tests.flatMap((t) => (typeof t === 'object' && 're' in t && t.case ? new RegExp(`^(?:${latin(t.re)})$`, 'u') : []));
   if (!is.length && !cased.length) return base;
-  const others = keys({ word: tests.filter((t) => typeof t === 'string' || !('is' in t || ('re' in t && t.case))) });
+  const others = keys(tests.filter((t) => typeof t === 'string' || !('is' in t || ('re' in t && t.case))));
   is.forEach((word) => words.add(word.toLowerCase()));
   return Object.assign(base, { exact: (/** @type {string} */ word) => is.includes(word) || cased.some((re) => re.test(word)) || others.has(word.toLowerCase()) });
 }
 
-/** @param {ReturnType<typeof keys>[]} pattern @param {string[]} text in lower case @param {string[]} own the same words with their letters @param {number} i */
-const fits = (pattern, text, own, i) => i >= 0 && i + pattern.length <= text.length && pattern.every((p, k) => p.has(text[i + k]) && (!p.exact || p.exact(own[i + k])));
+/** @param {Position} position */
+function readPosition(position) {
+  const { word, but, before, after, min = 1, max = Math.max(1, min), gap = 0, space } = typeof position === 'string' ? { word: [position] } : position;
+  const [words, no, noBefore, noAfter] = [word, but, before, after].map((tests) => tests && keys(tests));
+  return { word: words, but: no, before: noBefore, after: noAfter, min, max: max === -1 ? 99 : max, gap: gap === -1 ? Infinity : gap, space };
+}
+/** @typedef {ReturnType<typeof readPosition>} Read */
+/** Whether a position is always one word, right before the next one. @param {Read} p */
+const single = (p) => p.min === 1 && p.max === 1 && !p.gap;
+
+/** @param {ReturnType<typeof keys>} test @param {Sentence} s @param {number} i */
+const hits = (test, { text, own }, i) => Boolean(i ? (test.end && i === text.length - 1) || (test.has(text[i]) && (!test.exact || test.exact(own[i]))) : test.start);
+/** @param {Read} p @param {Sentence} s @param {number} i */
+function fits(p, s, i) {
+  if (!i) return Boolean(p.word?.start);
+  const word = s.words[i - 1];
+  return word.text !== SEGMENT_MARK && (p.space ?? word.space) === word.space && (!p.word || hits(p.word, s, i)) && !(p.but && hits(p.but, s, i)) && !(p.before && hits(p.before, s, i - 1));
+}
+
+/**
+ * Where a match of the positions from number k on ends if it starts at i, or -1. The longest form of a position comes first.
+ * places: gets the first and the last word of each position, or null if it is absent. failed: where the rest does not fit. That does not depend on the start of the match.
+ * @param {Read[]} pattern @param {Sentence} s @param {number} i @param {([number, number] | null)[]} places @param {Set<number>} failed @returns {number}
+ */
+function match(pattern, s, i, places, failed, k = 0) {
+  if (k === pattern.length) return i;
+  const [p, size] = [pattern[k], s.text.length];
+  if (failed.has(k * size + i)) return -1;
+  let n = 0;
+  while (n < p.max && i + n < size && fits(p, s, i + n)) n++;
+  for (let count = n; count >= p.min; count--) {
+    places[k] = count ? [i, i + count - 1] : null;
+    const gap = count && k + 1 < pattern.length ? p.gap : 0;
+    for (let next = i + count; next <= i + count + gap && next <= size; next++) {
+      // As in LanguageTool, this also holds for the word that fits the next position.
+      if (count && p.after && next < size && hits(p.after, s, next)) break;
+      const end = match(pattern, s, next, places, failed, k + 1);
+      if (end >= 0) return end;
+    }
+  }
+  if (failed !== NONE) failed.add(k * size + i);
+  return -1;
+}
+
+/** The memory of a pattern of single words, which needs none. @type {Set<number>} */
+const NONE = new Set();
+/** @param {Read[]} pattern @returns {Set<number>} */
+const memoryFor = (pattern) => (pattern.every(single) ? NONE : new Set());
+
+/** For each word, the furthest end of an exception that starts there or before it. @param {Read[][]} not @param {Sentence} s */
+function exceptions(not, s) {
+  const ends = s.text.map(() => -1);
+  for (const pattern of not) {
+    const failed = memoryFor(pattern);
+    ends.forEach((end, i) => { ends[i] = Math.max(end, match(pattern, s, i, [], failed)); });
+  }
+  ends.forEach((end, i) => { ends[i] = Math.max(end, ends[i - 1] ?? -1); });
+  return ends;
+}
 
 /** @param {string} s */
 const upperFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -80,8 +145,22 @@ function template(fix) {
       return letters ? LETTERS[letters](text, old) : text;
     };
   });
-  return (word) => parts.map((part) => part(word)).join('');
+  // An absent word takes one space beside it with it, so "it \2 makes" gives no double space.
+  return (word) => {
+    let [out, absent] = ['', false];
+    parts.forEach((part, i) => {
+      const text = part(word);
+      out += absent && (!out || out.endsWith(' ')) ? text.replace(/^ /, '') : text;
+      absent = typeof fix[i] === 'object' && !word(fix[i].n);
+    });
+    return absent ? out.replace(/ $/, '') : out;
+  };
 }
+
+/** The message of a rule if it has parts. @param {{ message?: Fix }} rule */
+const partsOf = ({ message }) => (Array.isArray(message) ? template(message) : undefined);
+/** A message without parts. @param {{ message?: Fix }} rule @param {string} old */
+const textOf = ({ message }, old) => (typeof message === 'string' ? message.replace('{text}', () => old) : undefined);
 
 /** Whether a replacement would change the letters of a name with a capital inside, such as "DoubleClick" to "double-click". It may lower its capitals, or be a name itself, such as "Node.js" for "NodeJS". @param {string} old @param {string} fix as the rule gives it */
 const spoilsName = (old, fix) => /\p{Ll}\p{Lu}/u.test(old) && fix !== '' && fix === fix.toLowerCase() && fix !== old.toLowerCase();
@@ -153,6 +232,23 @@ function safe(fix, words, first, last, language) {
   return Boolean(next) && VOWEL.test(words[first].text) === VOWEL.test(/** @type {string} */ (next));
 }
 
+/** The numbers of the first and the last word that a part of the line touches. There are none if it has only spaces. @param {import('./words.js').Word[]} words @param {number} offset @param {number} end */
+function touched(words, offset, end) {
+  const [first, last] = [words.findIndex((w) => w.end > offset), words.filter((w) => w.start < end).length - 1];
+  return first >= 0 && first <= last ? [first, last] : undefined;
+}
+
+/**
+ * Whether `value` can replace a part of the line. The part can be inside a word, so the whole word with the replacement decides.
+ * @param {string} value @param {string} line @param {import('./words.js').Word[]} words @param {number} offset @param {number} end @param {import('./words.js').Language} language
+ */
+function safeInLine(value, line, words, offset, end, language) {
+  const place = touched(words, offset, end);
+  if (!place) return true;
+  const [first, last] = place;
+  return safe(line.slice(words[first].start, offset) + value + line.slice(end, words[last].end), words, first, last, language);
+}
+
 /**
  * The findings of one expression of the user in a line. It finds nothing that touches a link, an address or a path.
  * @param {import('./own.js').Own} own @param {RegExp} re @param {string} line @param {string} group its title @param {import('./words.js').Language} language @returns {Match[]}
@@ -164,15 +260,11 @@ function ownMatches({ id, fix, message }, re, line, group, language) {
   return hits.flatMap((hit) => {
     const [old] = hit;
     const [offset, end] = [hit.index, hit.index + old.length];
-    // The words that it touches. There are none if it has only spaces.
-    const [first, last] = [words.findIndex((w) => w.end > offset), words.filter((w) => w.start < end).length - 1];
-    const touches = first >= 0 && first <= last;
-    if (touches && words.slice(first, last + 1).some(isLink)) return [];
+    const place = touched(words, offset, end);
+    if (place && words.slice(place[0], place[1] + 1).some(isLink)) return [];
     const value = fix.replace(/\$([1-9])/g, (sign, n) => (n < hit.length ? hit[n] ?? '' : sign));
-    // It can match a part of a word. The whole word with the replacement decides.
-    const whole = () => line.slice(words[first].start, offset) + value + line.slice(end, words[last].end);
     // Only spaces can take the place of spaces. For other text, that would be a deletion.
-    const good = value && (value.trim() || !old.trim()) && value !== old && (!touches || safe(whole(), words, first, last, language));
+    const good = value && (value.trim() || !old.trim()) && value !== old && safeInLine(value, line, words, offset, end, language);
     return [{ offset, length: old.length, message: message || messageOf(old, good ? value : undefined, group), replacements: good ? [{ value }] : [], rule: { id, category: { id: 'own', name: group } } }];
   });
 }
@@ -233,19 +325,24 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
 
   /** @param {WordRule} rule @param {number} order */
   const add = (rule, order) => {
-    const pattern = rule.pattern.map(keys);
-    const costs = pattern.map((p) => (!(p instanceof Set) || p.has(START) ? Infinity : p.size + ([...p].some((w) => w.length < 4) ? 50 : 0)));
-    const at = costs.indexOf(Math.min(...costs));
-    const compiled = { rule, order, at, pattern, fix: rule.fix?.map(template), not: (rule.not ?? []).map((n) => n.map(keys)) };
-    const words = pattern[at];
-    if (!(words instanceof Set)) wild.push(compiled);
-    else for (const word of words) index.set(word, [...(index.get(word) ?? []), compiled]);
+    const pattern = rule.pattern.map(readPosition);
+    // A list of words is the best place in the index, then an expression. A rule without both runs on each sentence.
+    const costs = pattern.map(({ word, min }) => (!word || min < 1 || word.start || word.end || word.any ? Infinity
+      : word instanceof Set ? word.size + ([...word].some((w) => w.length < 4) ? 50 : 0) : Number.MAX_VALUE));
+    const best = Math.min(...costs);
+    const at = costs.indexOf(best);
+    const { word } = pattern[at];
+    // How far the word of the index is from the start of the match. Unknown: the rule tries each word of the sentence.
+    const before = best < Infinity && pattern.slice(0, at).every(single) ? at : undefined;
+    const compiled = { rule, order, word, before, pattern, simple: pattern.every(single), fix: rule.fix?.map(template), message: partsOf(rule), not: (rule.not ?? []).map((n) => n.map(readPosition)) };
+    if (best < Infinity && !(word instanceof Set)) wild.push(compiled);
+    else for (const key of best < Infinity ? /** @type {Set<string>} */ (word) : [START]) index.set(key, [...(index.get(key) ?? []), compiled]);
     return [];
   };
   rules.forEach((rule, order) => 'pattern' in rule && attempt(rule, () => add(rule, order)));
   const lineRules = rules.flatMap((rule, order) => ('line' in rule ? attempt(rule, () => {
     const search = (/** @type {string} */ source) => new RegExp(latin(source), rule.case ? 'gu' : 'giu');
-    return [{ rule, order, re: search(rule.line), not: (rule.not ?? []).map(search) }];
+    return [{ rule, order, re: search(rule.line), fix: rule.fix?.map(template), message: partsOf(rule), not: (rule.not ?? []).map(search) }];
   }) : []));
   /** The expressions of the user. Each phrase becomes a word pattern. @type {{ own: import('./own.js').Own, order: number, re: RegExp }[]} */
   const expressions = own.filter((o) => !o.off && (o.language === 'any' || o.language === language)).flatMap((o, order) => attempt(o, () => {
@@ -256,7 +353,7 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
   const candidates = (word) => {
     if (!wild.length) return index.get(word) ?? [];
     let found = known.get(word);
-    if (!found) known.set(word, found = [...(index.get(word) ?? []), ...wild.filter(({ pattern, at }) => pattern[at].has(word))]);
+    if (!found) known.set(word, found = [...(index.get(word) ?? []), ...wild.filter((rule) => rule.word.has(word))]);
     return found;
   };
 
@@ -264,45 +361,76 @@ export function createEngine({ rules, own = [], groups, language, limits, onRun 
   const wordMatches = (line) => sentences(line, language).flatMap(({ start, words }) => {
     const own = [START, ...words.map((w) => w.key)];
     const text = own.map((word) => word.toLowerCase());
-    return text.flatMap((word, i) => candidates(word).flatMap(({ rule, order, at, pattern, fix, not }) => attempt(rule, () => {
-      const first = i - at;
-      if (!fits(pattern, text, own, first)) return [];
-      const last = first + pattern.length - 1;
-      const excepted = not.some((/** @type {ReturnType<typeof keys>[]} */ n) => {
-        for (let k = first - n.length + 1; k <= last; k++) if (fits(n, text, own, k)) return true;
-        return false;
-      });
-      if (excepted) return [];
-      // text[0] is the sentence start, so words[k - 1] is the word of text[k].
-      const from = Math.max(first, 1) - 1;
+    const sentence = { words, text, own };
+    /** next: where a rule can start again after a match. @type {Map<any, { next: number, failed: Set<number>, ends?: number[] }>} */
+    const states = new Map();
+    const stateOf = (/** @type {any} */ rule) => {
+      let state = states.get(rule);
+      if (!state) states.set(rule, state = { next: 0, failed: new Set() });
+      return state;
+    };
+    /** The match of a rule that starts at a word. @returns {Found[]} @param {any} compiled @param {number} first */
+    const matchAt = (compiled, first) => {
+      const { rule, order, pattern, fix, message, not, simple } = compiled;
+      if (first < 0 || first < (states.get(compiled)?.next ?? 0)) return [];
+      /** @type {([number, number] | null)[]} */
+      const places = [];
+      const last = match(pattern, sentence, first, places, simple ? NONE : stateOf(compiled).failed) - 1;
+      if (last < first) return [];
+      const state = stateOf(compiled);
+      if (not.length && (state.ends ??= exceptions(not, sentence))[last] > first) return [];
+      const marked = rule.mark ? places.slice(rule.mark[0] - 1, rule.mark[1]).flatMap((place) => place ?? []) : [first, last];
+      if (!marked.length) return [];
+      state.next = last + 1;
+      const [from, to] = [Math.max(marked[0], 1) - 1, Math.max(/** @type {number} */ (marked.at(-1)), 1) - 1];
       const offset = words[from].start;
-      const { end } = words[last - 1];
+      const { end } = words[to];
       const old = line.slice(offset, end);
       const name = groups[rule.group];
       const inside = /[\p{L}\p{N}]/u.test(line.slice(start, offset));
-      const wordAt = (/** @type {number} */ n) => words[first + n - 2]?.text ?? '';
+      const wordAt = (/** @type {number} */ n) => {
+        const place = places[n - 1];
+        return place ? words.slice(Math.max(place[0] - 1, 0), place[1]).map((w, i) => (i && w.space ? ' ' : '') + w.text).join('') : '';
+      };
       const fixes = [...new Set(/** @type {ReturnType<typeof template>[]} */ (fix ?? []).map((f) => f(wordAt)).filter((f) => !spoilsName(old, f)).map((f) => like(old, f, inside, language === 'de')))].filter((f) => f !== old);
       if (fix && !fixes.length && rule.group !== 'own') return [];
       // A replacement with a capital inside writes the letters of a name, as "GitHub" does.
-      const fixed = language === 'en' && rule.group !== 'own' && inTitle(words, from, last - 1);
-      const replacements = fixes.filter((f) => (!fixed || /\p{L}\p{Lu}/u.test(f) || f.toLowerCase() === old.toLowerCase()) && safe(f, words, from, last - 1, language)).map((value) => ({ value }));
+      const fixed = language === 'en' && rule.group !== 'own' && inTitle(words, from, to);
+      const replacements = fixes.filter((f) => (!fixed || /\p{L}\p{Lu}/u.test(f) || f.toLowerCase() === old.toLowerCase()) && safe(f, words, from, to, language)).map((value) => ({ value }));
       return [{ order, match: {
-        offset, length: end - offset, message: (rule.group === 'own' ? rule.message : rule.message?.replace('{text}', () => old)) || messageOf(old, replacements[0]?.value, name), replacements,
+        offset, length: end - offset, message: message?.(wordAt) || (rule.group === 'own' ? rule.message : textOf(rule, old)) || messageOf(old, replacements[0]?.value, name), replacements,
         rule: { id: rule.id, category: { id: rule.group, name } },
       } }];
+    };
+    const tried = new Set();
+    return text.flatMap((word, i) => candidates(word).flatMap((compiled) => attempt(compiled.rule, () => {
+      if (compiled.before !== undefined) return matchAt(compiled, i - compiled.before);
+      if (tried.has(compiled)) return [];
+      tried.add(compiled);
+      return text.flatMap((_, first) => matchAt(compiled, first));
     })));
   });
 
   /** @param {string} line @returns {Found[]} */
-  const lineMatches = (line) => lineRules.flatMap(({ rule, order, re, not }) => attempt(rule, () => {
-    const hits = [...line.matchAll(re)];
+  const lineMatches = (line) => lineRules.flatMap(({ rule, order, re, fix, message, not }) => attempt(rule, () => {
+    const hits = [...line.matchAll(re)].filter(([old]) => old);
     if (!hits.length) return [];
+    const parts = sentences(line, language);
+    const words = parts.flatMap((s) => s.words);
     // What a match must not touch, each as [start, end].
-    const taken = [...sentences(line, language).flatMap((s) => s.words).filter(isLink).map((w) => [w.start, w.end]), ...not.flatMap((n) => [...line.matchAll(n)].map((m) => [m.index, m.index + m[0].length]))];
-    return hits.filter(({ 0: old, index }) => !taken.some(([start, end]) => index < end && start < index + old.length)).map(({ 0: old, index }) => ({ order, match: {
-      offset: index, length: old.length, message: rule.message?.replace('{text}', () => old) || messageOf(old, undefined, groups[rule.group]), replacements: [],
-      rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
-    } }));
+    const taken = [...words.filter(isLink).map((w) => [w.start, w.end]), ...not.flatMap((n) => [...line.matchAll(n)].map((m) => [m.index, m.index + m[0].length]))];
+    return hits.filter(({ 0: old, index }) => !taken.some(([start, end]) => index < end && start < index + old.length)).flatMap((hit) => {
+      const { 0: old, index } = hit;
+      const group = (/** @type {number} */ n) => hit[n] ?? '';
+      const inside = /[\p{L}\p{N}]/u.test(line.slice(parts.filter((s) => s.start <= index).at(-1)?.start, index));
+      const fixes = [...new Set((fix ?? []).map((f) => like(old, f(group), inside, language === 'de')))].filter((f) => f !== old);
+      if (fix && !fixes.length) return [];
+      const replacements = fixes.filter((f) => safeInLine(f, line, words, index, index + old.length, language)).map((value) => ({ value }));
+      return [{ order, match: {
+        offset: index, length: old.length, message: message?.(group) || textOf(rule, old) || messageOf(old, replacements[0]?.value, groups[rule.group]), replacements,
+        rule: { id: rule.id, category: { id: rule.group, name: groups[rule.group] } },
+      } }];
+    });
   }));
 
   return {

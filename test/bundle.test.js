@@ -20,8 +20,8 @@ test('the bundle starts with the licence, the address of the notices and the not
 
 test('the bundle registers no name of LT and has one call that uses the network, for the update notice', () => {
   assert.doesNotMatch(withoutNotice, /languagetool-panel|thymer-lt:/);
-  // LT's own code for the underlines and the card holds these names. plugin.test.js shows that the page gets ours instead.
-  assert.deepEqual([...new Set(withoutNotice.match(/\blt-[\w-]+/g))].sort(), ['lt-card', 'lt-issue']);
+  // LT's own code for the underlines and the card holds these names. plugin.test.js shows that the page gets ours instead. The other two are groups of rules.
+  assert.deepEqual([...new Set(withoutNotice.match(/\blt-[\w-]+/g))].sort(), ['lt-card', 'lt-grammar', 'lt-issue', 'lt-style']);
   // "pre[- ]fetch(ing|ed)?" is the expression of a rule.
   assert.deepEqual(withoutNotice.match(/(?<!\[- \])\bfetch\s*\(.*/g), ['fetch(NEWEST, { referrerPolicy: "no-referrer" });']);
   // A rule can name one of them in a text, so only a use counts.

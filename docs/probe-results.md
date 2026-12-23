@@ -1924,3 +1924,67 @@ All 98 findings of `en.fragment-stacking` are false: 92 are in the lists of refe
 - How well the rules find machine-written text. No such text was in the sample, and 15 rules found nothing in it. Two of these only wait for the terms of the user.
 - How often `en.fragment-stacking` misses a stack that the source finds with its language library.
 - The settings for the terms and the speed inside Thymer. No live test ran. The first use of `en.semantic-thinness` needs about 80 ms in Node, because it makes its expressions then.
+
+## LanguageTool, German (ttl-zjn.35, 2026-12-23)
+
+`rules/readers/languagetool.js` reads `style.xml` and `grammar.xml` of LanguageTool for both languages. This ticket includes only the German files. The groups are "LanguageTool: style" and "LanguageTool: grammar".
+
+| File | Rules in the file | Pass their own examples, prototype | Pass their own examples, now |
+| --- | --- | --- | --- |
+| `style.xml` | 512 | 342 | 356 |
+| `grammar.xml` | 4,718 | 2,258 | 2,289 |
+| Both | 5,230 | 2,600 | 2,645 |
+
+`npm run rules` finds all 5,230 entries. The 2,645 entries give 2,643 rules, because two pairs are equal. LanguageTool has 2,515 of them on by default, and these have the mark `lt`. 2,492 are on in Prose. The other 23 with the mark have no replacement.
+
+**Differences from the prototype.** In the groups with fewer rules than in the prototype, 15 rules of `grammar.xml` are missing:
+
+| Number | Why |
+| --- | --- |
+| 9 | Prose skips text that looks like an address, a file or a number with a unit, such as "Dr.med.", "OpenOffice.org" or "2.OG" |
+| 3 | The replacement is not safe at this place, such as "Groß" before "/Kleinschreibung" |
+| 2 | The replacement needs the skipped words. The prototype left them out of it |
+| 1 | The expression has `(?i)` in the middle |
+
+More rules pass in other groups, 46 in `grammar.xml` and 14 in `style.xml`. The main causes are that an absent word no longer leaves two spaces, and that the reader understands `no="0"`, needless escapes and `(?i)` in a replacement.
+
+**The other 2,585 entries** have a reason in `rules/built/coverage.json`:
+
+| Reason | Entries |
+| --- | --- |
+| It needs word classes | 2,401 |
+| It uses `<filter>`, which is Java code | 78 |
+| It fails an example of LanguageTool | 71 |
+| It repeats another word of its pattern | 8 |
+| JavaScript cannot read its expression in the same way | 6 |
+| Its replacement needs the skipped words | 6 |
+| It names a position that does not exist | 4 |
+| It marks a part of an expression | 3 |
+| Its replacement needs word forms | 2 |
+| Negation or exception inside `<or>`, `<and>`, negated exception | 2 each |
+
+**English, only as a test of the reader.** It read all 6,107 English entries without a stop, and about 1,920 rules passed. ttl-zjn.36 includes them.
+
+### Findings
+
+`node rules/report.js` ran on five German Wikipedia texts: Berlin, Goethe, Klimawandel, Eisenbahn and Kaffee. They have 1,694 lines with text and about 67,000 words. "Before" is the report with the last commit. The texts were deleted after the run.
+
+| Measure | Before | After |
+| --- | --- | --- |
+| Start settings | 471, 27.8 per 100 lines | 547, 32.3 per 100 lines |
+| All rules on | 2,191, 129.3 per 100 lines | 2,320, 137.0 per 100 lines |
+| Group "LanguageTool: style" | None | 73, 4.3 per 100 lines |
+| Group "LanguageTool: grammar" | None | 58, 3.4 per 100 lines |
+
+39 of the new findings at the start settings are formulas such as "CO2", which should be "CO₂". Most others prefer one of two correct spellings, such as "infrage" for "in Frage" or "Fantasie" for "Phantasie". Some report old spelling in quotations of Goethe.
+
+**Size.** The plugin has 3,758,870 of 5,242,880 bytes. It had 2,718,807 before.
+
+**Speed in Node.** The start settings for German need about 510 to 570 ms for the 1,694 lines, and needed about 140 to 160 ms before. No rule failed the stress test, so no rule needed a second test alone.
+
+**English rules with another pattern.** 12 rules of `terminology` and `proselint` now name the start of a sentence with `at`, because it has its own position. The ID stays the same.
+
+**Not proven:**
+
+- The speed inside Thymer. The live speed test runs in ttl-zjn.36 and ttl-zjn.38.
+- How often the rules miss a mistake that LanguageTool finds. Only its own examples ran, and LanguageTool itself did not run.

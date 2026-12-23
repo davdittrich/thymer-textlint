@@ -15,6 +15,8 @@
     "length": "Length and readability",
     "signs": "Punctuation and signs",
     "company": "Company style guides",
+    "lt-style": "LanguageTool: style",
+    "lt-grammar": "LanguageTool: grammar",
     "own": "My patterns"
   },
   "groupOf": {
@@ -95,7 +97,9 @@
     "slopless:redundancy": "wordy",
     "slopless:wordiness": "wordy",
     "slopless:skunked-terms": "usage",
-    "slopless:uncomparables": "usage"
+    "slopless:uncomparables": "usage",
+    "languagetool-de:style": "lt-style",
+    "languagetool-de:grammar": "lt-grammar"
   },
   "defaultOn": ["passive", "repeat", "pairs", "sections"],
   "replaces": {
@@ -987,7 +991,8 @@
     "vale-elastic:Versions:or higher": false,
     "vale-elastic:Versions:or lower": false,
     "vale-elastic:Versions:or newer": false,
-    "vale-elastic:Versions:or older": false
+    "vale-elastic:Versions:or older": false,
+    "languagetool-de": true
   },
   "cannotApply": {
     "plainlanguage:list:a and/or b": "The letters stand for any two words. The rule for \"and/or\" reports it",
