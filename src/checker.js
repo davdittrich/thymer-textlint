@@ -10,16 +10,19 @@ const EDITED_MS = 1000;
 /** The first lines are few, so an opened note soon shows findings at its top. */
 const FIRST_LINES = 20;
 const LINES = 200;
-/** The most characters of a batch. With all groups on, 200 lines of 5,000 characters come near the time limit of the worker. */
+/** The most characters of a batch. A slow computer gets fewer: those that it read in this time by the measure of the last batch, far below the time limit of the worker. */
 const BATCH_LENGTH = 1e5;
+const BATCH_MS = 2000;
 /** The stress test of the compiler covers lines up to this length. */
 export const MAX_LENGTH = 5000;
 /** A line that hangs costs a time limit, so a note full of them costs about 20 seconds per check. */
 const MAX_HUNG = 3;
 /** The language of a shorter text can change with the next words, so it is not kept. */
 const KEEP_LENGTH = 80;
+/** So many characters stand before and after a finding in the panel. */
+const AROUND = 40;
 
-/** @typedef {import('thymer-languagetool/src/text.js').Issue} Finding */
+/** around: the words before and after it in its line. @typedef {import('thymer-languagetool/src/text.js').Issue & { around: [string, string] }} Finding */
 /** A finding with the replacement to make. Null: the finding has none, or a choice, so a bulk action skips it. @typedef {{ finding: Finding, replacement: string | null }} BulkPick */
 /** level: the heading size, or 0. depth: the number of parents in the note. @typedef {import('thymer-languagetool/src/text.js').RawLine & { level: number, depth: number }} RawLine */
 /** @typedef {import('thymer-languagetool/src/text.js').NoteInput & { lines: RawLine[] }} NoteInput */
@@ -36,14 +39,14 @@ const KEEP_LENGTH = 80;
  */
 /**
  * raw: all lines that were read. lines: those with text and the title, in the order of the note. language: of the last check. kept: the language that the text of the note decided.
- * run: the check that runs now. changed: the note must be read again.
+ * run: the check that runs now. changed: the note must be read again. done: the last state was "done".
  * @typedef {{ timer: any, raw: RawLine[], lines: Map<string, Line>, language: import('./words.js').Language, kept: import('./words.js').Language,
- *   run: object | null, changed: boolean }} Note
+ *   run: object | null, changed: boolean, done: boolean }} Note
  */
 
 /** @param {Finding} a @param {Finding} b */
 const equal = (a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message && a.shortMessage === b.shortMessage
-  && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]);
+  && a.around.join('\n') === b.around.join('\n') && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]);
 
 /** LT also sets `fixable` for a match without a replacement. @param {Finding} f */
 export const hasFix = (f) => f.fixable && f.replacements.length > 0;
@@ -72,6 +75,13 @@ function stored(segments) {
 
 /** The place of a finding in the text of its line. @param {Line} line @param {Finding} finding */
 const placeOf = ({ chunk }, { segmentIndex, offset }) => chunk.spans[/** @type {number} */ (segmentIndex)].start + offset;
+
+/** The words around a finding, so the user can judge it without a jump. The place is that in the text of the line, because the finding counts equal texts only within a format. @param {Line} line @param {import('thymer-languagetool/src/text.js').Issue} issue @returns {[string, string]} */
+function around({ chunk: { plainText, spans } }, { segmentIndex, offset, length }) {
+  const start = (segmentIndex === null ? 0 : spans[segmentIndex].start) + offset;
+  const [before, after] = [plainText.slice(0, start), plainText.slice(start + length)].map((text) => text.replaceAll('<seg/>', '…'));
+  return [before.length > AROUND ? `…${before.slice(-AROUND).replace(/^\S*\s+/, '')}` : before, after.length > AROUND ? `${after.slice(0, AROUND).replace(/\s+\S*$/, '')}…` : after];
+}
 
 /**
  * The segments with the replacement, or null if there is no safe one. A deleted word also takes one space,
@@ -132,17 +142,18 @@ function changeOf(line, picks, language) {
 }
 
 /**
- * `read` gives null if the note may not be checked, and throws if Thymer does not give it.
+ * `read` gives null if the note may not be checked, and throws if Thymer does not give it. `wake` hears that a check comes soon.
  * @param {{
  *   read: (noteId: string) => Promise<NoteInput | null>,
  *   check: (request: import('./worker-client.js').Request) => Promise<import('./worker-client.js').Answer | null>,
  *   settings: () => Pick<import('./store.js').Entries, 'languages' | 'allowed' | 'dismissed'> & Pick<import('./store.js').Entries['general'], 'checking' | 'undecided'>,
+ *   wake?: () => void, now?: () => number,
  *   clock: import('./worker-client.js').Clock,
  *   onFindings: (noteId: string, findings: Finding[]) => void,
  *   onState: (noteId: string, state: State) => void,
  * }} deps
  */
-export function createChecker({ read, check, settings, clock, onFindings, onState }) {
+export function createChecker({ read, check, wake = () => {}, settings, clock, now = () => Date.now(), onFindings, onState }) {
   /** The open notes. @type {Map<string, Note>} */
   const notes = new Map();
   /** The texts that got no answer. @type {Set<string>} */
@@ -155,6 +166,8 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
   const skip = (l) => skipText(l.chunk.plainText);
   /** @type {string[]} */
   let failedRules = [];
+  /** The most characters of the next batch on this computer. */
+  let most = BATCH_LENGTH;
 
   /** Takes the lines of a note that was read. A line whose segments did not change stays the same object. @param {Note} note @param {NoteInput} input */
   function update(note, input) {
@@ -206,12 +219,18 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
     // A closed note, or a newer check of the note, makes this one old. An old check ignores each answer.
     const old = () => note.run !== mine;
     const show = () => pass(noteId, note);
-    const state = (/** @type {State['kind']} */ kind, /** @type {string} */ error = '') => onState(noteId, {
-      kind, language: note.language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), empty: ![...note.lines.keys()].some((id) => id !== TITLE), ...(error && { error }) },
-    });
+    const state = (/** @type {State['kind']} */ kind, /** @type {string} */ error = '') => {
+      note.done = kind === 'done';
+      onState(noteId, {
+        kind, language: note.language, detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), empty: ![...note.lines.keys()].some((id) => id !== TITLE), ...(error && { error }) },
+      });
+    };
     /** Whether an answer came for this check. @param {Line[]} lines */
     const send = async (lines) => {
+      const start = now();
       const answer = await check({ language: note.language, lines: lines.map((l) => ({ id: l.id, text: l.chunk.plainText })) });
+      const length = lines.reduce((n, l) => n + l.chunk.plainText.length, 0);
+      if (length) most = Math.min(BATCH_LENGTH, Math.max(MAX_LENGTH, length * BATCH_MS / (now() - start)));
       if (old() || !answer) return false;
       failedRules = answer.failed;
       for (const line of lines) {
@@ -221,9 +240,13 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
       return true;
     };
     /** The findings of a line. The card and the underlines recognise a finding by its object, so an equal one stays. @param {Line} line @param {import('./worker-client.js').Answer} answer @param {Finding[]} before */
-    const found = (line, answer, before) => mapMatches(line.chunk, answer.matches[line.id] ?? [], noteId, false).map((f) => before.find((o) => equal(o, f)) ?? f);
+    const found = (line, answer, before) => mapMatches(line.chunk, answer.matches[line.id] ?? [], noteId, false).map((issue) => {
+      const f = { ...issue, around: around(line, issue) };
+      return before.find((o) => equal(o, f)) ?? f;
+    });
     /** Throws if the worker does not answer an empty request either. */
     const works = async () => {
+      state('checking');
       if (!await send([]) && !old()) throw new Error('The checker did not answer. The next edit or "Check this note" tries again.');
     };
     /** Runs the rules for the whole note. */
@@ -300,12 +323,13 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
             if (shown) show();
           }
           todo = [...note.lines.values()].filter((l) => !l.checked && !skip(l));
-          if (todo.length) state('checking');
-          else show();
+          // The check of an edit is short, so the panel keeps the number of findings.
+          if (!todo.length) show();
+          else if (!note.done || todo.length > FIRST_LINES || todo.length === note.lines.size) state('checking');
         }
         // An earlier batch can have found that a text hangs.
         let [count, length] = [0, 0];
-        while (count < Math.min(size, todo.length) && (length += todo[count].chunk.plainText.length) <= BATCH_LENGTH) count++;
+        while (count < Math.min(size, todo.length) && (length += todo[count].chunk.plainText.length) <= most) count++;
         const batch = todo.splice(0, count).filter((l) => !skip(l));
         if (!batch.length) {
           if (todo.length) continue;
@@ -335,13 +359,16 @@ export function createChecker({ read, check, settings, clock, onFindings, onStat
   /** The note was opened or edited. now: the check does not wait. @param {string} noteId @param {{ now?: boolean }} [options] */
   function touch(noteId, { now = false } = {}) {
     const known = notes.get(noteId);
-    const note = known ?? { timer: null, raw: [], lines: new Map(), language: null, kept: null, run: null, changed: false };
+    const note = known ?? { timer: null, raw: [], lines: new Map(), language: null, kept: null, run: null, changed: false, done: false };
     notes.set(noteId, note);
     // The panel shows the note while its first check waits.
     if (!known) onState(noteId, { kind: settings().checking ? 'checking' : 'off', language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false, empty: true } });
     if (note.run) note.changed = true;
     else if (now) run(noteId, note);
-    else note.timer ??= clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
+    else if (note.timer === null) {
+      note.timer = clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
+      wake();
+    }
   }
 
   /** @param {string} noteId */

@@ -39,6 +39,11 @@ li {
 li p {
   margin: 0;
 }
+/* The words around a finding. */
+li > div:has(> b) {
+  font-size: 0.9em;
+  opacity: 0.8;
+}
 button {
   margin: 4px 4px 0 0;
   padding: 2px 8px;

@@ -5520,7 +5520,7 @@ var plugins = (() => {
       /** @type {Node} */
       target
     )), "inCard");
-    const place = /* @__PURE__ */ __name(({ hit: { rect }, node }) => {
+    const place2 = /* @__PURE__ */ __name(({ hit: { rect }, node }) => {
       Object.assign(node.style, { left: "0px", top: "0px", maxHeight: "" });
       const { offsetWidth: width, offsetHeight: height } = node;
       const below = page.clientHeight - rect.bottom - EDGE;
@@ -5563,7 +5563,7 @@ var plugins = (() => {
       doc.body.append(node);
       node.showPopover();
       open = { hit: now, x, y, node };
-      place(open);
+      place2(open);
     }, "show");
     const onMove = /* @__PURE__ */ __name(({ target, clientX: x, clientY: y, pointerType, buttons }) => {
       if (pointerType === "touch" || buttons) return cancel();
@@ -5622,7 +5622,7 @@ var plugins = (() => {
         const now = at(doc.elementFromPoint(x, y), x, y);
         if (!now || !same(now, hit)) return close();
         open.hit = now;
-        if (now.rect.top !== hit.rect.top || now.rect.left !== hit.rect.left) place(open);
+        if (now.rect.top !== hit.rect.top || now.rect.left !== hit.rect.left) place2(open);
       },
       stop() {
         for (const [target, type, fn, options] of wired) target.removeEventListener(type, fn, options);
@@ -6050,10 +6050,12 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
   var FIRST_LINES = 20;
   var LINES = 200;
   var BATCH_LENGTH = 1e5;
+  var BATCH_MS = 2e3;
   var MAX_LENGTH = 5e3;
   var MAX_HUNG = 3;
   var KEEP_LENGTH = 80;
-  var equal = /* @__PURE__ */ __name((a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message && a.shortMessage === b.shortMessage && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]), "equal");
+  var AROUND = 40;
+  var equal = /* @__PURE__ */ __name((a, b) => a.id === b.id && a.matchedText === b.matchedText && a.lineText === b.lineText && a.message === b.message && a.shortMessage === b.shortMessage && a.around.join("\n") === b.around.join("\n") && a.replacements.length === b.replacements.length && a.replacements.every((r, i) => r === b.replacements[i]), "equal");
   var hasFix = /* @__PURE__ */ __name((f) => f.fixable && f.replacements.length > 0, "hasFix");
   var isWhole = /* @__PURE__ */ __name((f) => f.shortMessage === "whole", "isWhole");
   var dismissalKey = /* @__PURE__ */ __name((f) => `${f.recordId}:${f.lineId ?? TITLE}:${f.ruleId}:${f.matchedText}`, "dismissalKey");
@@ -6072,6 +6074,12 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
     /** @type {number} */
     segmentIndex
   ].start + offset, "placeOf");
+  function around({ chunk: { plainText, spans } }, { segmentIndex, offset, length }) {
+    const start = (segmentIndex === null ? 0 : spans[segmentIndex].start) + offset;
+    const [before, after] = [plainText.slice(0, start), plainText.slice(start + length)].map((text) => text.replaceAll("<seg/>", "\u2026"));
+    return [before.length > AROUND ? `\u2026${before.slice(-AROUND).replace(/^\S*\s+/, "")}` : before, after.length > AROUND ? `${after.slice(0, AROUND).replace(/\s+\S*$/, "")}\u2026` : after];
+  }
+  __name(around, "around");
   function fixed(segments, line, finding, replacement, language) {
     const next = applyFix(finding, replacement, segments);
     if (!next || replacement) return next;
@@ -6089,8 +6097,8 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
     else if (text[at] === " ") cut(i, at);
     else if (at === 0 && editable(before) && before.text.endsWith(" ")) cut(i - 1, before.text.length - 1);
     else if (at === text.length && editable(after) && after.text.startsWith(" ")) cut(i + 1, 0);
-    const place = placeOf(line, finding);
-    const starts = sentences(line.chunk.plainText, language).some(({ words }) => words.find((w) => !/^["\u201c\u201d\u201e«»'\u2018\u2019([]$/.test(w.text))?.start === place);
+    const place2 = placeOf(line, finding);
+    const starts = sentences(line.chunk.plainText, language).some(({ words }) => words.find((w) => !/^["\u201c\u201d\u201e«»'\u2018\u2019([]$/.test(w.text))?.start === place2);
     if (!starts || !/^\p{Lu}/u.test(finding.matchedText)) return next;
     for (let k = i; k < next.length; k++, at = 0) {
       if (!editable(next[k])) return null;
@@ -6119,13 +6127,15 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
     return fixes2 ? { noteId: picks[0].finding.recordId, lineId: line.id, base: line.segments, next: stored(next), fixes: fixes2 } : null;
   }
   __name(changeOf, "changeOf");
-  function createChecker({ read, check: check2, settings, clock, onFindings, onState }) {
+  function createChecker({ read, check: check2, wake = /* @__PURE__ */ __name(() => {
+  }, "wake"), settings, clock, now = /* @__PURE__ */ __name(() => Date.now(), "now"), onFindings, onState }) {
     const notes = /* @__PURE__ */ new Map();
     const hung = /* @__PURE__ */ new Set();
     const hungNotes = /* @__PURE__ */ new Set();
     const skipText = /* @__PURE__ */ __name((text) => text.length > MAX_LENGTH || hung.has(text), "skipText");
     const skip = /* @__PURE__ */ __name((l) => skipText(l.chunk.plainText), "skip");
     let failedRules = [];
+    let most = BATCH_LENGTH;
     function update(note, input) {
       const before = note.lines;
       note.raw = input.lines;
@@ -6169,13 +6179,19 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       const mine = note.run = {};
       const old = /* @__PURE__ */ __name(() => note.run !== mine, "old");
       const show = /* @__PURE__ */ __name(() => pass(noteId, note), "show");
-      const state = /* @__PURE__ */ __name((kind, error = "") => onState(noteId, {
-        kind,
-        language: note.language,
-        detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), empty: ![...note.lines.keys()].some((id) => id !== TITLE), ...error && { error } }
-      }), "state");
+      const state = /* @__PURE__ */ __name((kind, error = "") => {
+        note.done = kind === "done";
+        onState(noteId, {
+          kind,
+          language: note.language,
+          detail: { skipped: [...note.lines.values()].filter(skip).map((l) => l.id), failedRules, noteRulesOff: hungNotes.has(noteId), empty: ![...note.lines.keys()].some((id) => id !== TITLE), ...error && { error } }
+        });
+      }, "state");
       const send = /* @__PURE__ */ __name(async (lines) => {
+        const start = now();
         const answer = await check2({ language: note.language, lines: lines.map((l) => ({ id: l.id, text: l.chunk.plainText })) });
+        const length = lines.reduce((n, l) => n + l.chunk.plainText.length, 0);
+        if (length) most = Math.min(BATCH_LENGTH, Math.max(MAX_LENGTH, length * BATCH_MS / (now() - start)));
         if (old() || !answer) return false;
         failedRules = answer.failed;
         for (const line of lines) {
@@ -6184,8 +6200,12 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
         }
         return true;
       }, "send");
-      const found = /* @__PURE__ */ __name((line, answer, before) => mapMatches(line.chunk, answer.matches[line.id] ?? [], noteId, false).map((f) => before.find((o) => equal(o, f)) ?? f), "found");
+      const found = /* @__PURE__ */ __name((line, answer, before) => mapMatches(line.chunk, answer.matches[line.id] ?? [], noteId, false).map((issue) => {
+        const f = { ...issue, around: around(line, issue) };
+        return before.find((o) => equal(o, f)) ?? f;
+      }), "found");
       const works = /* @__PURE__ */ __name(async () => {
+        state("checking");
         if (!await send([]) && !old()) throw new Error('The checker did not answer. The next edit or "Check this note" tries again.');
       }, "works");
       const checkWhole = /* @__PURE__ */ __name(async () => {
@@ -6255,11 +6275,11 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
               if (shown) show();
             }
             todo = [...note.lines.values()].filter((l) => !l.checked && !skip(l));
-            if (todo.length) state("checking");
-            else show();
+            if (!todo.length) show();
+            else if (!note.done || todo.length > FIRST_LINES || todo.length === note.lines.size) state("checking");
           }
           let [count2, length] = [0, 0];
-          while (count2 < Math.min(size, todo.length) && (length += todo[count2].chunk.plainText.length) <= BATCH_LENGTH) count2++;
+          while (count2 < Math.min(size, todo.length) && (length += todo[count2].chunk.plainText.length) <= most) count2++;
           const batch = todo.splice(0, count2).filter((l) => !skip(l));
           if (!batch.length) {
             if (todo.length) continue;
@@ -6290,14 +6310,17 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       }
     }
     __name(run, "run");
-    function touch(noteId, { now = false } = {}) {
+    function touch(noteId, { now: now2 = false } = {}) {
       const known = notes.get(noteId);
-      const note = known ?? { timer: null, raw: [], lines: /* @__PURE__ */ new Map(), language: null, kept: null, run: null, changed: false };
+      const note = known ?? { timer: null, raw: [], lines: /* @__PURE__ */ new Map(), language: null, kept: null, run: null, changed: false, done: false };
       notes.set(noteId, note);
       if (!known) onState(noteId, { kind: settings().checking ? "checking" : "off", language: null, detail: { skipped: [], failedRules: [], noteRulesOff: false, empty: true } });
       if (note.run) note.changed = true;
-      else if (now) run(noteId, note);
-      else note.timer ??= clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
+      else if (now2) run(noteId, note);
+      else if (note.timer === null) {
+        note.timer = clock.setTimeout(() => run(noteId, note), known ? EDITED_MS : OPENED_MS);
+        wake();
+      }
     }
     __name(touch, "touch");
     const drop = /* @__PURE__ */ __name((noteId) => {
@@ -6352,12 +6375,17 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
 
   // src/worker-client.js
   var LIMIT_MS = 5e3;
+  var REST_MS = 3e5;
   function createWorkerClient({ start, clock, onOff }) {
     let config;
     let worker = null;
     let job = null;
     let running = null;
     const told = /* @__PURE__ */ new Set();
+    let rest = null;
+    let asleep = false;
+    let language = null;
+    let broken = false;
     let count = 0;
     let stopped = false;
     let last = Promise.resolve();
@@ -6365,11 +6393,17 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       clock.clearTimeout(job?.timer);
       job?.resolve(answer);
       job = null;
+      if (worker && !broken) rest = clock.setTimeout(() => {
+        terminate();
+        asleep = true;
+      }, REST_MS);
     }, "settle");
     const terminate = /* @__PURE__ */ __name(() => {
+      clock.clearTimeout(rest);
       worker?.terminate();
       worker = null;
       running = null;
+      asleep = broken = false;
     }, "terminate");
     const end = /* @__PURE__ */ __name(() => {
       terminate();
@@ -6393,11 +6427,16 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       if ("running" in data) running = data.running;
       if (data.n !== job?.n) return;
       const failed = data.failed ?? [];
+      broken ||= failed.length > 0;
       const own = failed.filter((id) => config.own.some((o) => o.id === id));
       settle(data.failed ? { ...data, failed: failed.filter((id) => !own.includes(id)) } : data);
       for (const id of own) report(id, "unreadable");
     }, "receive");
     const post = /* @__PURE__ */ __name((open) => {
+      clock.clearTimeout(rest);
+      asleep = false;
+      if ("language" in open.request) ({ language } = /** @type {Request} */
+      open.request);
       open.n = ++count;
       open.timer = clock.setTimeout(fail, LIMIT_MS);
       try {
@@ -6421,18 +6460,23 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       job = { n: 0, timer: null, request, resolve };
       post(job);
     }), "send");
+    const check2 = /* @__PURE__ */ __name((request) => {
+      const answer = last.then(() => send(request));
+      last = answer;
+      return answer;
+    }, "check");
     return {
+      check: check2,
+      /** A check comes soon. A worker that ended without work starts now, because this takes longest on a slow computer. */
+      wake() {
+        if (asleep) check2({ language, lines: [] });
+        asleep = false;
+      },
       /** Ends the worker, and the open request gets null. The next request starts a worker with `next`. @param {Config} next */
       configure(next) {
         config = next;
         told.clear();
         end();
-      },
-      /** Starts a worker if none runs. One request runs at a time. Gives an Answer, or a List for `list`, or null. @param {Request | { list: true }} request @returns {Promise<any>} */
-      check(request) {
-        const answer = last.then(() => send(request));
-        last = answer;
-        return answer;
       },
       stop() {
         stopped = true;
@@ -6706,6 +6750,11 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
     return (hasFix(finding) ? finding.replacements : []).map((r) => writing(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${serial([finding])} ${r}`, () => actions.onFix(finding, r)));
   }
   __name(fixes, "fixes");
+  function place(doc, { matchedText, around: around2 }) {
+    if (!around2?.some((text) => text.trim())) return [];
+    return [el(doc, "div", around2[0], [el(doc, "b", matchedText), el(doc, "span", around2[1])])];
+  }
+  __name(place, "place");
   var pick = /* @__PURE__ */ __name((finding) => ({ finding, replacement: hasFix(finding) && finding.shortMessage === "first" ? finding.replacements[0] : null }), "pick");
   function named2(texts) {
     const low = texts.map((t) => t.toLowerCase());
@@ -6734,7 +6783,7 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       let card = made.get(f);
       if (card?.actions !== actions) {
         const go = button(doc, "Go to line", f, () => actions.onJump(f));
-        const li = el(doc, "li", "", [el(doc, "p", f.message), ...fixes(doc, f, actions), go]);
+        const li = el(doc, "li", "", [el(doc, "p", f.message), ...place(doc, f), ...fixes(doc, f, actions), go]);
         more(li, "\u2026", f, `more ${serial([f])}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
         made.set(f, card = { actions, node: li, go });
       }
@@ -7222,10 +7271,21 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
           return el(doc, "li", "", [el(doc, "p", word), remove]);
         }))
       ]),
-      ...part("ignored", dismissed, () => {
-        const again = button(doc, "Show ignored findings again", "ignored", () => actions.onShowIgnored());
-        again.disabled = !dismissed;
-        return [el(doc, "h3", `Ignored findings (${dismissed})`), again];
+      ...part("ignored", [dismissed.length, dismissed.slice(-STEP)], () => {
+        const again = button(doc, "Show all ignored findings again", "ignored", () => actions.onShowIgnored());
+        again.disabled = !dismissed.length;
+        return [
+          el(doc, "h3", `Ignored findings (${dismissed.length})`),
+          // Before the list, so it keeps its place in the order of the controls when the list goes away.
+          again,
+          ...dismissed.length > STEP ? [el(doc, "p", `The newest ${STEP}:`)] : [],
+          el(doc, "ul", "", dismissed.slice(-STEP).reverse().map((key) => {
+            const text = key.replace(/^(?:[^:]*:){3}/, "");
+            const one = button(doc, "Show again", `ignored ${key}`, () => actions.onShowIgnored(key));
+            one.ariaLabel = `Show "${text}" again`;
+            return el(doc, "li", "", [el(doc, "p", text), one]);
+          }))
+        ];
       }),
       ...part("export", "", () => [
         el(doc, "h3", "Export and import"),
@@ -7504,7 +7564,12 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       draw(root, finding) {
         taken = free;
         root.className = "prose-card";
-        renderCard(root, finding, actions);
+        renderCard(
+          root,
+          /** @type {Finding} */
+          finding,
+          actions
+        );
       },
       clock: { setTimeout: /* @__PURE__ */ __name((fn, ms) => setTimeout(fn, ms + LATER_MS), "setTimeout"), clearTimeout: /* @__PURE__ */ __name((id) => clearTimeout(id), "clearTimeout") }
     });
@@ -7638,8 +7703,8 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       }, "onList"),
       onExport: /* @__PURE__ */ __name(() => this.exportAll(), "onExport"),
       onImport: /* @__PURE__ */ __name((text) => this.importAll(text), "onImport"),
-      onShowIgnored: /* @__PURE__ */ __name(() => {
-        this.save("dismissed", () => []);
+      onShowIgnored: /* @__PURE__ */ __name((key) => {
+        this.save("dismissed", (old) => old.filter((k) => key !== void 0 && k !== key));
         this.checker?.filter();
       }, "onShowIgnored")
     };
@@ -7660,6 +7725,7 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       this.checker = createChecker({
         read: /* @__PURE__ */ __name((id) => this.read(id), "read"),
         check: this.client.check,
+        wake: this.client.wake,
         settings: /* @__PURE__ */ __name(() => ({ languages: store.get("languages"), ...store.get("general"), allowed: store.get("allowed"), dismissed: store.get("dismissed") }), "settings"),
         clock: globalThis,
         onFindings: /* @__PURE__ */ __name((id, findings) => {
@@ -8130,7 +8196,7 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
       const shadow = host.shadowRoot ?? host.attachShadow({ mode: "open" });
       if (!shadow.children.length) {
         const [style, root] = [doc.createElement("style"), doc.createElement("div")];
-        style.textContent = "/* The styles of the panel. They stand in its shadow root, which the styles of the page do not reach. */\n.prose-panel {\n  padding: 8px;\n  overflow-wrap: anywhere;\n}\n/* The message of the last action and an error. It stays in view, because the user can press a button far below it. */\n[role='status'] {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  margin: 0;\n  padding: 4px 0;\n  color: var(--cards-fg, CanvasText);\n  background: var(--cards-bg, Canvas);\n}\n[role='status']:empty {\n  padding: 0;\n}\n/* The message must not cover the control that gets the focus. */\nbutton,\ninput,\nselect {\n  scroll-margin-top: 6em;\n}\nh2,\nh3 {\n  margin: 12px 0 4px;\n  font-size: 1em;\n}\nul {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n}\nli {\n  padding: 6px 0;\n  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);\n}\nli p {\n  margin: 0;\n}\nbutton {\n  margin: 4px 4px 0 0;\n  padding: 2px 8px;\n  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-radius: 4px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\nbutton:hover {\n  background: color-mix(in srgb, currentColor 10%, transparent);\n}\nbutton:disabled {\n  background: transparent;\n  cursor: default;\n  opacity: 0.5;\n}\nbutton[aria-pressed='true'] {\n  border-color: currentColor;\n  font-weight: bold;\n}\nlabel {\n  display: block;\n  margin: 8px 0;\n}\ninput,\nselect {\n  margin: 0 4px;\n  padding: 2px 4px;\n  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-radius: 4px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n}\ninput[type='number'] {\n  width: 5em;\n}\n/* The open list has the background of the system, so its text needs the color of the system. */\noption {\n  color: CanvasText;\n  background: Canvas;\n}\n";
+        style.textContent = "/* The styles of the panel. They stand in its shadow root, which the styles of the page do not reach. */\n.prose-panel {\n  padding: 8px;\n  overflow-wrap: anywhere;\n}\n/* The message of the last action and an error. It stays in view, because the user can press a button far below it. */\n[role='status'] {\n  position: sticky;\n  top: 0;\n  z-index: 1;\n  margin: 0;\n  padding: 4px 0;\n  color: var(--cards-fg, CanvasText);\n  background: var(--cards-bg, Canvas);\n}\n[role='status']:empty {\n  padding: 0;\n}\n/* The message must not cover the control that gets the focus. */\nbutton,\ninput,\nselect {\n  scroll-margin-top: 6em;\n}\nh2,\nh3 {\n  margin: 12px 0 4px;\n  font-size: 1em;\n}\nul {\n  list-style: none;\n  margin: 0;\n  padding: 0;\n}\nli {\n  padding: 6px 0;\n  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);\n}\nli p {\n  margin: 0;\n}\n/* The words around a finding. */\nli > div:has(> b) {\n  font-size: 0.9em;\n  opacity: 0.8;\n}\nbutton {\n  margin: 4px 4px 0 0;\n  padding: 2px 8px;\n  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-radius: 4px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  cursor: pointer;\n}\nbutton:hover {\n  background: color-mix(in srgb, currentColor 10%, transparent);\n}\nbutton:disabled {\n  background: transparent;\n  cursor: default;\n  opacity: 0.5;\n}\nbutton[aria-pressed='true'] {\n  border-color: currentColor;\n  font-weight: bold;\n}\nlabel {\n  display: block;\n  margin: 8px 0;\n}\ninput,\nselect {\n  margin: 0 4px;\n  padding: 2px 4px;\n  border: 1px solid color-mix(in srgb, currentColor 30%, transparent);\n  border-radius: 4px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n}\ninput[type='number'] {\n  width: 5em;\n}\n/* The open list has the background of the system, so its text needs the color of the system. */\noption {\n  color: CanvasText;\n  background: Canvas;\n}\n";
         root.className = "prose-panel";
         const stop = /* @__PURE__ */ __name((event) => {
           if (!/^(?:INPUT|SELECT)$/.test(
@@ -8192,7 +8258,7 @@ el los las que para con del il di che della uma em tai että ole kun voi jos tä
         own,
         ownState: groupState(state.own),
         allowed,
-        dismissed: dismissed.length,
+        dismissed,
         imported: this.imported,
         notice: this.notice,
         waiting: this.acting > 0

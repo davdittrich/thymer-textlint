@@ -3,6 +3,8 @@
 
 /** One request takes a few milliseconds. The limit includes the start of the worker and the reading of the rules. */
 const LIMIT_MS = 5000;
+/** A worker without a request for so long ends, because it holds about 85 MB. */
+const REST_MS = 300000;
 
 /** @typedef {{ language: import('./words.js').Language } & ({ lines: { id: string, text: string }[] } | { note: import('./coderules/any.js').NoteLine[] })} Request some lines, or the whole note */
 /** @typedef {{ n: number, rules: { id: string, group: string, title: string, message?: string, on: boolean, ltOff: boolean }[] }} List each rule. ltOff: it is off because LT also reports it. title: the words of its pattern in quotation marks, or its message */
@@ -22,6 +24,14 @@ export function createWorkerClient({ start, clock, onOff }) {
   let running = null;
   /** The reported patterns. @type {Set<string>} */
   const told = new Set();
+  /** Runs while the worker has no work. @type {any} */
+  let rest = null;
+  /** Whether the worker ended because it had no work, and the language of its last request. */
+  let asleep = false;
+  /** @type {import('./words.js').Language} */
+  let language = null;
+  /** Whether a rule threw an error in this worker. It stays off as long as the worker lives. */
+  let broken = false;
   let count = 0;
   let stopped = false;
   /** @type {Promise<unknown>} */
@@ -32,11 +42,14 @@ export function createWorkerClient({ start, clock, onOff }) {
     clock.clearTimeout(job?.timer);
     job?.resolve(answer);
     job = null;
+    if (worker && !broken) rest = clock.setTimeout(() => { terminate(); asleep = true; }, REST_MS);
   };
   const terminate = () => {
+    clock.clearTimeout(rest);
     worker?.terminate();
     worker = null;
     running = null;
+    asleep = broken = false;
   };
   const end = () => {
     terminate();
@@ -64,12 +77,16 @@ export function createWorkerClient({ start, clock, onOff }) {
     if (data.n !== job?.n) return;
     /** @type {string[]} */
     const failed = data.failed ?? [];
+    broken ||= failed.length > 0;
     const own = failed.filter((id) => config.own.some((o) => o.id === id));
     settle(data.failed ? { ...data, failed: failed.filter((id) => !own.includes(id)) } : data);
     for (const id of own) report(id, 'unreadable');
   };
   /** Sends the open request, to a new worker if none runs. @param {NonNullable<typeof job>} open */
   const post = (open) => {
+    clock.clearTimeout(rest);
+    asleep = false;
+    if ('language' in open.request) ({ language } = /** @type {Request} */ (open.request));
     open.n = ++count;
     open.timer = clock.setTimeout(fail, LIMIT_MS);
     try {
@@ -92,18 +109,25 @@ export function createWorkerClient({ start, clock, onOff }) {
     post(job);
   });
 
+  /** Starts a worker if none runs. One request runs at a time. Gives an Answer, or a List for `list`, or null. @param {Request | { list: true }} request @returns {Promise<any>} */
+  const check = (request) => {
+    const answer = last.then(() => send(request));
+    last = answer;
+    return answer;
+  };
+
   return {
+    check,
+    /** A check comes soon. A worker that ended without work starts now, because this takes longest on a slow computer. */
+    wake() {
+      if (asleep) check({ language, lines: [] });
+      asleep = false;
+    },
     /** Ends the worker, and the open request gets null. The next request starts a worker with `next`. @param {Config} next */
     configure(next) {
       config = next;
       told.clear();
       end();
-    },
-    /** Starts a worker if none runs. One request runs at a time. Gives an Answer, or a List for `list`, or null. @param {Request | { list: true }} request @returns {Promise<any>} */
-    check(request) {
-      const answer = last.then(() => send(request));
-      last = answer;
-      return answer;
     },
     stop() {
       stopped = true;

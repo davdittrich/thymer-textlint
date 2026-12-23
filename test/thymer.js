@@ -6,6 +6,8 @@ import { createCard } from 'thymer-languagetool/src/card.js';
 import { build } from '../dev.js';
 import { all, fakeClock, fakeDocument, fakeStorage, settle, text } from './fakes.js';
 
+const isPlace = (e) => e.tagName === 'DIV' && e.children[0]?.tagName === 'B';
+
 export const { code } = await build();
 
 /** `target`, but any member without a value throws. So a call of the SDK that a test does not allow, such as a write, fails the test. */
@@ -123,7 +125,14 @@ export function start(notes, { shown = [Object.keys(notes)[0]], storage = fakeSt
     /** Runs the waiting check to its end. */
     async check(ms = 300) { clock.tick(ms); for (let i = 0; i < 10; i++) await settle(); },
     /** The text of the panel. */
-    shows: () => text(sdk.panels.find((p) => p.type).element.children[0].shadowRoot),
+    /** The text of the panel without the words around the findings, which `places` has. */
+    shows() {
+      const root = sdk.panels.find((p) => p.type).element.children[0].shadowRoot;
+      const places = all(root).filter(isPlace).flatMap(all);
+      return all(root).filter((e) => !places.includes(e)).flatMap((e) => text({ ...e, children: [] }) || []).join(' | ');
+    },
+    /** Each finding of the panel in its words. */
+    places: () => all(sdk.panels.find((p) => p.type).element.children[0].shadowRoot).filter(isPlace).map((e) => all(e).map((c) => c.textContent).join('')),
   };
   return thymer;
 }

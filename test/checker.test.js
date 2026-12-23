@@ -15,10 +15,11 @@ const wholeAnswer = ({ note }) => ({ n: 1, failed: [], matches: Object.fromEntri
 }]])) });
 
 /** `log.requests` has the requests for lines, and `log.notes` those for the whole note. A note without a decision counts as English here, because most tests are not about the language. */
-function setup({ note = {}, read, settings = {}, check = async (request) => answer(request), whole = async () => ({ n: 1, failed: [], matches: {} }) } = {}) {
+function setup({ note = {}, read, settings = {}, check = async (request) => answer(request), whole = async () => ({ n: 1, failed: [], matches: {} }), ...deps } = {}) {
   const clock = fakeClock();
   const log = { requests: [], notes: [], findings: [], states: [] };
   const checker = createChecker({
+    ...deps,
     read: read ?? (async (id) => ({ recordId: id, title: 'Title', titleEditable: false, lines: [], ...note })),
     check: (request) => {
       (request.note ? log.notes : log.requests).push(request);
@@ -44,6 +45,65 @@ test('checks an opened note once, after 300 ms', async () => {
   const [[id, [finding]]] = log.findings;
   assert.deepEqual([id, finding.recordId, finding.lineId, finding.matchedText, finding.ruleId, finding.categoryId], ['n1', 'n1', 'l1', 'utilize', 'en.utilize', 'wordy']);
   assert.deepEqual(log.states, [['checking', null], ['checking', 'en'], ['done', 'en']].map(([kind, language]) => ['n1', { kind, language, detail: { skipped: [], failedRules: [], noteRulesOff: false, empty: !language } }]));
+});
+
+test('a finding has the words around it, also with a format or a link beside it', async () => {
+  const long = 'A first long part of the line stands here, and we utilize it only after many other words that nobody needs to see.';
+  const segments = [{ type: 'text', text: 'Do util' }, { type: 'bold', text: 'ize it. We utilize ' }, { type: 'ref', text: 'x' }, { type: 'text', text: ' now.' }];
+  const lines = [line('l1', long), { ...line('l2', ''), segments }, line('l3', 'utilize')];
+  const it = await opened({ note: { title: 'We utilize it', lines } });
+  const around = () => Object.fromEntries(it.log.findings.at(-1)[1].map((f) => [f.id.replace(/^n1:|:en.utilize/g, ''), f.around]));
+  const before = around();
+  assert.deepEqual(Object.values(before).toSorted(), [['', ''], ['Do ', ' it. We utilize … now.'], ['Do utilize it. We ', ' … now.'], ['We ', ' it'], ['…part of the line stands here, and we ', ' it only after many other words that…']]);
+  // A change beside the finding in a link or a format alone is a change of these words.
+  await edit(it, () => { lines[1] = { ...lines[1], segments: segments.toSpliced(2, 1, { type: 'italic', text: 'it' }) }; });
+  assert.deepEqual(it.log.findings.at(-1)[1].filter((f) => f.lineId === 'l2').map((f) => f.around[1]).toSorted(), [' it now.', ' it. We utilize it now.']);
+});
+
+test('the check of an edit is silent, but not the one of all lines or one without an answer', async () => {
+  const lines = [line('l1', 'We utilize it.'), line('l2', 'Plain.')];
+  let silent = false;
+  const it = await opened({ note: { title: '', lines }, check: async (request) => (silent && request.lines.length ? null : answer(request)) });
+  const kinds = async (act) => {
+    it.log.states.length = 0;
+    await act();
+    await settle();
+    return it.log.states.map(([, s]) => s.kind);
+  };
+  assert.deepEqual(await kinds(() => edit(it, () => { lines[1] = line('l2', 'We utilize that.'); })), ['done']);
+  assert.deepEqual(await kinds(() => it.checker.refresh()), ['checking', 'done']);
+  assert.deepEqual(await kinds(() => edit(it, () => { for (let i = 3; i < 25; i++) lines.push(line(`l${i}`, 'Plain.')); })), ['checking', 'done']);
+  silent = true;
+  assert.equal((await kinds(() => edit(it, () => { lines[0] = line('l1', 'Hangs.'); })))[0], 'checking');
+});
+
+test('a slow computer gets smaller batches, so each answer comes within the time limit', async () => {
+  for (const perMs of [10, 1000]) {
+    let time = 0;
+    const sizes = [];
+    const lines = Array.from({ length: 150 }, (_, i) => line(`l${i}`, 'x'.repeat(1000)));
+    const check = async (request) => {
+      const size = request.lines.reduce((n, l) => n + l.text.length, 0);
+      sizes.push(size);
+      time += size / perMs;
+      return size / perMs < 5000 ? answer(request) : null;
+    };
+    const { log } = await opened({ note: { title: '', lines }, check, now: () => time });
+    assert.equal(log.states.at(-1)[1].kind, 'done');
+    assert.deepEqual(sizes, perMs === 10 ? [20000, ...Array(6).fill(20000), 10000] : [20000, 100000, 30000]);
+  }
+});
+
+test('an opened or edited note wakes the worker once, before the wait ends', async () => {
+  let woken = 0;
+  const { checker, clock } = setup({ note: { lines: [line('l1', 'We utilize it.')] }, wake: () => { woken++; } });
+  checker.touch('n1');
+  checker.touch('n1');
+  assert.equal(woken, 1);
+  clock.tick(300);
+  await settle();
+  checker.touch('n1');
+  assert.equal(woken, 2);
 });
 
 test('says whether the note has text besides its title', async () => {

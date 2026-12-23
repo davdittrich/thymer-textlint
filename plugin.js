@@ -165,7 +165,7 @@ function createUnderlines(actions) {
     draw(root, finding) {
       taken = free;
       root.className = 'prose-card';
-      renderCard(root, finding, actions);
+      renderCard(root, /** @type {Finding} */ (finding), actions);
     },
     clock: { setTimeout: (fn, ms) => setTimeout(fn, ms + LATER_MS), clearTimeout: (id) => clearTimeout(id) },
   });
@@ -245,7 +245,7 @@ export class Plugin extends AppPlugin {
     onList: () => { this.listFailed = false; this.render(); },
     onExport: () => this.exportAll(),
     onImport: (text) => this.importAll(text),
-    onShowIgnored: () => { this.save('dismissed', () => []); this.checker?.filter(); },
+    onShowIgnored: (key) => { this.save('dismissed', (old) => old.filter((k) => key !== undefined && k !== key)); this.checker?.filter(); },
   };
 
   onKey = () => { this.lastKey = Date.now(); };
@@ -261,6 +261,7 @@ export class Plugin extends AppPlugin {
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
+      wake: this.client.wake,
       settings: () => ({ languages: store.get('languages'), ...store.get('general'), allowed: store.get('allowed'), dismissed: store.get('dismissed') }),
       clock: globalThis,
       onFindings: (id, findings) => { this.findings.set(id, findings); this.render(); },
@@ -821,7 +822,7 @@ export class Plugin extends AppPlugin {
       own,
       ownState: groupState(state.own),
       allowed,
-      dismissed: dismissed.length,
+      dismissed,
       imported: this.imported,
       notice: this.notice,
       waiting: this.acting > 0,

@@ -72,6 +72,8 @@ The goal holds if:
 - in B, LT needs at most 10% longer than in A
 - in B and C, no task of this plugin blocks the page for more than 50 ms, also at a quarter of the processor speed
 
+**Many computers.** The owner's rule: each change for speed must be independent of the computer that it was measured on, because the plugin runs on many different ones. So a change must do less work, or adapt to the speed that the plugin measures where it runs. A number tuned on one computer is no reason for a change.
+
 ### Sources
 
 `rules/sources.json` records the address, version and licence of each source. [From each source to the rules](#from-each-source-to-the-rules) gives the conversion. [`docs/research-2026-12-22.md`](../research-2026-12-22.md) links the licences. [`docs/research-sources-en.md`](../research-sources-en.md) and [`docs/research-sources-de.md`](../research-sources-de.md) describe the files of each source. [`docs/research-sources-decisions.md`](../research-sources-decisions.md) compares the sources where they differ.
@@ -294,12 +296,14 @@ The engine runs in a Web Worker, a background thread of the browser. So a check 
 - **Only changed lines:** the checker keeps the findings of each line of an open note with the segments that it checked. It sends a line again only if LT's `segmentsEqual` says that the segments changed. After a change of the language or of a setting, it sends all lines. The checker checks all lines of a newly opened note.
 - **Fixed configuration:** the worker gets its settings once, at the start. A changed rule setting ends it, and the next request starts a new one.
 - **Languages:** the rules are text in the bundle, and the page sends them with the settings. The worker reads a language at the first request for it.
-- **Batches:** the checker sends 20 lines, then 200 at a time, and waits for each answer. The lines go in the order of the note, so an opened note gets its first findings at the top. A batch also ends at 100,000 characters, to stay below the time limit of the worker. If the note changed meanwhile, the checker starts the note again. Rules for the whole note run after the last batch, at each check. T3 checks both numbers.
+- **Batches:** the checker sends 20 lines, then 200 at a time, and waits for each answer. The lines go in the order of the note, so an opened note gets its first findings at the top. A batch also ends at 100,000 characters. On a slow computer it ends earlier, at the characters that the worker reads in 2 seconds by the measure of the batch before, but never below 5,000. So it stays below the time limit of the worker on each computer. If the note changed meanwhile, the checker starts the note again. Rules for the whole note run after the last batch, at each check. T3 checks both numbers.
 - **Kept findings:** the card and the underlines recognise a finding by its object. So the checker keeps the old object if ID, text, line text, message and replacements are equal. This matters for the rules for the whole note and after a changed setting, because both give new objects. The findings of a line stay until its new answer arrives. So an open card stays open while the user edits another line. The prototype showed this, and a control run without kept objects closed the card.
 - **Long lines:** the plugin does not check a line above 5,000 characters, and the panel names it.
 - **Rule error:** the worker does not use the rule again until its next start and reports the ID. The panel names it.
 
 **Start.** A worker starts only when a request needs one. So a worker that fails at its start does not start again and again. In the older prototype, it started 200 times in 0.6 seconds without any request.
+
+**Rest.** A worker without a request for five minutes ends, because it holds about 85 MB. The first edit after that starts it again, so it reads the rules during the pause before the check. A worker in which a rule failed stays, because only it knows that the rule is off.
 
 **No answer.** There is one path for a hang and a crash. The worker stops, or an answer takes over 5 seconds. The worker client then ends the worker and returns null. Only one request runs at a time, for all open notes.
 
@@ -449,11 +453,11 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
   - all groups and rules with a search field. Groups start closed, and a list shows at most 100 rules at a time. The worker sends the list of rules, so the page does not read the rule files
   - the limits, own words and patterns, and the allowed words
   - the setting "Rules that LanguageTool also reports", the language for undecided notes, the colour of the underlines, and the update notice
-  - the button "Show ignored findings again", which removes all dismissals
+  - the ignored findings, the newest 100 of them, each with the button "Show again". The button "Show all ignored findings again" removes all dismissals
   - export and import
 - The settings tab and an import refuse a pattern that the engine cannot use, and say why. Examples are an expression that JavaScript cannot read, `\W` inside brackets, and `*` alone.
 - A group has three states: "off", "recommended" (each rule as delivered) and "all". The settings store them as `false`, no entry and `true`. A rule that the user enabled or disabled keeps its own entry, except that "off" for its group always wins.
-- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking" (also while the first check of an opened note waits), or the number of findings. An error text and the message of the last action stand in one element at the top, which stays in view and in both tabs.
+- The status is one of: "Off" (the user stopped the check), "Undecided language", "Checking" (also while the first check of an opened note waits), or the number of findings. The check of a small edit does not show "Checking", so the status does not flicker while the user types. An error text and the message of the last action stand in one element at the top, which stays in view and in both tabs.
 - Commands: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". All actions work with the keyboard. While checking is off, the button "Check this note" is disabled, and the command only says that checking is off.
 - All texts from sources go into the page as text, never as HTML.
 - If the browser cannot draw underlines or cards, the panel works alone.
@@ -1172,6 +1176,7 @@ The request for the whole note holds all lines of the note, without the title. S
 createWorkerClient({ start, clock, onOff })  // start() returns a new Worker. If it throws, that is no answer
   .configure(config)  // ends the worker. An open request gets null
   .check(request)     // starts a worker if none runs -> Promise<answer>. Null: no answer came or configure() ran, and no expression of the user was the cause
+  .wake()             // starts a worker that ended because it had no request
   .stop()
 ```
 
@@ -1180,7 +1185,7 @@ createWorkerClient({ start, clock, onOff })  // start() returns a new Worker. If
 **`src/checker.js`**
 
 ```js
-createChecker({ read, check, settings, clock, onFindings, onState })
+createChecker({ read, check, settings, clock, onFindings, onState, wake, now })  // wake: an edit waits for its check. now: the time in ms
   .touch(noteId, { now })  // opened: check after 300 ms. Edited: 1,000 ms after the first edit. now: at once
   .drop(noteId)            // the note was closed
   .refresh()               // after configure(), or a changed language: clear the skipped texts and the kept languages, check all lines of the open notes
@@ -1269,7 +1274,7 @@ Each function draws from its arguments alone and calls `actions` on a click. LT'
 | `onFixAll(picks)`: all findings of the group or rule, with `replacement: null` where the engine gave no mark | Panel | 4 |
 | `onTab("findings" or "settings")` | Panel and settings | 5a |
 | `onLimit(name, number or list)`, `onOwn(pattern)`, which adds a pattern or changes the one with its ID, `onRemoveOwn(id)`, `onGeneral(change)` for the other settings | Settings | 5a, and `languageTool` in 6 |
-| `onAllowed(list)`, `onShowIgnored()` | Settings | 5a |
+| `onAllowed(list)`, `onShowIgnored(key)`, or without a key for all | Settings | 5a |
 | `onExport()`, `onImport(text)`, and `onList()`, which asks for the rules again | Settings | 5a |
 
 What an action calls after it saved its setting:

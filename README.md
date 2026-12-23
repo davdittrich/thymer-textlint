@@ -8,7 +8,7 @@ There is nothing to install yet. The user guide grows with the plugin.
 
 ### Check a note
 
-- Prose checks each note that you open, and again about a second after an edit, also after an edit from another device. The panel shows the findings of the note that you used last. "Go to line" shows the place in the note.
+- Prose checks each note that you open, and again about a second after an edit, also after an edit from another device. The panel shows the findings of the note that you used last. Below each message stand the words around the finding. "Go to line" shows the place in the note.
 - A dashed line marks each finding in the note. It is blue at first, and "Colour of the underlines" in the settings changes it. Rest the mouse pointer on it to open a card with the message and a button for each replacement. With a finger, tap on the line. A finding in the title, or one that crosses a link or a change of the format, has no line.
 - Prose checks each note in one language, English or German. It takes the language from the common words of the note, without the title. The panel shows it, and you can choose another one there. Your choice stays until you choose "Automatic". If the language is unclear, the panel asks, and only rules for all languages check the note.
 - Three commands are in the command palette: "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off". "Check this note" checks all open notes again. The panel has buttons for the first and the third.
@@ -33,7 +33,7 @@ There is nothing to install yet. The user guide grows with the plugin.
 
 - You can quiet a finding in the card, or in the panel behind "…". "Ignore here" hides one text of one rule in one line. "Always allow this word" hides each finding on exactly this text, in all notes. "Turn off this rule" stops the rule. Prose keeps the last 5,000 findings that you ignored.
 - Each group in the panel has three states: "off", "recommended" (the rules that are on in a new installation) and "all". "Off" also stops a rule that you turned on yourself. The list "Turned off" at the end of the panel shows each group and rule that you turned off. There you can turn it on again.
-- "Settings" in the panel shows all groups and rules, also those without a finding. Search for words of a rule, or open a group with "Show rules", and turn a rule on or off. A list shows 100 rules, and a button shows more. Below them are the limits, for example the number of commas that a sentence may have in each language, the language for notes whose language is unclear, and the words that you allowed. "Show ignored findings again" brings back each finding that you ignored, and you cannot undo it. A limit counts when you leave its field or press Enter. "Findings" goes back.
+- "Settings" in the panel shows all groups and rules, also those without a finding. Search for words of a rule, or open a group with "Show rules", and turn a rule on or off. A list shows 100 rules, and a button shows more. Below them are the limits, for example the number of commas that a sentence may have in each language, the language for notes whose language is unclear, and the words that you allowed. "Show again" beside an ignored finding brings back this one. "Show all ignored findings again" brings back each one, and you cannot undo it. A limit counts when you leave its field or press Enter. "Findings" goes back.
 
 ### Your own patterns
 

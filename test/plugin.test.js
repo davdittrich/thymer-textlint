@@ -10,6 +10,7 @@ test('an open note with a wordy phrase shows its finding in the panel, without a
   assert.equal(thymer.shows(), `My note | Checking | ${BUTTONS}`);
   await thymer.check();
   assert.equal(thymer.shows(), FINDING);
+  assert.deepEqual(thymer.places(), ['We do this in order to win.']);
   assert.deepEqual(thymer.seen, []);
 });
 
@@ -140,12 +141,14 @@ test('an edit of a closed note starts no check, one without a note checks the op
   const thymer = start(NOTE);
   await thymer.plugin.open();
   await thymer.check();
-  thymer.fire('lineitem.updated', edit('n2', false));
-  assert.equal(thymer.clock.timers.size, 0);
-  thymer.fire('lineitem.deleted', edit(null));
+  // One timer is always there: it ends the worker when it has rested.
   assert.equal(thymer.clock.timers.size, 1);
+  thymer.fire('lineitem.updated', edit('n2', false));
+  assert.equal(thymer.clock.timers.size, 1);
+  thymer.fire('lineitem.deleted', edit(null));
+  assert.equal(thymer.clock.timers.size, 2);
   thymer.fire('record.updated', { ...edit('n1'), trashed: true });
-  assert.deepEqual([thymer.clock.timers.size, thymer.shows()], [0, 'Open a note to check it. | Settings']);
+  assert.deepEqual([thymer.clock.timers.size, thymer.shows()], [1, 'Open a note to check it. | Settings']);
 });
 
 test('reads no note that its panel left without an event', async () => {

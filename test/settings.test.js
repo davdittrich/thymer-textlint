@@ -135,7 +135,7 @@ test('the language for undecided notes changes the note, without a message about
   assert.deepEqual([thymer.toasts, thymer.workers.length], [[], 1]);
 });
 
-test('an allowed word can go, and "Show ignored findings again" brings all of them back', async () => {
+test('an allowed word can go, and one ignored finding or all of them can come back', async () => {
   const thymer = await quietNote();
   thymer.press('…');
   thymer.press('Ignore here');
@@ -143,12 +143,20 @@ test('an allowed word can go, and "Show ignored findings again" brings all of th
   thymer.press('Always allow this word');
   assert.deepEqual(ids(thymer), ['l3']);
   await press(thymer, 'Settings');
-  assert.ok(thymer.shows().includes('| Allowed words (1) | in order to | Remove | Ignored findings (1) | Show ignored findings again |'));
+  assert.ok(thymer.shows().includes('| Allowed words (1) | in order to | Remove | Ignored findings (1) | Show all ignored findings again | in order to | Show again |'));
   await press(thymer, 'Remove');
   assert.deepEqual([ids(thymer), storedAs(thymer, 'allowed')], [['l2', 'l3'], '[]']);
-  await press(thymer, 'Show ignored findings again');
+  await press(thymer, 'Show again');
   assert.deepEqual([ids(thymer), storedAs(thymer, 'dismissed')], [['l1', 'l2', 'l3'], '[]']);
-  assert.ok(thymer.shows().includes('| Allowed words (0) | Ignored findings (0) | Show ignored findings again |'));
+  await press(thymer, 'Findings');
+  for (let i = 0; i < 2; i++) {
+    thymer.press('…');
+    thymer.press('Ignore here');
+  }
+  await press(thymer, 'Settings');
+  await press(thymer, 'Show all ignored findings again');
+  assert.deepEqual([ids(thymer), storedAs(thymer, 'dismissed')], [['l1', 'l2', 'l3'], '[]']);
+  assert.ok(thymer.shows().includes('| Allowed words (0) | Ignored findings (0) | Show all ignored findings again |'));
   assert.equal(thymer.workers.length, 1);
 });
 

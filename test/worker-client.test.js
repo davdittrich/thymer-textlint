@@ -93,6 +93,42 @@ test('configure() ends the worker and the open request, and the next request sta
   assert.deepEqual(await next, { n: 2, matches: {}, failed: [] });
 });
 
+test('a worker without work ends after five minutes, and the next request starts one with the same configuration', async () => {
+  const { client, workers, clock } = setup();
+  const ask = async (failed = []) => {
+    client.check(REQUEST);
+    await settle();
+    const worker = workers.at(-1);
+    worker.onmessage({ data: { n: worker.sent.at(-1).n, matches: {}, failed } });
+    await settle();
+  };
+  await ask();
+  clock.tick(299999);
+  await ask();
+  clock.tick(299999);
+  assert.deepEqual(workers.map((w) => w.ended), [false], 'a request starts the time again');
+  clock.tick(1);
+  assert.deepEqual([workers[0].ended, clock.timers.size], [true, 0]);
+  // The first edit wakes it, so also on a slow computer it is ready when the pause in typing ends.
+  client.wake();
+  client.wake();
+  await settle();
+  assert.deepEqual([workers.length, workers[1].sent], [2, [{ rules: 'r', own: [] }, { language: 'en', lines: [], n: 3 }]]);
+  workers[1].onmessage({ data: { n: 3, matches: {}, failed: [] } });
+  await settle();
+  // The panel says that a rule that failed stays off, and only the worker knows it.
+  await ask(['en.a']);
+  assert.deepEqual([workers.length, clock.timers.size], [2, 0]);
+  client.configure({ rules: 's', own: [] });
+  await ask();
+  assert.equal(clock.timers.size, 1);
+  client.wake();
+  await settle();
+  assert.equal(workers[2].sent.length, 2, 'a worker that runs needs no call');
+  client.stop();
+  assert.equal(clock.timers.size, 0);
+});
+
 test('stop() ends the worker and each request, and starts no new worker', async () => {
   const { client, workers, clock } = setup();
   const open = client.check(REQUEST);
@@ -129,7 +165,8 @@ test('an expression that hangs is left out and reported, and the same request go
   assert.deepEqual([workers.length, names(workers[1]), names(workers[2])], [3, ['own.2', 'own.3'], ['own.2']]);
   assert.deepEqual(workers[2].sent[1], { ...REQUEST, n: 3 });
   workers[2].onmessage({ data: { n: 3, matches: { l1: [] }, failed: [] } });
-  assert.deepEqual([await answer, offs.length, clock.timers.size], [{ n: 3, matches: { l1: [] }, failed: [] }, 2, 0]);
+  // The timer that is left ends the worker when it has rested.
+  assert.deepEqual([await answer, offs.length, clock.timers.size], [{ n: 3, matches: { l1: [] }, failed: [] }, 2, 1]);
 });
 
 test('a worker that crashes during an expression goes on without it', async () => {

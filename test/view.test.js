@@ -24,6 +24,12 @@ test('shows the note, its language, the number of findings, and each group with 
   assert.equal(text(root), `My note | English: 3 findings | ${BUTTONS} | Wordy phrases (2) | ${STATES} | First. | Go to line | … | Second. | Go to line | … | Weak and vague words (1) | ${STATES} | Third. | Go to line | …`);
 });
 
+test('a finding shows the words around it, with its own text in bold', () => {
+  const root = draw({ groups: [{ id: 'a', title: 'A', findings: [finding('F.', { around: ['We met ', ' <b>finish</b>…'] }), finding('G.', { around: ['', ''] })] }] });
+  assert.ok(text(root).endsWith('| F. | We met  | in fact |  <b>finish</b>… | Go to line | … | G. | Go to line | …'), text(root));
+  assert.deepEqual(all(root).filter((e) => e.tagName === 'B').map((e) => e.textContent), ['in fact']);
+});
+
 test('shows each state', () => {
   assert.equal(text(draw({ title: '', state: undefined })), 'Open a note to check it. | Settings');
   assert.equal(text(draw({ state: state('checking') })), `My note | English: checking | ${BUTTONS}`);
@@ -508,7 +514,7 @@ const RULES = [
 const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
 const GENERAL = { undecided: 'ask', updateNotice: false, languageTool: 'auto', underline: '#1a73e8' };
 const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: GENERAL, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', notice: '', waiting: false, failed: false, ...model }, actions);
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: GENERAL, own: [], ownState: 'recommended', allowed: [], dismissed: [], imported: '', notice: '', waiting: false, failed: false, ...model }, actions);
   return root;
 };
 const focusOf = (root) => root.getRootNode().activeElement;
@@ -659,11 +665,11 @@ test('a redraw of the settings keeps the field itself, so its focus, unsaved inp
 });
 
 test('a redraw keeps a list that did not change, so a click that first saves a limit still hits its button', () => {
-  const root = drawSettings({ allowed: ['x'], dismissed: 1 });
+  const root = drawSettings({ allowed: ['x'], dismissed: ['n1:l1:en.a:y'] });
   press(root, 'Show rules');
   const buttons = () => all(root).filter((e) => e.tagName === 'BUTTON');
   const before = buttons();
-  drawSettings({ allowed: ['x'], dismissed: 1, groups: structuredClone(RULES), limits: LIMITS.map((l) => ({ ...l, value: 9 })) }, none, root);
+  drawSettings({ allowed: ['x'], dismissed: ['n1:l1:en.a:y'], groups: structuredClone(RULES), limits: LIMITS.map((l) => ({ ...l, value: 9 })) }, none, root);
   assert.ok(before.length > 10 && buttons().every((e, i) => e === before[i]));
 });
 
@@ -725,20 +731,26 @@ test('the update notice is off or on, and the text beside it says what the reque
 
 test('each allowed word can go, the next one gets the focus, and the ignored findings can come back', () => {
   const calls = [];
-  const actions = { ...none, onDisallowWord: (...args) => calls.push(args), onShowIgnored: () => calls.push('ignored') };
-  const root = drawSettings({ allowed: ['in fact', '<b>very</b>'], dismissed: 2 }, actions);
-  assert.ok(text(root).includes('Allowed words (2) | in fact | Remove | <b>very</b> | Remove | Ignored findings (2) | Show ignored findings again | Export and import'), text(root));
+  const actions = { ...none, onDisallowWord: (...args) => calls.push(args), onShowIgnored: (key) => calls.push(['ignored', key]) };
+  const dismissed = ['n1:l1:en.a:in fact', 'n1:title:en.b:a: b'];
+  const root = drawSettings({ allowed: ['in fact', '<b>very</b>'], dismissed }, actions);
+  assert.ok(text(root).includes('Allowed words (2) | in fact | Remove | <b>very</b> | Remove | Ignored findings (2) | Show all ignored findings again | a: b | Show again | in fact | Show again | Export and import'), text(root));
   const remove = () => all(root).filter((e) => e.textContent === 'Remove');
   assert.equal(remove()[0].ariaLabel, 'Remove "in fact"');
   remove()[0].focus();
   remove()[0].click();
-  drawSettings({ allowed: ['<b>very</b>'], dismissed: 2 }, actions, root);
+  drawSettings({ allowed: ['<b>very</b>'], dismissed }, actions, root);
   assert.equal(focusOf(root), remove()[0]);
-  const again = () => all(root).find((e) => e.textContent === 'Show ignored findings again');
+  const one = all(root).find((e) => e.textContent === 'Show again');
+  assert.equal(one.ariaLabel, 'Show "a: b" again');
+  one.click();
+  const again = () => all(root).find((e) => e.textContent === 'Show all ignored findings again');
   again().focus();
   again().click();
-  assert.deepEqual(calls, [['in fact'], 'ignored']);
-  drawSettings({ allowed: ['<b>very</b>'], dismissed: 0 }, actions, root);
+  assert.deepEqual(calls, [['in fact'], ['ignored', dismissed[1]], ['ignored', undefined]]);
+  drawSettings({ allowed: ['<b>very</b>'], dismissed: Array.from({ length: 101 }, (_, i) => `n1:l1:en.a:text ${i}`) }, actions, root);
+  assert.ok(text(root).includes('Ignored findings (101) | Show all ignored findings again | The newest 100: | text 100 | Show again | text 99 |') && !text(root).includes('| text 0 |'));
+  drawSettings({ allowed: ['<b>very</b>'], dismissed: [] }, actions, root);
   assert.equal(again().disabled, true);
   // A button that is off cannot keep the focus, so the next one gets it.
   assert.equal(focusOf(root).textContent, 'Export settings');

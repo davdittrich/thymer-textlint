@@ -25,13 +25,13 @@ const ownForm = (own) => [own?.regex ? 'regex' : 'phrase', own?.text ?? '', own?
 /** @typedef {{ id: string, title: string, state: GroupState, rules: Rule[] }} RuleGroup */
 /** An entry of the list "Turned off". group: it is a group. groupOff: the group of the rule is off too. @typedef {{ id: string, title: string, group: boolean, groupOff?: boolean }} Off */
 /**
- * onJump: `lineId` null means the title. onList: asks for the rules again. onOwn: adds the pattern, or changes the one with its ID.
+ * onJump: `lineId` null means the title. onShowIgnored: without a key, all come back. onList: asks for the rules again. onOwn: adds the pattern, or changes the one with its ID.
  * @typedef {{ onJump(place: { lineId: string | null }): void, onCheckNow(): void, onGeneral(change: Partial<import('./store.js').Entries['general']>): void,
  *   onLanguage(choice: Choice): void, onFix(finding: import('./checker.js').Finding, replacement: string): void,
  *   onFixAll(picks: import('./checker.js').BulkPick[]): void, onRevert(): void,
  *   onIgnore(finding: import('./checker.js').Finding): void, onAllowWord(finding: import('./checker.js').Finding): void,
  *   onRule(id: string, on: boolean): void, onGroup(id: string, state: GroupState): void,
- *   onTab(tab: Tab): void, onLimit(name: string, value: number | string[]): void, onDisallowWord(word: string): void, onShowIgnored(): void,
+ *   onTab(tab: Tab): void, onLimit(name: string, value: number | string[]): void, onDisallowWord(word: string): void, onShowIgnored(key?: string): void,
  *   onList(): void, onOwn(own: import('./own.js').Own): void, onRemoveOwn(id: string): void, onExport(): void, onImport(text: string): void }} Actions
  */
 /** @typedef {'findings' | 'settings'} Tab */
@@ -107,6 +107,12 @@ function fixes(doc, finding, actions) {
   return (hasFix(finding) ? finding.replacements : []).map((r) => writing(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${serial([finding])} ${r}`, () => actions.onFix(finding, r)));
 }
 
+/** The finding in its words. @param {Document} doc @param {import('./checker.js').Finding} finding */
+function place(doc, { matchedText, around }) {
+  if (!around?.some((text) => text.trim())) return [];
+  return [el(doc, 'div', around[0], [el(doc, 'b', matchedText), el(doc, 'span', around[1])])];
+}
+
 /** What a bulk action does with a finding: the user made no choice, so it takes only a replacement that the engine marks as "first". @param {import('./checker.js').Finding} finding */
 const pick = (finding) => ({ finding, replacement: hasFix(finding) && finding.shortMessage === 'first' ? finding.replacements[0] : null });
 
@@ -145,7 +151,7 @@ function items(root, { id, findings }, actions) {
     let card = made.get(f);
     if (card?.actions !== actions) {
       const go = button(doc, 'Go to line', f, () => actions.onJump(f));
-      const li = el(doc, 'li', '', [el(doc, 'p', f.message), ...fixes(doc, f, actions), go]);
+      const li = el(doc, 'li', '', [el(doc, 'p', f.message), ...place(doc, f), ...fixes(doc, f, actions), go]);
       more(li, '…', f, `more ${serial([f])}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
       made.set(f, card = { actions, node: li, go });
     }
@@ -417,9 +423,9 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 }
 
 /**
- * groups: with their rules, or null while the worker did not send them. failed: it did not answer the last request for them, so `groups` can be those of before. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''. notice: the message of the last action, or ''. waiting: an action runs.
+ * groups: with their rules, or null while the worker did not send them. failed: it did not answer the last request for them, so `groups` can be those of before. limits: with their present values. own: the patterns of the user. dismissed: the keys of the ignored findings, from `dismissalKey` in checker.js, the newest last. imported: the answer to the last import, or ''. notice: the message of the last action, or ''. waiting: an action runs.
  * @typedef {{ notices: string[], groups: RuleGroup[] | null, failed: boolean, limits: { name: string, label: string, value: number | string[] }[],
- *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool' | 'underline'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string, notice: string, waiting: boolean }} SettingsModel
+ *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool' | 'underline'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: string[], imported: string, notice: string, waiting: boolean }} SettingsModel
  */
 
 /**
@@ -623,10 +629,21 @@ export function renderSettings(root, model, actions) {
         return el(doc, 'li', '', [el(doc, 'p', word), remove]);
       })),
     ]),
-    ...part('ignored', dismissed, () => {
-      const again = button(doc, 'Show ignored findings again', 'ignored', () => actions.onShowIgnored());
-      again.disabled = !dismissed;
-      return [el(doc, 'h3', `Ignored findings (${dismissed})`), again];
+    ...part('ignored', [dismissed.length, dismissed.slice(-STEP)], () => {
+      const again = button(doc, 'Show all ignored findings again', 'ignored', () => actions.onShowIgnored());
+      again.disabled = !dismissed.length;
+      return [
+        el(doc, 'h3', `Ignored findings (${dismissed.length})`),
+        // Before the list, so it keeps its place in the order of the controls when the list goes away.
+        again,
+        ...(dismissed.length > STEP ? [el(doc, 'p', `The newest ${STEP}:`)] : []),
+        el(doc, 'ul', '', dismissed.slice(-STEP).reverse().map((key) => {
+          const text = key.replace(/^(?:[^:]*:){3}/, '');
+          const one = button(doc, 'Show again', `ignored ${key}`, () => actions.onShowIgnored(key));
+          one.ariaLabel = `Show "${text}" again`;
+          return el(doc, 'li', '', [el(doc, 'p', text), one]);
+        })),
+      ];
     }),
     ...part('export', '', () => [
       el(doc, 'h3', 'Export and import'),
