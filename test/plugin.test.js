@@ -529,7 +529,7 @@ test('CUJ 5: a damaged entry is reset alone, and the panel says so until the rel
     await thymer.plugin.open();
     await thymer.check();
     assert.equal(thymer.shows(), `Prose could not read ${label}, so it reset them. | ${FINDING}`, label);
-    assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask","updateNotice":false,"languageTool":"auto"}' : '{"checking":true,"undecided":"de"}');
+    assert.equal(storage.getItem(general), damaged === general ? '{"checking":true,"undecided":"ask","updateNotice":false,"languageTool":"auto","underline":"#1a73e8"}' : '{"checking":true,"undecided":"de"}');
     assert.equal(storage.getItem(languages), damaged === languages ? '{}' : '{"n1":"en"}');
     thymer.restart();
     await thymer.check();
@@ -604,6 +604,8 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
   const { append } = body;
   body.append = (node) => { append(node); queueMicrotask(() => dom.mutate([{ type: 'childList', addedNodes: [node], removedNodes: [] }])); };
   doc.querySelector = (selector) => body.children.find((c) => `.${c.className}` === selector) ?? null;
+  const style = new Map();
+  doc.documentElement.style = { setProperty: (name, value) => style.set(name, value), removeProperty: (name) => style.delete(name) };
   const { createElement, createRange } = doc;
   doc.createRange = () => Object.assign(createRange(), { getBoundingClientRect() { return this.getClientRects()[0]; } });
   doc.createElement = (tag) => {
@@ -644,6 +646,8 @@ function startOnPage(notes, { at = { top: 400, bottom: 420 }, places = {}, highl
   doc.documentElement.dispatchEvent = (event) => doc.fire(event.type, { target: doc.documentElement, ...event });
   const page = {
     dom, place, drawNote, drawLine,
+    /** The colour that the page gives to the underlines, or undefined. */
+    colour: () => style.get('--prose-underline'),
     /** The underlined texts of a highlight. */
     marked: (name = 'prose-issue') => { thymer.clock.tick(0); return [...dom.highlights.get(name) ?? []].map(dom.rangeText); },
     /** Moves the pointer on the line. */
@@ -861,6 +865,39 @@ test('unload removes the underlines, the open card and each listener of the page
   const { doc, highlights, observers } = thymer.dom;
   assert.deepEqual([thymer.card(), [...highlights.keys()], observers.filter((o) => o.target).length, thymer.clock.timers.size], [null, [], 0, 0]);
   assert.deepEqual([doc, doc.defaultView, doc.documentElement].map((t) => t.listeners.length), [0, 0, 0]);
+});
+
+test('the page has the stored colour of the underlines, follows the settings and an import, and loses it at the end', async () => {
+  const COLOUR = 'Colour of the underlines';
+  for (const popovers of [true, false]) {
+    const thymer = startOnPage(NOTE, { popovers, storage: fakeStorage([['thymer-prose:ws1:general', '{"underline":"#aa00aa"}']]) });
+    assert.equal(thymer.colour(), '#aa00aa');
+    await thymer.plugin.open();
+    await press(thymer, 'Settings');
+    assert.equal(fieldOf(thymer, COLOUR).value, '#aa00aa');
+    await enter(thymer, COLOUR, '#008000');
+    assert.equal(thymer.colour(), '#008000');
+    thymer.restart();
+    assert.equal(thymer.colour(), '#008000');
+    const file = (underline) => JSON.stringify({ ...USED, general: { ...USED.general, underline } });
+    thymer.plugin.importAll(file('red'));
+    assert.equal(thymer.colour(), '#008000');
+    thymer.plugin.importAll(file('#112233'));
+    assert.deepEqual([thymer.colour(), JSON.parse(thymer.plugin.store.exportAll()).general.underline], ['#112233', '#112233']);
+    thymer.plugin.onUnload();
+    assert.equal(thymer.colour(), undefined);
+  }
+});
+
+test('after an import that the browser could not take back, the page has the colour that the store has', () => {
+  const storage = fakeStorage();
+  const { setItem } = storage;
+  let full = false;
+  const thymer = startOnPage(NOTE, { storage });
+  storage.setItem = (key, value) => { full ||= key.endsWith('dismissed'); if (full) throw new Error('QuotaExceededError'); setItem(key, value); };
+  storage.removeItem = storage.setItem;
+  thymer.plugin.importAll(JSON.stringify(USED));
+  assert.deepEqual([thymer.colour(), thymer.plugin.store.get('general').underline], ['#008000', '#008000']);
 });
 
 const TIP = 'Ctrl+Z does not undo it reliably. Use "Revert last change".';
@@ -1442,7 +1479,7 @@ test('the language for undecided notes changes the note, without a message about
   assert.match(thymer.shows(), /^My note \| Undecided language/);
   await press(thymer, 'Settings');
   await enter(thymer, 'Language for undecided notes', 'de');
-  assert.equal(storedAs(thymer, 'general'), '{"checking":true,"undecided":"de","updateNotice":false,"languageTool":"auto"}');
+  assert.equal(storedAs(thymer, 'general'), '{"checking":true,"undecided":"de","updateNotice":false,"languageTool":"auto","underline":"#1a73e8"}');
   await press(thymer, 'Findings');
   assert.match(thymer.shows(), /^My note \| German: 0 findings/);
   assert.deepEqual([thymer.toasts, thymer.workers.length], [[], 1]);
@@ -1654,7 +1691,7 @@ const importText = async (thymer, words) => {
 };
 /** The settings of the user, as in the file. */
 const USED = {
-  general: { checking: true, undecided: 'de', updateNotice: false, languageTool: 'off' }, languages: { n1: 'en' }, rules: { state: { 'en.in-order-to': false } },
+  general: { checking: true, undecided: 'de', updateNotice: false, languageTool: 'off', underline: '#008000' }, languages: { n1: 'en' }, rules: { state: { 'en.in-order-to': false } },
   own: [{ id: 'own.00000000', text: 'plain', regex: false, fix: '', message: '<img src=x onerror=alert(1)>', language: 'any', off: false }], allowed: ['<b>very</b>'], dismissed: ['n1:l9:own.00000000:plain'],
 };
 
@@ -1756,7 +1793,7 @@ test('a file that arrives after the plugin ended changes nothing', async () => {
 });
 
 const ADDRESS = 'https://raw.githubusercontent.com/davdittrich/thymer-textlint/main/thymer-plugin.json';
-const NOTICE_ON = '{"checking":true,"undecided":"ask","updateNotice":true,"languageTool":"auto"}';
+const NOTICE_ON = '{"checking":true,"undecided":"ask","updateNotice":true,"languageTool":"auto","underline":"#1a73e8"}';
 /** Starts Prose with this installed version while the public file has `published`. Gives the messages and the requests. */
 async function startWith(published, { installed, general = NOTICE_ON, answer = async () => ({ ok: true, json: async () => ({ version: published }) }) } = {}) {
   const requests = [];

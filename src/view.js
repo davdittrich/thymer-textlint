@@ -391,7 +391,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
 /**
  * groups: with their rules, or null while the worker did not send them. limits: with their present values. own: the patterns of the user. dismissed: the number of ignored findings. imported: the answer to the last import, or ''.
  * @typedef {{ notices: string[], groups: RuleGroup[] | null, limits: { name: string, label: string, value: number | string[] }[],
- *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
+ *   general: Pick<import('./store.js').Entries['general'], 'undecided' | 'updateNotice' | 'languageTool' | 'underline'>, own: import('./own.js').Own[], ownState: GroupState, allowed: string[], dismissed: number, imported: string }} SettingsModel
  */
 
 /**
@@ -484,6 +484,13 @@ export function renderSettings(root, model, actions) {
     input.addEventListener('change', () => actions.onGeneral({ undecided: /** @type {'ask' | 'en' | 'de'} */ (input.value) }));
     return input;
   });
+  // The browser gives the colour in small letters, and a file can have capital ones.
+  const underline = field('Colour of the underlines', model.general.underline.toLowerCase(), () => {
+    const input = /** @type {HTMLInputElement} */ (el(doc, 'input'));
+    input.type = 'color';
+    input.addEventListener('change', () => actions.onGeneral({ underline: input.value }));
+    return input;
+  });
   const languageTool = field(LT_LABEL, model.general.languageTool, () => ltChoice(doc, actions));
   const update = field('Look for a newer version at each start', model.general.updateNotice ? 'on' : 'off', () => {
     const input = select(doc, { off: 'Off', on: 'On' });
@@ -539,6 +546,8 @@ export function renderSettings(root, model, actions) {
     ...limits,
     ...part('language', '', () => [el(doc, 'h3', 'Language')]),
     undecided.label,
+    ...part('underline', '', () => [el(doc, 'h3', 'Underlines')]),
+    underline.label,
     ...part('languagetool', '', () => [
       el(doc, 'h3', 'LanguageTool'),
       el(doc, 'p', 'With "Automatic", Prose turns these rules off while the plugin LanguageTool runs, and on again when it stops.'),

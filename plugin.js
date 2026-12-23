@@ -11,6 +11,8 @@ import { createWriter, IDLE_MS } from './src/writer.js';
 
 const PANEL = 'prose-panel';
 const HIGHLIGHT = 'prose-issue';
+/** The variable of plugin.css for the colour of the underlines. */
+const COLOUR = '--prose-underline';
 /** Our card opens this much after LT's, in ms. */
 const LATER_MS = 50;
 /** The least room for our card beside LT's, and the gap that LT's code leaves at the edge of the window, in pixels. */
@@ -110,6 +112,8 @@ function createUnderlines(actions) {
       refresh('follow');
     },
   });
+  const page = document.documentElement;
+  const paint = (/** @type {string} */ colour) => page.style.setProperty(COLOUR, colour);
   // A scroll event does not bubble, so this listens in the capture phase.
   document.addEventListener('scroll', later, true);
   window.addEventListener('resize', later);
@@ -117,10 +121,10 @@ function createUnderlines(actions) {
     document.removeEventListener('scroll', later, true);
     window.removeEventListener('resize', later);
     cancelAnimationFrame(frame);
+    page.style.removeProperty(COLOUR);
     marks.stop();
   };
-  if (typeof document.body.showPopover !== 'function') return { set: marks.set, stop };
-  const page = document.documentElement;
+  if (typeof document.body.showPopover !== 'function') return { set: marks.set, paint, stop };
   // LT's code ignores a finger. A tap becomes a resting pointer, but on the page and not on the word, so only our `at` finds the word.
   const onTap = (/** @type {MouseEvent} */ e) => {
     const { target, clientX, clientY } = e;
@@ -167,6 +171,7 @@ function createUnderlines(actions) {
   observer.observe(document.body, { childList: true });
   return {
     set: marks.set,
+    paint,
     stop() {
       document.removeEventListener('click', onTap, true);
       document.removeEventListener('pointerleave', onLift, true);
@@ -244,6 +249,7 @@ export class Plugin extends AppPlugin {
     this.watchLt();
     this.configure();
     if (globalThis.CSS?.highlights) this.underlines = createUnderlines(this.actions);
+    this.paint();
     this.checker = createChecker({
       read: (id) => this.read(id),
       check: this.client.check,
@@ -382,9 +388,15 @@ export class Plugin extends AppPlugin {
     if (this.tab === 'settings') this.render();
   }
 
+  /** Gives the underlines the colour of the settings. */
+  paint() {
+    if (this.store) this.underlines?.paint(this.store.get('general').underline);
+  }
+
   /** Saves a general setting. @param {Partial<Entries['general']>} change */
   general(change) {
     this.save('general', (old) => ({ ...old, ...change }));
+    if ('underline' in change) this.paint();
     if ('undecided' in change) this.checker?.refresh();
     if ('checking' in change) this.toast(`Checking is ${change.checking ? 'on' : 'off'} in this browser.`);
     if ('checking' in change || 'languageTool' in change) this.checkNow();
@@ -431,6 +443,8 @@ export class Plugin extends AppPlugin {
   importAll(text) {
     if (this.unloaded || !this.store) return;
     const result = this.store.importAll(text);
+    // Also after an error: the browser can keep a part of the file.
+    this.paint();
     if ('ok' in result) {
       this.imported = 'Prose imported all settings.';
       for (const old of [this.reset, this.unsaved, this.stoppedOwn]) old.clear();

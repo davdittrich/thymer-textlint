@@ -8,12 +8,12 @@ export const LT_CHOICES = { auto: 'Automatic', on: 'Always on', off: 'Always off
 
 /**
  * languageTool: the rules that LanguageTool also reports are off while it runs, always on, or always off.
- * undecided: the language of a note that has too few common words. updateNotice: look for a newer version at each start. languages: what the user chose, by note ID.
+ * undecided: the language of a note that has too few common words. updateNotice: look for a newer version at each start. underline: the colour of the underlines, as #rrggbb. languages: what the user chose, by note ID.
  * state: what the user chose for a rule or a group, by its ID. An absent one is as delivered. limits: those that the user changed. allowed: a finding on exactly this text is hidden, but not one on a whole sentence, section or note.
  * own: the patterns of the user.
  * dismissed: the keys of hidden findings, from `dismissalKey` in checker.js.
  * @typedef {{
- *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de', updateNotice: boolean, languageTool: keyof typeof LT_CHOICES },
+ *   general: { checking: boolean, undecided: 'ask' | 'en' | 'de', updateNotice: boolean, languageTool: keyof typeof LT_CHOICES, underline: string },
  *   languages: Record<string, 'en' | 'de'>,
  *   rules: { state: Record<string, boolean>, limits?: Partial<import('./limits.js').Limits> },
  *   own: import('./own.js').Own[],
@@ -23,7 +23,7 @@ export const LT_CHOICES = { auto: 'Automatic', on: 'Always on', off: 'Always off
  */
 
 /** @type {Entries} */
-const FIRST = { general: { checking: true, undecided: 'ask', updateNotice: false, languageTool: 'auto' }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
+const FIRST = { general: { checking: true, undecided: 'ask', updateNotice: false, languageTool: 'auto', underline: '#1a73e8' }, languages: {}, rules: { state: {} }, own: [], allowed: [], dismissed: [] };
 const NAMES = /** @type {(keyof Entries)[]} */ (Object.keys(FIRST));
 /** So many dismissals stay. The oldest goes first. */
 const DISMISSALS = 5000;
@@ -44,11 +44,14 @@ function damaged(value, isGood) {
 /** @param {string | undefined} key */
 const named = (key) => (key === undefined ? null : `"${key}"`);
 const isText = (/** @type {unknown} */ value) => typeof value === 'string';
+/** The value goes into a style of the page, and an import can come from anybody. @param {unknown} value */
+const isColour = (value) => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 /** The general settings that are not on or off. @type {Record<string, unknown[]>} */
 const CHOICES = { undecided: ['ask', 'en', 'de'], languageTool: Object.keys(LT_CHOICES) };
 /** The name of the first damaged item of a stored list, or of a stored object together with the first values, or null. @type {{ [K in keyof Entries]: (value: any) => string | null }} */
 const DAMAGE = {
-  general: ({ checking, undecided, updateNotice, languageTool }) => damaged({ checking, undecided, updateNotice, languageTool }, (value, key) => (CHOICES[key] ?? [true, false]).includes(value)),
+  general: ({ checking, undecided, updateNotice, languageTool, underline }) => damaged({ checking, undecided, updateNotice, languageTool }, (value, key) => (CHOICES[key] ?? [true, false]).includes(value))
+    ?? damaged({ underline }, isColour),
   languages: (value) => damaged(value, (language) => language === 'en' || language === 'de'),
   rules: ({ state, limits = {} }) => damaged({ state, limits }, isMap) ?? damaged(state, (on) => typeof on === 'boolean')
     // A later version can have more limits, also other than numbers.

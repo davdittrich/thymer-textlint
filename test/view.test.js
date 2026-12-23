@@ -423,8 +423,9 @@ const RULES = [
   { id: 'sections', title: 'Empty sections', state: 'off', rules: [{ id: 'any.empty', title: 'This section is empty.', on: false }] },
 ];
 const LIMITS = [{ name: 'commasEn', label: 'Commas in an English sentence', value: 4 }, { name: 'commasDe', label: 'Commas in a German sentence', value: 6 }];
+const GENERAL = { undecided: 'ask', updateNotice: false, languageTool: 'auto', underline: '#1a73e8' };
 const drawSettings = (model, actions = none, root = fakeDocument().createElement('div')) => {
-  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: { undecided: 'ask', updateNotice: false, languageTool: 'auto' }, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
+  renderSettings(root, { notices: [], groups: RULES, limits: LIMITS, general: GENERAL, own: [], ownState: 'recommended', allowed: [], dismissed: 0, imported: '', ...model }, actions);
   return root;
 };
 const focusOf = (root) => root.getRootNode().activeElement;
@@ -555,7 +556,7 @@ test('a redraw of the settings keeps the field itself, so its focus, unsaved inp
   const root = drawSettings();
   const labelsOf = () => all(root).filter((e) => e.tagName === 'LABEL');
   const before = labelsOf();
-  assert.equal(before.length, 12);
+  assert.equal(before.length, 13);
   const [query, first, second] = before.map((e) => e.children[0]);
   const moved = [];
   const { insertBefore } = root;
@@ -564,7 +565,7 @@ test('a redraw of the settings keeps the field itself, so its focus, unsaved inp
   first.value = '12';
   query.value = 'order';
   // The value of the store changed in both, and the user typed only in the first one.
-  drawSettings({ notices: ['New.'], groups: null, limits: LIMITS.map((l) => ({ ...l, value: 9 })), allowed: ['x'], general: { undecided: 'de' } }, none, root);
+  drawSettings({ notices: ['New.'], groups: null, limits: LIMITS.map((l) => ({ ...l, value: 9 })), allowed: ['x'], general: { ...GENERAL, undecided: 'de' } }, none, root);
   assert.ok(labelsOf().every((e, i) => e === before[i]) && !moved.some((e) => before.includes(e)));
   assert.deepEqual([focusOf(root) === first, first.value, second.value, query.value], [true, '12', '9', 'order']);
   assert.equal(field(root, 'Language for undecided notes').value, 'de');
@@ -585,7 +586,7 @@ test('a redraw keeps a list that did not change, so a click that first saves a l
 
 test('the language for undecided notes is a list with three choices', () => {
   const calls = [];
-  const select = field(drawSettings({ general: { undecided: 'en' } }, { ...none, onGeneral: (change) => calls.push(change) }), 'Language for undecided notes');
+  const select = field(drawSettings({ general: { ...GENERAL, undecided: 'en' } }, { ...none, onGeneral: (change) => calls.push(change) }), 'Language for undecided notes');
   assert.deepEqual([select.value, select.children.map((o) => [o.value, o.textContent])], ['en', [['ask', 'Ask'], ['en', 'English'], ['de', 'German']]]);
   select.value = 'de';
   select.listeners.change();
@@ -601,7 +602,7 @@ test('the setting for the rules of LanguageTool has three choices, in the settin
   assert.ok(text(root).includes(`${LABEL} are off, because LT is active. | Automatic | Always on | Always off | Settings`));
   const beside = all(root).filter((e) => e.tagName === 'SELECT')[1];
   assert.deepEqual([beside.ariaLabel, beside.value], [LABEL, 'auto']);
-  const inTab = field(drawSettings({ general: { undecided: 'ask', updateNotice: false, languageTool: 'off' } }, actions), LABEL);
+  const inTab = field(drawSettings({ general: { ...GENERAL, languageTool: 'off' } }, actions), LABEL);
   assert.equal(inTab.value, 'off');
   for (const select of [beside, inTab]) {
     assert.deepEqual(select.children.map((o) => [o.value, o.textContent]), [['auto', 'Automatic'], ['on', 'Always on'], ['off', 'Always off']]);
@@ -625,6 +626,16 @@ test('a rule that is off beside LanguageTool says so, and cannot be turned on al
   assert.equal(button.disabled, true);
 });
 
+test('the colour of the underlines is the colour field of the browser, and follows the store also in capital letters', () => {
+  const calls = [];
+  const root = drawSettings({ general: { ...GENERAL, underline: '#AA00AA' } }, { ...none, onGeneral: (change) => calls.push(change) });
+  const input = field(root, 'Colour of the underlines');
+  assert.deepEqual([input.type, input.value], ['color', '#aa00aa']);
+  input.value = '#008000';
+  input.listeners.change();
+  assert.deepEqual(calls, [{ underline: '#008000' }]);
+});
+
 test('the update notice is off or on, and the text beside it says what the request holds', () => {
   const calls = [];
   const root = drawSettings({}, { ...none, onGeneral: (change) => calls.push(change) });
@@ -636,7 +647,7 @@ test('the update notice is off or on, and the text beside it says what the reque
     select.listeners.change();
   }
   assert.deepEqual(calls, [{ updateNotice: true }, { updateNotice: false }]);
-  assert.equal(field(drawSettings({ general: { undecided: 'ask', updateNotice: true } }), 'Look for a newer version at each start').value, 'on');
+  assert.equal(field(drawSettings({ general: { ...GENERAL, updateNotice: true } }), 'Look for a newer version at each start').value, 'on');
 });
 
 test('each allowed word can go, the next one gets the focus, and the ignored findings can come back', () => {

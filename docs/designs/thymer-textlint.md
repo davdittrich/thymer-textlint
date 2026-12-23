@@ -439,7 +439,7 @@ Empty section  2   (advice)      [off | RECOMMENDED | all]
 - A second tab holds:
   - all groups and rules with a search field. Groups start closed, and a list shows at most 100 rules at a time. The worker sends the list of rules, so the page does not read the rule files
   - the limits, own words and patterns, and the allowed words
-  - the setting "Rules that LanguageTool also reports", the language for undecided notes, and the update notice
+  - the setting "Rules that LanguageTool also reports", the language for undecided notes, the colour of the underlines, and the update notice
   - the button "Show ignored findings again", which removes all dismissals
   - export and import
 - The settings tab and an import refuse a pattern that the engine cannot use, and say why. Examples are an expression that JavaScript cannot read, `\W` inside brackets, and `*` alone.
@@ -1209,7 +1209,7 @@ createStore(storage, workspaceId, onReset)  // onReset(name): a damaged entry wa
 
 | Entry | Shape |
 | --- | --- |
-| `general` | `{ checking: true, languageTool: "auto", undecided: "ask", updateNotice: false }`. `languageTool` is `auto`, `on` or `off`. `undecided` is `ask`, `en` or `de` |
+| `general` | `{ checking: true, languageTool: "auto", undecided: "ask", updateNotice: false, underline: "#1a73e8" }`. `languageTool` is `auto`, `on` or `off`. `undecided` is `ask`, `en` or `de`. `underline` is a colour of six hex digits |
 | `rules` | `{ state: { "<rule or group ID>": false }, limits: { commasEn: 4 } }`. A group has `false`, `true` or no entry, a rule the same. An absent ID means "as delivered" |
 | `own` | `[{ id, text, regex, fix, message, language, off }]` |
 | `allowed` | `["word"]`: a finding on exactly this text is hidden, but not one on a whole sentence, section or note |
@@ -1344,7 +1344,7 @@ All files are new, except `docs/probe-results.md`. In the column "Stage", 5 mean
 | `src/writer.js` | 3, 4 | As above. Several lines in stage 4 |
 | `plugin.js` | 1 to 6 | The plugin class. The commands "Prose: Check this note", "Prose: Open panel" and "Prose: Turn checking on or off" in stage 1. The revert lists in stage 3. Card adapters and observer in stage 2, the switch for LT in stage 6 |
 | `src/panel.css` | 1, 5a | Styles of the panel in stage 1, and of the settings tab in stage 5a. The build puts them into the bundle |
-| `plugin.css` | 1, 2 | An empty file in stage 1, because the manifest names it. In stage 2, the dashed underline in the blue `#1a73e8`, and the card. The red wavy line belongs to LT. `.prose-card` needs the rules of LT's `.lt-card` for position and size, with `margin: 0`, `box-sizing`, `max-width` and `overflow-y` |
+| `plugin.css` | 1, 2 | An empty file in stage 1, because the manifest names it. In stage 2, the dashed underline, and the card. The colour is the variable `--prose-underline`, which `plugin.js` sets on the page from the settings and removes at the unload. The first colour is the blue `#1a73e8`. The red wavy line belongs to LT. `.prose-card` needs the rules of LT's `.lt-card` for position and size, with `margin: 0`, `box-sizing`, `max-width` and `overflow-y` |
 | `dist/plugin.js` | 1 to 6 | Committed bundle |
 | `docs/probe-results.md` | 0 to 6 | The results of the trials |
 
