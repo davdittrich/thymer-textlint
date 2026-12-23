@@ -200,7 +200,7 @@ const VERY_SAME = /^(?:the|this|that|my|your|his|her|its|our|their)$/i;
 
 /** Verb forms after which "must" cannot stand: "do", "to", a negation or a modal verb. */
 const NO_MUST = /^(?:do|does|did|to|not|n['’]t|can|cannot|could|may|might|must|shall|should|will|would|['’](?:ll|d))$/i;
-/** Quantity words that cannot stand after "a". */
+/** Quantity words that cannot stand after "a". After "an" they stay, because LanguageTool wants "enough" for "an abundance". */
 const QUANTITY = /^(?:least|most|fewest|greatest|largest|smallest|many|enough|plenty)\b/i;
 
 /**
@@ -237,7 +237,7 @@ function safe(fix, words, first, last, language) {
   let article = first - 1;
   while (/^["“'‘([]$/.test(words[article]?.text)) article--;
   if (!/^an?$/i.test(words[article]?.text)) return true;
-  if (QUANTITY.test(fix)) return false;
+  if (/^a$/i.test(words[article].text) && QUANTITY.test(fix)) return false;
   const word = words.slice(last + 1).find(isWordOrLink);
   const next = fix || (word && !isLink(word) && word.text);
   return Boolean(next) && VOWEL.test(words[first].text) === VOWEL.test(/** @type {string} */ (next));
