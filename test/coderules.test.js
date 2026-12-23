@@ -4,6 +4,7 @@ import { commaCount, emptySection, repeatedWord, unmatchedPair } from '../src/co
 import * as german from '../src/coderules/de.js';
 import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, readabilitySlopless, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import * as slop from '../src/coderules/slop.js';
+import * as slopless from '../src/coderules/slopless.js';
 import { FIRST } from '../src/limits.js';
 
 /** The marked texts, each with its place in the line. */
@@ -658,4 +659,209 @@ test('humanizer-de 43: the other invisible characters, but not those of a flag o
   assert.deepEqual(found(`Der Hafen${tags('abc')} ist alt.`), [`Hafen${tags('abc')}`]);
   assert.deepEqual(found('Der Ha\uFE0Ffen ist alt.'), ['Ha\uFE0Ffen']);
   assert.deepEqual(found(`\u{1F3F4}${tags('gbsct')}\u{E007F} und \u2764\uFE0F und 1\uFE0F\u20E3 und 10\u00A0Euro`), []);
+});
+
+// slopless ships no tests. These cases come from its messages, its lists and its numbers.
+
+test('slopless em-dashes: each dash without spaces', () => {
+  const found = marks(slopless.emDashes, 'en');
+  assert.deepEqual(found('We won—at last—and left.'), [[6, '—'], [14, '—']]);
+  for (const text of ['We won — at last.', 'We won –at last.', '— a list']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless exclamation-density: two marks in a line', () => {
+  const found = marks(slopless.exclamationDensity, 'en');
+  assert.deepEqual(found('Go! Now! Fast!'), [[2, '!']]);
+  assert.deepEqual(found('Go! Now.'), []);
+});
+
+test('slopless hidden-unicode-controls: the word with the character, but no emoji', () => {
+  const found = inLine(slopless.hiddenCharacters);
+  for (const code of [0xAD, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2060, 0x2066, 0x2067, 0x2068, 0x2069, 0xFEFF]) assert.deepEqual(found(`The har${String.fromCodePoint(code)}bour is old.`).length, 1, code.toString(16));
+  assert.deepEqual(found('A \u{1F468}\u200D\u{1F469}\u200D\u{1F467} and 10\u00A0km.'), []);
+});
+
+test('slopless smart-quotes: one finding in each sentence with a curly mark', () => {
+  const found = marks(slopless.curlyQuotes, 'en');
+  assert.deepEqual(found('We say “yes” and “no”. It’s old. It is "new".'), [[7, '“'], [25, '’']]);
+  assert.deepEqual(found('It\'s a "test".'), []);
+});
+
+test('slopless paragraph-length: seven sentences', () => {
+  const found = inLine(slopless.paragraphSentences);
+  assert.deepEqual(found('We go. '.repeat(7)), ['We']);
+  assert.deepEqual(found('We go. '.repeat(6)), []);
+});
+
+test('slopless word-repetition: six uses of a word with four letters, but not "that"', () => {
+  const found = marks(slopless.wordRepetition, 'en');
+  assert.deepEqual(found(`A ${'harbour '.repeat(5)}Harbour.`), [[2, 'harbour']]);
+  for (const word of ['harbour ', 'that ', 'the ']) assert.deepEqual(found(word.repeat(word === 'harbour ' ? 5 : 6)), [], word);
+});
+
+test('slopless sentence-case: three words with a capital in a heading of level 1 or 2', () => {
+  assert.deepEqual(placesIn(slopless.sentenceCase, '# How Good Teams Work', 'How Good Teams Work'), [['l0', 'How']]);
+  assert.deepEqual(placesIn(slopless.sentenceCase, '# How Good Teams work', '# The API and JSON and HTTP', '# How good teams work'), []);
+  const deep = note('# How Good Teams Work').map((line) => ({ ...line, level: 3 }));
+  assert.deepEqual(places(slopless.sentenceCase, deep), []);
+});
+
+test('slopless colon-dramatic: a short reveal after one of ten markers', () => {
+  const found = inLine(slopless.colonReveal);
+  assert.deepEqual(found('Then the lesson is clear: ship it now. We did.'), ['ship it now']);
+  assert.deepEqual(found('And then it hit me: "Wait until 9 a.m. today."'), ['"Wait until 9 a.m']);
+  for (const text of ['The truth is: one two three four five six.', 'The truth is: apples, pears.', 'We need this: ship it.', 'The truth is: ', 'The truth is://x']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless fake-timestamps: a clock time without a date', () => {
+  const found = inLine(slopless.clockTimes);
+  assert.deepEqual(found('At 3:47 AM the server fell. At 4:10pm and 5:10pm it ran.'), ['3:47 AM', '4:10pm']);
+  for (const text of ['On Monday at 3:47 AM it fell.', 'Sent: 3:47 AM', 'It fell in 2024 at 3:47 AM.', 'At 15:47 it fell.', 'A ratio of 3:47 amazed us.']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless artifact-placeholders: eight texts and two citation marks, but not in double quotes', () => {
+  const found = inLine(slopless.placeholders);
+  for (const text of ['oai_citation', 'sandbox:/mnt/data/', 'utm_source=chatgpt.com', 'utm_source=openai', '[CITATION NEEDED]', '[insert text]', '[PLACEHOLDER]', 'Lorem ipsum', ':contentReference[oaicite:2]{index=2}', '[oaicite:3]']) assert.deepEqual(found(`We know it ${text} now.`), [text]);
+  for (const text of ['The text "Lorem ipsum" is old.', 'He says “[PLACEHOLDER]”.', 'A placeholder for a citation.']) assert.deepEqual(found(text), [], text);
+  assert.deepEqual(found('A 5" pipe with [PLACEHOLDER].'), ['[PLACEHOLDER]'], 'a mark without a partner');
+});
+
+test('slopless actually-overuse and quietly-overuse: two uses in the paragraphs of a note', () => {
+  assert.deepEqual(placesIn(slopless.actuallyOveruse, 'It actually works.', 'Actually, no.'), [['l0', 'actually'], ['l1', 'Actually']]);
+  assert.deepEqual(placesIn(slopless.actuallyOveruse, '# It actually works', 'Actually, no.'), []);
+  assert.deepEqual(placesIn(slopless.quietlyOveruse, 'It quietly works.', 'They left quietly.'), [['l0', 'quietly']]);
+  assert.deepEqual(placesIn(slopless.quietlyOveruse, 'It quietly works.', 'They left.'), []);
+  assert.deepEqual(placesIn(slopless.quietlyOveruse, 'It quietly works quietly.', 'word '.repeat(1996)), [], 'one in 1,000 words');
+});
+
+test('slopless hedge-stacking: two of eight words in one sentence', () => {
+  const found = inLine(slopless.hedgePair);
+  assert.deepEqual(found('We go. It might possibly work.'), ['It']);
+  assert.deepEqual(found('It might work. Perhaps not.'), []);
+});
+
+test('slopless llm-vocabulary, its density rule and simplicity: some words close together', () => {
+  for (const [rule, least, words] of [[slopless.stockWords, 3, ['delve', 'vibrant', 'tapestry']], [slopless.stockWordsDensity, 4, ['holistic', 'nuanced', 'synergies', 'seamless']], [slopless.complexWords, 2, ['utilize', 'numerous']]]) {
+    const found = inLine(rule);
+    assert.deepEqual(found(`We ${words.join(' and ')}.`), [words[0]]);
+    assert.deepEqual(found(`We ${words.slice(1).join(' and ')}.`), [], `${least - 1}`);
+    const long = `${'Go '.repeat(80)}on.`;
+    assert.deepEqual(found(`${long} We ${words[0]}. We ${words.slice(1).join(' and ')} now.`), [words[0]], 'in some sentences of a long line');
+    assert.deepEqual(found(`We ${words[0]}. ${long} ${long} We ${words.slice(1).join(' and ')} now.`), [], 'far from each other');
+  }
+});
+
+test('slopless llm-vocabulary: a sentence about the word, or about its literal field, does not count', () => {
+  const found = inLine(slopless.stockWords);
+  assert.deepEqual(found('Press the key. A vibrant realm.'), []);
+  assert.deepEqual(found('The key is a vibrant realm.'), ['key']);
+  assert.deepEqual(found('The detector finds delve and vibrant and realm.'), []);
+  assert.deepEqual(found('A style guide lists delve and vibrant and realm.'), []);
+  assert.deepEqual(found('The peacock boasts feathers in a vibrant realm.'), []);
+});
+
+test('slopless response-wrapper: 17 starts, 9 phrases, and the frames for ability and limits', () => {
+  const found = inLine(slopless.responseWrapper);
+  for (const text of ['Great question! Now we go.', 'However, feel free to ask.', 'We can go. Let’s break this down.', 'This is not an exhaustive list.', 'Ask me: is there anything else I can help with?', 'I can offer some general suggestions.',
+    'I cannot provide real-time information.', 'I don\'t have medical expertise.', 'But I can\'t give personalized advice.', 'I do not have the ability to provide a diagnosis.', 'I cannot diagnose this.']) assert.equal(found(text).length, 1, text);
+  for (const text of ['A great question helps.', 'Feel free to asking.', 'I can offer a room.', 'I cannot provide a boat.', 'He says "great question" often.', 'We cannot provide information.']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless summative-closer: a sentence with one of 37 starts, but not with a reason or a number', () => {
+  const found = inLine(slopless.summativeCloser);
+  assert.deepEqual(found('We won. Ultimately, in conclusion, it works. And that’s what makes it good.'), ['Ultimately', 'And']);
+  for (const text of ['At the end of the day, we go.', 'The takeaway here is hope.', 'When all is said and done, we go.', 'What it all comes down to is hope.']) assert.equal(found(text).length, 1, text);
+  for (const text of ['In summary, it fell because of rain.', 'In summary: it fell.', 'All in all, 3 fell.', 'In short, it works.', 'The point is where we go: north.']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless formulaic-challenges: a concession, and a recovery in one of the next four sentences', () => {
+  const found = inLine(slopless.formulaicChallenge);
+  const challenge = 'Despite its growth, the city faces several challenges.';
+  assert.deepEqual(found(`It is old. ${challenge} It waits. Looking ahead, continued investment helps.`), ['Despite']);
+  assert.deepEqual(found('Although its success is not without its challenges, it stays. Nevertheless, the future is open.'), ['Although']);
+  for (const text of [challenge, `${challenge} ${'It waits. '.repeat(4)}Looking ahead, continued investment helps.`, 'Despite its growth, the city faces 3 significant challenges. Yet the future is open.', 'Despite rain, the city faces several challenges. Yet the future is open.']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless false-question: the last sentence of a section', () => {
+  const found = (...texts) => placesIn(slopless.falseQuestion, ...texts);
+  assert.deepEqual(found('We go. Isn’t that the whole point?', '# Next', 'Are those not our goals?', ''), [['l0', 'Isn’t'], ['l2', 'Are']]);
+  assert.deepEqual(found('And isn\'t that what we all want?'), [['l0', 'And']]);
+  assert.deepEqual(found('Isn\'t that the point? The report answers it.'), []);
+  assert.deepEqual(found('Isn\'t that the point?', 'The report answers it.'), []);
+  assert.deepEqual(found('Is that the point?', '# Isn\'t that the point?'), []);
+});
+
+test('slopless affirmation-closers: a closer at the end of a section, or a formula anywhere', () => {
+  const found = (...texts) => placesIn(slopless.affirmationClosers, ...texts);
+  assert.deepEqual(found('We go, and that\'s the key.', '# Next', 'Rest: that’s what matters.'), [['l0', 'We'], ['l2', 'Rest']]);
+  assert.deepEqual(found('That\'s the real shift. We go on.', 'That is the good stuff!', 'We go.'), [['l0', 'That\'s'], ['l1', 'That']]);
+  for (const text of ['We rest: that\'s what matters. We go.', 'That\'s the point where the road ends today.', 'That\'s the monkey. We go.']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless boilerplate-conclusion: most frames only in the last three sentences of a note', () => {
+  const found = (...texts) => placesIn(slopless.boilerplateConclusion, ...texts).map(([id]) => id);
+  for (const text of ['Ultimately, this is the point of it.', 'The real lesson is patience.', 'The most important step comes now.', 'Decades of research support us.', 'Rest is not a luxury.']) {
+    assert.deepEqual(found('We go.', text, 'One.', 'Two.'), ['l1'], text);
+    assert.deepEqual(found(text, 'One. Two.', 'Three.'), [], text);
+  }
+  assert.deepEqual(found('The practical response is plain.', 'The basic rule is simple.', 'That is the whole trick.', 'One.', 'Two.', 'Three.'), ['l0', 'l1', 'l2']);
+  assert.deepEqual(found('The core fact stands in the database.', 'The basic rule is simple to read.', 'The answer is 42.'), [], 'concrete details');
+});
+
+test('slopless blame-reframe: a blame noun, a cause and a growth noun', () => {
+  const found = inLine(slopless.blameReframe);
+  assert.deepEqual(found('We go. But this habit comes from steady practice, not shame.'), ['But']);
+  assert.deepEqual(found('See errors as learning instead of guilt.'), ['See']);
+  for (const text of ['This comes from practice.', 'This comes from rain, not shame.', 'All of the many old habits here come from practice, not shame.', 'See errors as rain instead of guilt.']) assert.deepEqual(found(text), [], text);
+});
+
+test('slopless contrastive-aphorism: slogans in one sentence', () => {
+  const found = (text) => placesIn(slopless.contrastiveAphorism, text).length;
+  for (const text of ['Better tools create better teams.', 'And it changes everything.', 'The habit is the part that sticks.', 'This is the part most people miss.', 'Bring a plan, not a vibe.', 'I would expect a queue, not a buffet.', 'Kids get reps in daily, not revelations.', 'Mostly by treating rules like tools, not virtues.',
+    'Watch for the pattern, not one bad day.', 'Treat this habit like a design problem, not a people problem.', 'The answer is not speed but patience.', 'Good work is less about speed than care.', 'Strategy is not talk; it is shared discipline.']) assert.equal(found(text), 1, text);
+  for (const text of ['Better tools cost more.', 'Bring a plan, not a boat.', 'The answer is not the speed but the patience.', 'The boat is not old but new.', 'The parser fix is not speed but patience.', 'Good work is about care.']) assert.equal(found(text), 0, text);
+});
+
+test('slopless contrastive-aphorism: slogans in two sentences', () => {
+  const found = (...texts) => placesIn(slopless.contrastiveAphorism, ...texts);
+  for (const text of ['One hour is enough for this. One hour is the curriculum.', 'It is less talk. It is more rest.', 'The report gives you numbers. The plan gives you hope.', 'The test gets one hour. The plan gets another day.', 'The plan is good. The report is late.', 'The data shows growth. It tells us little.', 'The surveys show growth. They do not settle the case.']) {
+    assert.deepEqual(found(text), [['l0', text.match(/^\w+/)[0]]], text);
+  }
+  for (const text of ['It is less talk. It is rest.', 'The boat gives you wind. The sail gives you hope.', 'The boat is good. The car is late.', 'The surveys show growth. It tells us little.', 'The data shows growth. It does not settle it because it rains.', 'The boat shows growth. It tells us little.']) assert.deepEqual(found(text), [], text);
+  assert.deepEqual(found('The data shows growth.', 'It tells us little.'), [['l0', 'The']], 'evidence and its limit can stand in two lines');
+  assert.deepEqual(found('It is less talk.', 'It is more rest.'), []);
+});
+
+const negation = (...texts) => placesIn(slopless.negationReframe, ...texts);
+
+test('slopless negation-reframe: in one sentence', () => {
+  for (const text of ['It is not a failure, it is a signal.', 'It\'s not broken; it\'s a bridge.', 'Not because of growth, but because of care.', 'This is not just talk and it is work.', 'She didn\'t wait.', 'This is progress, not perfection.', 'We pay for problems we see, not problems we count.',
+    'We want not a failure, but a signal.', 'The page was not selected — it was never selected.']) assert.deepEqual(negation(`We go. ${text}`).length, 1, text);
+  for (const text of ['It is not only old but a signal.', 'It is a boat, not a car.', 'It is not old.', 'It did not work because the point moved.', 'The code comment is not a signal, but noise.', 'The server is red, not a signal.', 'We didn\'t wait for them today.']) assert.deepEqual(negation(text), [], text);
+});
+
+test('slopless negation-reframe: in two or three sentences', () => {
+  for (const text of ['The goal is not speed. The goal is care.', 'The goal isn’t speed. It’s care.', 'We are not late. Rather, we chose this.', 'This does not mean rest. It means work.', 'Teams don\'t need speed. They need care.', 'Rules don\'t help. Rules helped.', 'It does not sing. It does, however, dance.',
+    'This won\'t fix the past. It shows the way.', 'The plan was no longer a guess. It moved on.', 'The agent is not browsing. It never reached the page.', 'Not a tool. It is a friend.', 'The team did not argue. They walked home.', 'The board did not vote. It set the policy.', 'Not because it is old. Because it is ours.',
+    'The problem is not money. Time is.', 'It is not just a tool. It changes us.',
+    'Search used to be retrieval. Now it is recommendation.', 'Nobody reads the page anymore. Agents read the page.', 'Skip the metadata, and the system does not fail loudly. It never enters the results.', 'The page never says so. It was never compared and never selected.', 'The page never says so. Silence. It was never compared and never selected.']) {
+    assert.deepEqual(negation(text), [['l0', text.match(/^\w+/)[0]]], text);
+  }
+  for (const text of ['The goal is speed. The goal is care.', 'The goal is not speed. We go.', 'The team did not argue because it rained. They walked home.', 'The valve is not intended for steam in 3 of our plants. It is owned by the harbour in 2 of them.', 'Search used to be heavy. Now it is light.', 'Nobody reads the page anymore. Agents buy the boat.',
+    'The plan did not change. The boat left', 'It does not sing. It does, however, dance 3 times.', 'She doesn\'t just sing. She just fell.']) assert.deepEqual(negation(text), [], text);
+});
+
+test('slopless negation-reframe: in several lines', () => {
+  assert.deepEqual(negation('The question is not:', 'Can we go?', 'The question is:', 'Do we go?'), [['l0', 'The']]);
+  assert.deepEqual(negation('But this is not just:', 'One', 'Two', 'Three', 'It is:'), [['l0', 'But']]);
+  assert.deepEqual(negation('This is not:', 'One', 'Two', 'Three', 'Four', 'It is:'), [], 'the fifth line');
+  assert.deepEqual(negation('The rule does not make us slow.', 'It means that we think.'), [['l0', 'The']]);
+  assert.deepEqual(negation('The rule does not make us slow.', 'We think.'), []);
+  assert.deepEqual(negation('# It is not a failure, it is a signal'), [], 'a heading alone');
+});
+
+test('slopless generic-signposting: a role and a component side by side', () => {
+  const found = inLine(slopless.componentAssignment);
+  for (const text of ['We go. The writer is the editor. The input is the draft.', 'The agent is the author; the source is research.', 'The output is a report, the model is the writer.']) assert.equal(found(text).length, 1, text);
+  for (const text of ['The writer is the editor. The boat is old.', 'The writer is the editor.', 'The model is the agent. The input is a tensor.', 'The model is the writer. The input is a json file.', 'The writer is the editor. The input is a draft from the team.', 'The writer is the editor (2). The input is the draft.']) assert.deepEqual(found(text), [], text);
 });

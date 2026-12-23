@@ -1034,6 +1034,32 @@ The source omits headings and list items in most `line` checks. This plugin incl
 | `en.readability` | `line` | `length` | | `rousseau` | The score of `rousseau` for a sentence |
 | `en.readability-note` | `note` | `length` | | `Openly/Readability`, `RedHat/ReadabilityGrade` | Reading ease below 70 or a school grade above 9 |
 | `en.readability-slopless` | `note` | `length` | | Three formulas of `slopless` | Reading ease below 61, Coleman-Liau above 12, or Gunning fog above 12 |
+| `en.em-dashes` | `line` | `signs` | | `em-dashes` of `slopless` | Each em dash without spaces around it |
+| `en.exclamation-density` | `line` | `signs` | | `exclamation-density` of `slopless` | Two exclamation marks in a line |
+| `en.hidden-unicode-controls` | `line` | `signs` | | `hidden-unicode-controls` of `slopless` | A word with one of 17 hidden characters. Exception: the joiner inside an emoji |
+| `en.smart-quotes` | `line` | `machine` | | `smart-quotes` of `slopless` | The first curly mark of a sentence |
+| `en.paragraph-sentences` | `line` | `length` | | `paragraph-length` of `slopless` | 7 sentences or more |
+| `en.word-repetition` | `line` | `machine` | | `word-repetition` of `slopless` | 6 uses of a word with 4 letters or more. Exception: "that" |
+| `en.sentence-case` | `note` | `length` | | `sentence-case` of `slopless` | A heading of level 1 or 2 with 3 capitalized words after the first word |
+| `en.colon-dramatic` | `line` | `machine` | | `colon-dramatic` of `slopless` | One of 10 markers before a colon, and then at most 5 words without a comma |
+| `en.fake-timestamps` | `line` | `machine` | | `fake-timestamps` of `slopless` | A clock time with AM or PM in a sentence without a date |
+| `en.artifact-placeholders` | `line` | `machine` | | `artifact-placeholders` of `slopless` | 8 fixed texts and 2 citation marks, outside double quotes |
+| `en.actually-overuse` | `note` | `machine` | | `actually-overuse` of `slopless` | Each "actually" if a note has two or more |
+| `en.quietly-overuse` | `note` | `machine` | | `quietly-overuse` of `slopless` | The first "quietly" if a note has two or more, and more than 1 in 1,000 words |
+| `en.hedge-stacking` | `line` | `machine` | | `hedge-stacking` of `slopless` | 2 of 8 words of doubt in a sentence |
+| `en.llm-vocabulary` | `line` | `machine` | | `llm-vocabulary` of `slopless` | 3 of 62 words in a line of at most 90 words, or in 4 sentences of at most 65 words. Exception: a sentence about the word, or about its literal field |
+| `en.llm-vocabulary-density` | `line` | `machine` | | `llm-vocabulary-density` of `slopless` | The same for 4 of 75 words |
+| `en.simplicity` | `line` | `wordy` | | `simplicity` of `slopless` | The same for 2 of 5 words, without the exception |
+| `en.response-wrapper` | `line` | `machine` | | `response-wrapper` of `slopless` | A sentence that sounds like the answer of an assistant |
+| `en.summative-closer` | `line` | `machine` | | `summative-closer` of `slopless` | A sentence with one of 37 starts, but not with a digit, a colon, "because" or "since" |
+| `en.formulaic-challenges` | `line` | `machine` | | `formulaic-challenges` of `slopless` | A concession with vague challenges, and a hopeful sentence among the next four |
+| `en.false-question` | `note` | `machine` | | `false-question` of `slopless` | A question that holds its answer, at the end of a section |
+| `en.affirmation-closers` | `note` | `machine` | | `affirmation-closers` of `slopless` | 2 closers at the end of a section, or a formula such as "That's the point" anywhere |
+| `en.boilerplate-conclusion` | `note` | `machine` | | `boilerplate-conclusion` of `slopless` | A closing frame, for most kinds only in the last 3 sentences of a note |
+| `en.blame-reframe` | `line` | `machine` | | `blame-reframe` of `slopless` | A blame noun and a growth noun, such as "comes from practice, not shame" |
+| `en.contrastive-aphorism` | `note` | `machine` | | `contrastive-aphorism` of `slopless` | A slogan in one or two sentences, such as "It is less talk. It is more rest." |
+| `en.negation-reframe` | `note` | `machine` | | `negation-reframe` of `slopless` | "It is not X. It is Y." and its other forms, in one line or in a line and one of the next four |
+| `en.component-assignment` | `line` | `machine` | | `generic-signposting` of `slopless` | Two short definitions side by side: a role, and a component such as "input" |
 
 - **The mark `lt`** follows [part 7 of the decisions file](../research-sources-decisions.md#7-which-code-rules-does-languagetool-also-report-by-default). LanguageTool also reports repeated beginnings of sentences. So stage 6 compares each code rule with its default rules once more, also those of `remove-slop-skill`, `slopless`, `humanizer-de` and `klartext`.
 - **`so` at the start of a sentence** is a word pattern, not code. It joins `write-good`, `rousseau` and `Openly/So`. "so that", "so on" and "so as to" are exceptions.
@@ -1052,7 +1078,7 @@ Limits that the user cannot change are those of the source.
 Five rules of `slopless` use the language library `compromise`: `quietly-filler`, `silently-filler`, `flat-action-cadence`, `generic-signposting` and `fragment-stacking`. They get:
 
 - `quietly-filler`, `silently-filler`, `flat-action-cadence`: the reason "needs word classes".
-- `generic-signposting`: the evaluative object, importance and narrow frames get the same reason. The others need no word classes. Two `line` rules hold them: one with an exception for a sentence with concrete details, and one without. The frame that looks at two sentences is code. [Part 10 of the decisions file](../research-sources-decisions.md#slopless-frames-of-generic-signposting) lists all frames.
+- `generic-signposting`: the evaluative object, importance and narrow frames get the same reason. The others need no word classes. Two `line` rules hold them: one with an exception for a sentence with concrete details, and one without. The frame that looks at two sentences is the code rule `en.component-assignment`. [Part 10 of the decisions file](../research-sources-decisions.md#slopless-frames-of-generic-signposting) lists all frames.
 - `fragment-stacking`: a code rule with the word lists that the source has.
 
 Its three readability formulas are off in the source and use the package `text-readability`. They become the code rule `en.readability-slopless`, which is off by default too. It uses the counts of the other readability rules.

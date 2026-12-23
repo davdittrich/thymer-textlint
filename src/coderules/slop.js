@@ -2,7 +2,7 @@
 // The 17 checks of slop.py in remove-slop-skill (3006c5d5), with its word lists and numbers. rules/manual/any.json and de.json have their messages.
 import { beginning, withoutLinks } from '../words.js';
 import { whole } from './any.js';
-import { even, isItem, isParagraph, markLine, parts, plain, WORD } from './shared.js';
+import { even, isItem, isParagraph, JOINED, markLine, parts, plain, WORD } from './shared.js';
 
 /** @typedef {import('./any.js').Found} Found */
 /** @typedef {import('./any.js').NoteLine} NoteLine */
@@ -104,8 +104,6 @@ const BRAND = /(?<![\p{L}\p{N}_])(?:Netflix|Uber|Airbnb|Amazon|Apple|Google|Tesl
 export const brandParade = (line, _, language) => parts(line, language).flatMap((s) => (new Set(s.text.match(BRAND)).size >= 3 ? whole(s.first) : []));
 
 const INVISIBLE = /[\u200B-\u200D\u2060-\u2064\uFEFF\u00AD\u202A-\u202E\u2066-\u2069\uFE00-\uFE0F\u{E0000}-\u{E007F}\u{E0100}-\u{E01EF}]/u;
-/** These characters are right: between two parts of one emoji, after an emoji or the digit of a key, and in the flag of a region. */
-const JOINED = /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic}|[\d#*](?=.\u20E3))[\uFE0E\uFE0F]|(?<=\u{1F3F4})[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
 const CITATION = /【[^】]{0,60}】|:?contentReference\[oaicite:\d+\](?:\{[^}]*\})?|\[oaicite:\d+\]|(?<![\p{L}\p{N}_])turn\d+(?:search|news|view|fetch)\d+(?![\p{L}\p{N}_])|[?&]utm_source=(?:chatgpt\.com|openai|copilot\.com|perplexity(?:\.ai)?|gemini)[^\s)\]"'>]*/gu;
 
 /** It also reads quotations and addresses, as the source does. A mark on the invisible character alone would show nothing. @param {string} line @returns {Found[]} */

@@ -1,5 +1,5 @@
 // @ts-check
-// What the code rules of slop.js and de.js share. No rule stands here.
+// What the code rules of slop.js, slopless.js and de.js share. No rule stands here.
 import { firstWord, sentences, withoutLinks } from '../words.js';
 import { whole } from './any.js';
 
@@ -11,6 +11,9 @@ export const WORD = /[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu;
 const QUOTE = /„[^“”„]{1,300}[“”]|»[^«»]{1,300}«/g;
 /** The source reads no quotation in German marks. Each sign keeps its place. @param {string} text */
 export const plain = (text) => withoutLinks(text).replace(QUOTE, (quote) => ' '.repeat(quote.length));
+
+/** These characters are right: between two parts of one emoji, after an emoji or the digit of a key, and in the flag of a region. */
+export const JOINED = /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic}|[\d#*](?=.\u20E3))[\uFE0E\uFE0F]|(?<=\u{1F3F4})[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
 
 /** The line that was read last. Six rules read each line one after the other. @type {{ line?: string, language?: Language, found: Sentence[] }} */
 let last = { found: [] };

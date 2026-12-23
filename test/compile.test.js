@@ -367,10 +367,10 @@ test('the committed files hold each entry of the included sources once', () => {
     ['vale-redhat:EmDash', 1], ['vale-redhat:GitLinks', 2], ['vale-redhat:MergeConflictMarkers', 3], ['vale-redhat:SessionId', 1], ['vale-redhat:Spelling', 1], ['vale-redhat:UserReplacedValues', 2], ['vale-redhat:Using', 1],
     ['vale-elastic:ConflictMarkers', 3], ['vale-elastic:MappedPages', 1], ['vale-elastic:MenuArrowsBold', 2], ['vale-elastic:PluralAbbreviations', 1], ['vale-elastic:Spelling', 1],
     ['vale-openly:Link', 1], ['vale-openly:Spelling', 1], ['vale-plainlanguage:LinkText', 1], ['vale-plainlanguage:NounStack', 1], ['vale-plainlanguage:PDFLinks', 3]]);
-  // The code rules of slopless that later tickets build are those of the table, with the one rule that has only a part to build.
-  const table = readFileSync(new URL('../docs/research-sources-decisions.md', import.meta.url), 'utf8').match(/^### Code rules, first half[^]*?(?=^### Readability)/m)?.[0] ?? '';
+  // The code rules of slopless that ttl-zjn.34 builds are those of the second table, with the one rule that has only a part to build.
+  const table = readFileSync(new URL('../docs/research-sources-decisions.md', import.meta.url), 'utf8').match(/^### Code rules, second half[^]*?(?=^### Readability)/m)?.[0] ?? '';
   const code = [...table.matchAll(/^\| `([\w-]+)` \| code \|/gm)].map(([, name]) => `slopless:check:${name}`);
-  assert.equal(code.length, 51);
+  assert.equal(code.length, 26);
   assert.deepEqual(coverage.filter(([, e]) => e.reason?.startsWith('Not built yet')).map(([id]) => id).sort(), code.sort());
   assert.deepEqual(reasons.filter((id) => id.startsWith('slopless:') && !code.includes(id)).sort(), ['flat-action-cadence', 'quietly-filler', 'silently-filler'].map((name) => `slopless:check:${name}`));
   assert.deepEqual(reasons.filter((id) => !id.startsWith('vale-') && !id.startsWith('slopless:')).sort(), ['plainlanguage:list:a and/or b', 'plainlanguage:list:for example,\\_\\_\\_\\_\\_\\_etc.', 'plainlanguage:list:/ (slash)', 'diction-de:list:Und', 'proselint:restricted.elementary:elementary', 'proselint:restricted.top1000:top1000',
@@ -389,6 +389,7 @@ test('the committed files hold each entry of the included sources once', () => {
     ['en.consistent-spelling-lt', 'note', 'terms', false, true], ['en.consistent-spelling', 'note', 'terms', false, false], ['en.consistent-spacing', 'note', 'signs', false, false], ['en.exclamation-marks', 'note', 'signs', false, false], ['en.straight-quotes', 'line', 'signs', false, false],
     ['en.sentence-length', 'line', 'length', false, false], ['en.acronyms', 'note', 'length', false, false], ['en.heading-capitals', 'note', 'length', false, false], ['en.heading-end', 'note', 'length', false, false], ['en.heading-wording', 'note', 'length', false, false],
     ['en.paragraph-length', 'line', 'length', false, false], ['en.mixed-quotes', 'note', 'signs', false, false], ['en.readability-note', 'note', 'length', false, false], ['en.readability-slopless', 'note', 'length', false, false],
+    ['en.em-dashes', 'line', 'signs', false, false], ['en.exclamation-density', 'line', 'signs', false, false], ['en.hidden-unicode-controls', 'line', 'signs', false, false], ['en.smart-quotes', 'line', 'machine', false, false], ['en.paragraph-sentences', 'line', 'length', false, false], ['en.word-repetition', 'line', 'machine', false, false], ['en.sentence-case', 'note', 'length', false, false], ['en.colon-dramatic', 'line', 'machine', false, false], ['en.fake-timestamps', 'line', 'machine', false, false], ['en.artifact-placeholders', 'line', 'machine', false, false], ['en.actually-overuse', 'note', 'machine', false, false], ['en.quietly-overuse', 'note', 'machine', false, false], ['en.hedge-stacking', 'line', 'machine', false, false], ['en.llm-vocabulary', 'line', 'machine', false, false], ['en.llm-vocabulary-density', 'line', 'machine', false, false], ['en.simplicity', 'line', 'wordy', false, false], ['en.response-wrapper', 'line', 'machine', false, false], ['en.summative-closer', 'line', 'machine', false, false], ['en.formulaic-challenges', 'line', 'machine', false, false], ['en.false-question', 'note', 'machine', false, false], ['en.affirmation-closers', 'note', 'machine', false, false], ['en.boilerplate-conclusion', 'note', 'machine', false, false], ['en.blame-reframe', 'line', 'machine', false, false], ['en.contrastive-aphorism', 'note', 'machine', false, false], ['en.negation-reframe', 'note', 'machine', false, false], ['en.component-assignment', 'line', 'machine', false, false],
     ['de.passive', 'line', 'passive', true, false], ['de.noun-style', 'note', 'wordy', false, false], ['de.hedges', 'note', 'weak', false, false], ['de.noun-heavy-sentence', 'line', 'machine', false, false],
     ...['connector-pile', 'condition-pile', 'search-address'].map((id) => [`de.${id}`, 'line', 'machine', false, false]),
     ...['abstract-nouns', 'marker-words', 'instead-of-is', 'many-bold', 'dash-cluster', 'cut-off', 'mixed-list-end', 'colon-headings', 'rhythm', 'heading-steps', 'even-paragraphs'].map((id) => [`de.${id}`, 'note', 'machine', false, false]),
@@ -465,11 +466,11 @@ test('the committed files hold each entry of the included sources once', () => {
   assert.match(readFileSync(new URL('../NOTICE.md', import.meta.url), 'utf8'), /under GPL version 3 only[^]*## humanizer-de[^]*CC-BY-SA-4\.0[^]*Attribution-ShareAlike 4\.0/);
   // slopless: none of its own rules is on or has a replacement. Its templates and frames work with the words of the source.
   const slopless = en.filter((r) => r.from.every((id) => id.startsWith('slopless:')));
-  assert.deepEqual([slopless.length, slopless.filter((r) => r.line).length, slopless.filter((r) => r.on || r.fix)], [696, 13, []]);
+  assert.deepEqual([slopless.length, slopless.filter((r) => r.line).length, slopless.filter((r) => r.on || r.fix)], [722, 13, []]);
   for (const [text, found] of [
     ['It plays a pivotal role in the plan.', ['plays a pivotal role']], ['She released a breath she didn’t know she was holding.', ['released a breath she didn’t know she was holding']], ['As an AI, I cannot say.', ['As an AI']],
     ['The real question is who pays.', ['The real question is']], ['The real question is in the database.', []], ['The hidden cost is lost time.', ['The hidden cost is lost time']], ['Debug our code at least once.', []],
-  ]) assert.deepEqual(createEngine({ rules: slopless, groups: {}, language: 'en' }).lines([text])[0].map((m) => text.slice(m.offset, m.offset + m.length)), found, text);
+  ]) assert.deepEqual(createEngine({ rules: slopless.filter((r) => !r.code), groups: {}, language: 'en' }).lines([text])[0].map((m) => text.slice(m.offset, m.offset + m.length)), found, text);
   // remove-slop-skill: each expression is a rule, and a form with a check in code keeps its expressions.
   const slop = [...json('built/any.json'), ...en, ...de].filter((r) => r.from.some((id) => id.startsWith('remove-slop-skill-')));
   assert.deepEqual([de, en].map((list) => list.filter((r) => slop.includes(r) && r.line).length), [276, 170]);
