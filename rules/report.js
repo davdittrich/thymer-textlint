@@ -125,9 +125,17 @@ if (import.meta.main) {
     console.error('no text in the .txt files of the folder');
     process.exit(1);
   }
-  /** Needs the files of `npm run rules`. @param {'en' | 'de'} language */
+  /** Needs the files of `npm run rules`, which a fresh clone does not have. @param {'en' | 'de'} language */
   const correct = (language) => json('sources.json').filter((/** @type {import('./compile.js').Source} */ s) => s.reader === 'languagetool' && s.language === language)
-    .flatMap((/** @type {import('./compile.js').Source} */ s) => s.files.flatMap(({ url, paths = [] }) => paths.flatMap((path) => correctExamples(readCached(url, path)))));
+    .flatMap((/** @type {import('./compile.js').Source} */ s) => s.files.flatMap(({ url, paths = [] }) => paths.flatMap((path) => {
+      try {
+        return correctExamples(readCached(url, path));
+      } catch (error) {
+        if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT') throw error;
+        console.error(`The correct examples of ${s.name} are missing, so they count as 0. "npm run rules" downloads them.`);
+        return [];
+      }
+    })));
   console.log(report({
     rules: { any: json('built/any.json'), en: json('built/en.json'), de: json('built/de.json') },
     coverage: json('built/coverage.json'), examples: json('built/examples.json'), groups: json('decisions.json').groups, notes, correct: { en: [...new Set(correct('en'))], de: [...new Set(correct('de'))] },
