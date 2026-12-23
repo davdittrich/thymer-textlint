@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { build, changedIds, compile, LAST } from '../rules/compile.js';
@@ -338,28 +338,31 @@ const SLOW_CODE = `data:text/javascript,${encodeURIComponent(`
     : ['text', 'ulist'].includes(options.rules[0].code) ? { note: (lines) => wait(lines.every((l) => l.type === options.rules[0].code) ? 150 : 0) } : real(options));`)}`;
 const built = (entries, { slow, engine, ...options } = {}) => build({ ...input(entries, { ...options, decisions: { slow, ...options.decisions } }), engine });
 
-test('a slow expression stops the build, also one that never ends', async () => {
-  const entries = [['words', 'very'], ['words', 'aa', { pattern: [{ word: ['aa', { re: '(a+)+x' }] }] }]];
-  const { rules: { en: [, { id }] } } = run(entries);
-  await assert.rejects(built(entries), (e) => e.message.includes(id) && e.message.includes('(a+)+x') && !e.message.includes('en.very'));
-});
+// They wait for slow rules on purpose, so they run side by side.
+describe('slow rules', { concurrency: true }, () => {
+  test('a slow expression stops the build, also one that never ends', async () => {
+    const entries = [['words', 'very'], ['words', 'aa', { pattern: [{ word: ['aa', { re: '(a+)+x' }] }] }]];
+    const { rules: { en: [, { id }] } } = run(entries);
+    await assert.rejects(built(entries), (e) => e.message.includes(id) && e.message.includes('(a+)+x') && !e.message.includes('en.very'));
+  });
 
-test('a complete rule that is slow only in the engine stops the build', async () => {
-  // From each word, each position tries all words after it, and the last one never fits.
-  const far = Array(12).fill({ word: ['a'], gap: -1 });
-  await assert.rejects(built([['words', 'a', { pattern: [...far, 'b'] }]]), /en\.one\.words\.\w+ (?:needs \d+ ms|gives no answer)/);
-});
+  test('a complete rule that is slow only in the engine stops the build', async () => {
+    // From each word, each position tries all words after it, and the last one never fits.
+    const far = Array(12).fill({ word: ['a'], gap: -1 });
+    await assert.rejects(built([['words', 'a', { pattern: [...far, 'b'] }]]), /en\.one\.words\.\w+ (?:needs \d+ ms|gives no answer)/);
+  });
 
-test('a slow code rule stops the build, for a line and for a note of 500 lines', async () => {
-  const rule = (scope, code) => ({ manual: { any: [{ id: `any.${code}`, group: 'wordy', code, scope, message: 'm', from: [] }] }, engine: SLOW_CODE });
-  await assert.rejects(built([], rule('line', 'lines')), /any\.lines needs \d+ ms/);
-  for (const code of ['note', 'text', 'ulist']) await assert.rejects(built([], rule('note', code)), new RegExp(`any\\.${code} needs \\d+ ms`));
-  assert.equal((await built([], { ...rule('line', 'lines'), slow: { 'any.lines': 'the control' } })).rules.any.length, 1);
-});
+  test('a slow code rule stops the build, for a line and for a note of 500 lines', async () => {
+    const rule = (scope, code) => ({ manual: { any: [{ id: `any.${code}`, group: 'wordy', code, scope, message: 'm', from: [] }] }, engine: SLOW_CODE });
+    await assert.rejects(built([], rule('line', 'lines')), /any\.lines needs \d+ ms/);
+    for (const code of ['note', 'text', 'ulist']) await assert.rejects(built([], rule('note', code)), new RegExp(`any\\.${code} needs \\d+ ms`));
+    assert.equal((await built([], { ...rule('line', 'lines'), slow: { 'any.lines': 'the control' } })).rules.any.length, 1);
+  });
 
-test('the problems of several rules come in the order of the rules, errors and slow ones alike', async () => {
-  const code = (id) => ({ id: `any.${id}`, group: 'wordy', code: id, scope: 'line', message: 'm', from: [] });
-  await assert.rejects(built([], { manual: { any: [code('lines'), code('none'), code('other')] }, engine: SLOW_CODE }), /any\.lines needs \d+ ms\nany\.none.*error.*\nany\.other.*error/);
+  test('the problems of several rules come in the order of the rules, errors and slow ones alike', async () => {
+    const code = (id) => ({ id: `any.${id}`, group: 'wordy', code: id, scope: 'line', message: 'm', from: [] });
+    await assert.rejects(built([], { manual: { any: [code('lines'), code('none'), code('other')] }, engine: SLOW_CODE }), /any\.lines needs \d+ ms\nany\.none.*error.*\nany\.other.*error/);
+  });
 });
 
 test('a rule that the engine cannot run stops the build', async () => {
