@@ -42,8 +42,8 @@ export function fakeDocument() {
         tagName: tag.toUpperCase(), ownerDocument: this, children: [], textContent: '', className: '', shadowRoot: null,
         listeners: {},
         addEventListener(name, fn) { el.listeners[name] = fn; },
-        /** detail: 2 is the second click of a double-click. */
-        click(detail = 1) { if (!el.disabled) el.listeners.click({ detail }); },
+        /** detail: 2 is the second click of a double-click, and 0 a key. timeStamp: when, in ms. */
+        click(detail = 1, timeStamp = 0) { if (!el.disabled) el.listeners.click({ detail, timeStamp }); },
         focus() { focused = el; this.ownerDocument.onFocus?.(el); },
         // As in a browser, only the shadow root knows what has the focus. The document has no activeElement here.
         getRootNode: () => ({ activeElement: all(el).includes(focused) ? focused : null }),

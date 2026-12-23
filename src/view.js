@@ -39,6 +39,12 @@ const ownForm = (own) => [own?.regex ? 'regex' : 'phrase', own?.text ?? '', own?
 
 /** What each control belongs to, so a redraw finds the control that had the focus. @type {WeakMap<Element, unknown>} */
 const owners = new WeakMap();
+/** The buttons that change a note. A redraw never puts the focus on another one of them, because the next press of a key would change a text that nobody chose. @type {WeakSet<Element>} */
+const writers = new WeakSet();
+/** The button that a key pressed last, or the control that got its focus in a redraw, and when, in ms. @type {{ node: Element | null, at: number }} */
+const pressed = { node: null, at: -Infinity };
+/** A second press within this time belongs to the first one, as for a double-click. */
+const DOUBLE_PRESS_MS = 500;
 /** The findings whose further actions are open, and the panels whose list "Turned off" is open. A redraw keeps them open. @type {WeakSet<object>} */
 const opened = new WeakSet();
 /** How many findings of a group of a note each panel shows, if the user asked for more. @type {WeakMap<HTMLElement, Map<string, number>>} */
@@ -77,15 +83,26 @@ function el(doc, tag, text = '', children = []) {
 /** @param {Document} doc @param {string} label @param {unknown} owner @param {() => void} onClick */
 function button(doc, label, owner, onClick) {
   const node = /** @type {HTMLButtonElement} */ (el(doc, 'button', label));
-  // A redraw can put another button under the pointer before the second click of a double-click.
-  node.addEventListener('click', ({ detail }) => { if (detail < 2) onClick(); });
+  // A redraw can put another button under the pointer or the focus before the second click of a double-click. A key gives the detail 0 for each press.
+  node.addEventListener('click', ({ detail, timeStamp }) => {
+    const second = detail === 0 && pressed.node === node && timeStamp - pressed.at < DOUBLE_PRESS_MS;
+    if (detail === 0) Object.assign(pressed, { node, at: timeStamp });
+    if (detail < 2 && !second) onClick();
+  });
   owners.set(node, owner);
+  return node;
+}
+
+/** A button that changes a note. @type {typeof button} */
+function writing(...args) {
+  const node = button(...args);
+  writers.add(node);
   return node;
 }
 
 /** A button for each replacement. @param {Document} doc @param {import('./checker.js').Finding} finding @param {Pick<Actions, 'onFix'>} actions */
 function fixes(doc, finding, actions) {
-  return (hasFix(finding) ? finding.replacements : []).map((r) => button(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${finding.id} ${r}`, () => actions.onFix(finding, r)));
+  return (hasFix(finding) ? finding.replacements : []).map((r) => writing(doc, r ? `Replace with "${r}"` : `Delete "${finding.matchedText}"`, `${serial([finding])} ${r}`, () => actions.onFix(finding, r)));
 }
 
 /** What a bulk action does with a finding: the user made no choice, so it takes only a single replacement. @param {import('./checker.js').Finding} finding */
@@ -104,7 +121,7 @@ function named(texts) {
  */
 function fixAll(doc, findings, owner, actions, label) {
   const able = findings.filter((f) => pick(f).replacement !== null);
-  return able.length < 2 ? [] : [button(doc, label(able), owner, () => actions.onFixAll(findings.map(pick)))];
+  return able.length < 2 ? [] : [writing(doc, label(able), owner, () => actions.onFixAll(findings.map(pick)))];
 }
 
 /** The findings of a group. A finding keeps its element, and the list stays. @param {HTMLElement} root @param {Group} group @param {Actions} actions */
@@ -127,11 +144,11 @@ function items(root, { id, findings }, actions) {
     if (card?.actions !== actions) {
       const go = button(doc, 'Go to line', f, () => actions.onJump(f));
       const li = el(doc, 'li', '', [el(doc, 'p', f.message), ...fixes(doc, f, actions), go]);
-      more(li, '…', f, `more ${f.id}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
+      more(li, '…', f, `more ${serial([f])}`, () => quiet(doc, f, actions)).ariaLabel = `More actions for "${f.matchedText}"`;
       made.set(f, card = { actions, node: li, go });
     }
     const rule = /** @type {import('./checker.js').Finding[]} */ (rules.get(f.ruleId));
-    const [all] = rule[0] !== f ? [] : keep(root, `findings: rule ${id} ${f.ruleId}`, serial(rule), actions, () => fixAll(doc, rule, `all ${f.ruleId}`, actions, (able) => {
+    const [all] = rule[0] !== f ? [] : keep(root, `findings: rule ${id} ${f.ruleId}`, serial(rule), actions, () => fixAll(doc, rule, `rule ${serial(rule)}`, actions, (able) => {
       const [old, value] = [named(able.map((a) => a.matchedText)), named(able.map((a) => a.replacements[0]))];
       return value === '""' ? `Delete ${able.length} x ${old}` : `Replace ${able.length} x ${old} with ${value}`;
     }));
@@ -163,7 +180,7 @@ function items(root, { id, findings }, actions) {
         return;
       }
       next.remove();
-      added[0].querySelectorAll('button')[0].focus({ preventScroll: true });
+      moveFocus(next, [...added[0].querySelectorAll('button')].filter((b) => !writers.has(b))[0]);
     });
     return [next];
   })];
@@ -171,7 +188,8 @@ function items(root, { id, findings }, actions) {
 
 /** The actions that quiet a finding. @param {Document} doc @param {import('./checker.js').Finding} finding @param {Omit<CardActions, 'onFix'>} actions */
 function quiet(doc, finding, actions) {
-  const { id, ruleId } = finding;
+  const { ruleId } = finding;
+  const id = serial([finding]);
   return [
     button(doc, 'Ignore here', `ignore ${id}`, () => actions.onIgnore(finding)),
     ...(isWhole(finding) ? [] : [button(doc, 'Always allow this word', `allow ${id}`, () => actions.onAllowWord(finding))]),
@@ -265,7 +283,7 @@ function sections(root, groups, actions) {
     const node = old?.actions === actions ? old.node : el(doc, 'section');
     replace(node, [
       el(doc, 'h3', `${g.title} (${g.findings.length})`),
-      ...keep(root, `findings: all ${g.id}`, serial(g.findings), actions, () => fixAll(doc, g.findings, `all ${g.id}`, actions, (able) => `Fix all ${able.length}`)),
+      ...keep(root, `findings: all ${g.id}`, serial(g.findings), actions, () => fixAll(doc, g.findings, `all ${serial(g.findings)}`, actions, (able) => `Fix all ${able.length}`)),
       ...keep(root, `findings: states ${g.id}`, [g.title, g.state], actions, () => [states(doc, g, actions)]),
       ...items(root, g, actions),
     ]);
@@ -281,11 +299,17 @@ function replace(root, nodes) {
   nodes.forEach((node, i) => { if (root.children[i] !== node) root.insertBefore(node, root.children[i] ?? null); });
 }
 
+/** @param {Element | null} from @param {HTMLElement} to */
+function moveFocus(from, to) {
+  if (pressed.node === from) pressed.node = to;
+  to.focus({ preventScroll: true });
+}
+
 /**
- * Gives a function that puts the focus back after a redraw: on the control with the same owner. `near` takes the control in the same place if that one is gone.
- * @param {HTMLElement} root @param {boolean} [near]
+ * Gives a function that puts the focus back after a redraw: on the control with the same owner, or else on the nearest one that changes no note.
+ * @param {HTMLElement} root
  */
-function keepFocus(root, near = false) {
+function keepFocus(root) {
   const controls = () => [.../** @type {NodeListOf<HTMLButtonElement>} */ (root.querySelectorAll('button, select, input'))].filter((e) => !e.disabled);
   // Inside a shadow root, document.activeElement is only the host.
   const active = /** @type {ShadowRoot} */ (root.getRootNode()).activeElement;
@@ -294,7 +318,8 @@ function keepFocus(root, near = false) {
   return () => {
     const now = controls();
     if (at < 0 || now.some((e) => e === active)) return;
-    (now.find((e) => owners.get(e) === owner) ?? (near ? now[Math.min(at, now.length - 1)] : undefined))?.focus({ preventScroll: true });
+    const next = now.find((e) => owners.get(e) === owner) ?? [...now.slice(at), ...now.slice(0, at).reverse()].find((e) => !writers.has(e));
+    if (next) moveFocus(active, next);
   };
 }
 
@@ -350,7 +375,7 @@ export function renderPanel(root, { title, state, languageChoice, notices, notic
     ...part('check', '', () => [button(doc, 'Check this note', 'check', () => actions.onCheckNow())]),
     ...part('checking', off, () => [button(doc, `Turn checking ${off ? 'on' : 'off'}`, 'checking', () => actions.onGeneral({ checking: off }))]),
     ...part('revert', undoTitle, () => {
-      const revert = button(doc, `Revert last change${undoTitle === null ? '' : ` in "${undoTitle}"`}`, 'revert', () => actions.onRevert());
+      const revert = writing(doc, `Revert last change${undoTitle === null ? '' : ` in "${undoTitle}"`}`, 'revert', () => actions.onRevert());
       revert.disabled = undoTitle === null;
       return [revert];
     }),
@@ -405,7 +430,7 @@ export function renderSettings(root, model, actions) {
   tabs.set(root, known);
   known.model = model;
   const { fields, open, sizes } = known;
-  const refocus = keepFocus(root, true);
+  const refocus = keepFocus(root);
   const redraw = () => renderSettings(root, known.model, actions);
 
   /** @param {string} name @param {unknown} data all that `make` shows @param {() => HTMLElement[]} make */

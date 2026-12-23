@@ -1238,7 +1238,7 @@ renderSettings(root, model, actions)
 renderCard(root, finding, actions)
 ```
 
-Each function draws from its arguments alone and calls `actions` on a click. LT's `view.js` is the pattern for a redraw that keeps the focus and unsaved input, with one change. Inside a shadow root, `document.activeElement` is only the host, so `view.js` reads `root.getRootNode().activeElement`. `page.mjs` shows this.
+Each function draws from its arguments alone and calls `actions` on a click. LT's `view.js` is the pattern for a redraw that keeps the focus and unsaved input, with one change. Inside a shadow root, `document.activeElement` is only the host, so `view.js` reads `root.getRootNode().activeElement`. `page.mjs` shows this. If the control is gone, the nearest one that changes no note gets the focus. A second press of a key within 500 ms does nothing there, as the second click of a double-click.
 
 | Function | `model` or `finding` | Stage |
 | --- | --- | --- |

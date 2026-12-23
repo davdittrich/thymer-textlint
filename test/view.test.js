@@ -103,10 +103,39 @@ test('a redraw keeps the focus on the same button, also if it moved or has anoth
   assert.equal(focus(root), before);
   assert.equal(focus(root), all(root).filter((e) => e.textContent === 'Go to line')[1]);
   draw(group(first), none, root);
-  assert.equal(focus(root), null);
+  assert.equal(focus(root).textContent, '…', 'the control beside it');
   all(root).find((e) => e.textContent === 'Turn checking off').focus();
   draw({ state: state('off') }, none, root);
   assert.equal(focus(root).textContent, 'Turn checking on');
+});
+
+test('two presses of Enter on "Replace" make one fix, and the focus never goes to another button that changes a text', () => {
+  const calls = [];
+  const actions = { ...none, onFix: (f) => calls.push(['fix', f]), onJump: (f) => calls.push(['jump', f]) };
+  // After a fix, the next finding can stand at the same place, and so have the same ID.
+  const [first, next] = ['First.', 'Next.'].map((message) => finding(message, { id: 'same', ruleId: 'en.a', recordId: 'n1', replacements: ['x'] }));
+  const model = (...findings) => ({ groups: [{ id: 'a', title: 'A', findings }] });
+  const focus = (root) => root.getRootNode().activeElement;
+  const start = () => {
+    const root = draw(model(first, next), actions);
+    all(root).find((e) => e.textContent === 'Replace with "x"').focus();
+    return root;
+  };
+  const root = start();
+  focus(root).click(0, 1000);
+  // A key that stays down repeats the click before the redraw too.
+  focus(root).click(0, 1100);
+  draw(model(next), actions, root);
+  assert.equal(focus(root).textContent, 'Go to line');
+  focus(root).click(0, 1500);
+  assert.deepEqual(calls, [['fix', first]]);
+  focus(root).click(0, 2100);
+  assert.deepEqual(calls, [['fix', first], ['jump', next]]);
+  // The buttons for several findings: those that stay are other findings.
+  const all3 = start();
+  all(all3).find((e) => e.textContent === 'Fix all 2').focus();
+  draw(model(next, finding('Third.', { ruleId: 'en.a', recordId: 'n1', replacements: ['x'] })), actions, all3);
+  assert.ok(!/^(Fix|Replace|Delete|Revert)/.test(focus(all3).textContent), focus(all3).textContent);
 });
 
 test('puts texts of notes and sources into the page as text, never as HTML', () => {
@@ -308,10 +337,12 @@ test('a group shows 100 findings and a button for 100 more, and "Fix all" includ
   draw(model(250, 'n2'), actions, root);
   assert.equal(items(), 100);
   draw(model(250), actions, root);
-  press(root, 'Show 50 more');
+  const last = all(root).find((e) => e.textContent === 'Show 50 more');
+  last.focus();
+  last.click(0, 1000);
   assert.deepEqual([items(), more()], [250, []]);
-  // The button is gone, so the focus goes to the first new finding.
-  assert.ok(root.getRootNode().activeElement === all(root).filter((e) => e.tagName === 'LI')[200].children.find((e) => e.tagName === 'BUTTON'));
+  // The button is gone, so the focus goes to the first new finding, but not to a button that changes the text, because the key can still be down.
+  assert.ok(root.getRootNode().activeElement === all(root).filter((e) => e.tagName === 'LI')[200].children.find((e) => e.textContent === 'Go to line'));
 });
 
 test('a redraw keeps the elements of a group that did not change, and does not move them', () => {

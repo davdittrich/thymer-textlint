@@ -1158,6 +1158,22 @@ test('a note that closes during the revert keeps its list', async () => {
   assert.deepEqual(thymer.writes[1], ['l1', 'We do this in order to win.']);
 });
 
+test('after "Replace", "Fix all", "Revert", "Ignore here" and "Turn off this rule", a control beside the old one has the focus, and it changes no text', async () => {
+  for (const label of ['Replace with', 'Fix all', 'Revert', 'Ignore here', 'Turn off this rule', 'off']) {
+    const thymer = await startWriting([['l1', 'We utilize it.'], ['l2', 'They utilize it in order to win.'], ['l3', 'You utilize it.']]);
+    if (label === 'Revert') await thymer.act('Replace with');
+    thymer.button('…').click();
+    await thymer.check(1500);
+    thymer.button(label).focus();
+    thymer.button(label).click(0);
+    await thymer.check(0);
+    await thymer.check(500);
+    await thymer.check(500);
+    const focused = thymer.sdk.panels.find((p) => p.type).element.children[0].shadowRoot.getRootNode().activeElement;
+    assert.ok(focused && !/^(Replace|Fix all|Revert)/.test(focused.textContent), `${label}: ${focused?.textContent}`);
+  }
+});
+
 test('CUJ 2: one click fixes each finding of a rule with one write per line, and one click reverts them', async () => {
   const lines = Array.from({ length: 12 }, (_, i) => [`l${i}`, `We utilize line ${i}.`]);
   const thymer = await startWriting([...lines, ['x', 'We do this in order to win.']]);
