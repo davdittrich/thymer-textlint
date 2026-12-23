@@ -1277,8 +1277,30 @@
     "lt.en.GERMAN_QUOTES.3": "110 to 120 ms, and only on a line of 5,000 opening quotation marks",
     "lt.en.UNIT_SPACE.3": "100 to 110 ms, and only on a line of 5,000 digits. LanguageTool has it off, so it is off here too"
   },
-  "noisy": {
+  "off": {
     "en.it-is": "8.5 per 100 lines",
-    "lt.en.EN_ELLIPSIS.2": "7.0 per 100 lines. It wants \" . . .\" for three dots after a word"
+    "lt.en.EN_ELLIPSIS.2": "7.0 per 100 lines. It wants \" . . .\" for three dots after a word",
+    "en.request": "wrong: The request failed.",
+    "en.interface": "wrong: The interface is new.",
+    "en.address": "wrong: my email address",
+    "en.function": "wrong: The function returns a list.",
+    "en.effect": "wrong: It had no effect.",
+    "en.as-to": "wrong: We asked as to the price.",
+    "en.forward": "wrong: look forward to",
+    "en.benefit": "wrong: It is a benefit.",
+    "en.previously": "wrong: He worked there previously.",
+    "en.whereas": "wrong: Tea is hot, whereas milk is cold.",
+    "en.in-terms-of": "wrong: big in terms of area",
+    "en.combined": "wrong: their combined weight",
+    "en.delete": "wrong: Press delete.",
+    "en.parameters": "wrong: The parameters are set.",
+    "en.vice": "wrong: the vice president",
+    "en.identical": "wrong: The twins are identical.",
+    "en.accordingly": "wrong: Plan accordingly.",
+    "en.however": "wrong: However, it rained.",
+    "en.in-addition": "wrong: In addition to tea, we have milk.",
+    "en.retext-simplify.list.ab5cba88": "wrong: a number, i.e. a digit",
+    "lt.en.EN_ELLIPSIS.1": "wrong: This is… not what I expected.",
+    "lt.en.MAC_OS.1": "wrong: classic Mac OS"
   }
 }

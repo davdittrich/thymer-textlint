@@ -40,14 +40,14 @@ test('a phrase becomes the words of src/words.js, an ID, a group and a default s
   ] });
 });
 
-test('a rule above the noise limit stays in the plugin and is off', () => {
+test('a rule that "off" names stays in the plugin and is off', () => {
   const entries = [['long', 'very'], ['long', 'so', { pattern: 'so', fix: ['thus'] }]];
   const check = { id: 'any.check', group: 'wordy', code: 'check', scope: 'line', message: 'm', from: [] };
-  const on = (noisy) => Object.values(run(entries, { manual: { any: [check] }, decisions: { replaces: { one: true }, noisy } }).rules).flat().map((r) => [r.id, r.on]);
+  const on = (off) => Object.values(run(entries, { manual: { any: [check] }, decisions: { replaces: { one: true }, off } }).rules).flat().map((r) => [r.id, r.on]);
   assert.deepEqual(on({}), [['any.check', true], ['en.very', true], ['en.so', true]]);
   assert.deepEqual(on({ 'any.check': '9', 'en.so': '8' }), [['any.check', false], ['en.very', true], ['en.so', false]]);
-  assert.throws(() => on({ 'en.lost': '9' }), /"en\.lost" in "noisy" of decisions\.json/);
-  assert.throws(() => run([['words', 'very']], { decisions: { noisy: { 'en.very': '9' } } }), /"en\.very" in "noisy"/);
+  assert.throws(() => on({ 'en.lost': '9' }), /"en\.lost" in "off" of decisions\.json/);
+  assert.throws(() => run([['words', 'very']], { decisions: { off: { 'en.very': '9' } } }), /"en\.very" in "off"/);
 });
 
 test('a pattern with other signs or positions gets an ID with the hash of its entry', () => {
@@ -461,7 +461,7 @@ test('the committed files hold each entry of the included sources once', () => {
   // The rest are advice: only a replacement turns a rule of these lists on.
   const company = (/** @type {string} */ id) => /^vale-(?:microsoft|google|redhat|elastic):/.test(id);
   // A replacement that LanguageTool has off joins the rule and turns nothing on.
-  assert.deepEqual(en.filter((r) => !r.code && !json('decisions.json').noisy[r.id] && r.on !== Boolean(r.fix) && !r.from.some((id) => company(id) || (!r.on && id.startsWith('languagetool-')))), []);
+  assert.deepEqual(en.filter((r) => !r.code && !json('decisions.json').off[r.id] && r.on !== Boolean(r.fix) && !r.from.some((id) => company(id) || (!r.on && id.startsWith('languagetool-')))), []);
   // A company turns no rule on, and its own rules have their own group.
   assert.deepEqual(en.filter((r) => !r.code && r.from.every(company) && (r.on || r.group !== 'company')), []);
   assert.deepEqual(en.filter((r) => r.group === 'company' && !r.from.every(company)), []);

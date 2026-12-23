@@ -36,26 +36,53 @@ test('the browser can store the code, the worker and the rules with one byte per
   for (const text of [code, worker, ...rules]) assert.equal(text.match(/[^\x00-\xff]/)?.[0], undefined);
 });
 
+/** The worker of the bundle with these choices of the user. It gives the findings in each line. */
+function worker(state) {
+  const texts = literals();
+  const [any, en, de] = texts.filter((t) => t.startsWith('[{"'));
+  const sent = [];
+  const scope = vm.createContext({ onmessage: null, postMessage: (data) => sent.push(data) });
+  vm.runInContext(texts.find((t) => t.includes('onmessage = ')), scope);
+  const { groups } = JSON.parse(read('rules/decisions.json'));
+  scope.onmessage({ data: { rules: { any, en, de }, groups, state, own: [], ltOff: false } });
+  return (language, lines) => {
+    scope.onmessage({ data: { n: 1, language, lines: lines.map((text, i) => ({ id: String(i), text })) } });
+    return JSON.parse(JSON.stringify(Object.values(sent.findLast((m) => m.matches).matches)));
+  };
+}
+
+test('a swap that is mostly wrong is off at first, and the user can turn it on', { timeout: 60_000 }, () => {
+  // A correct sentence for each rule.
+  const correct = {
+    'en.request': 'The request failed.', 'en.interface': 'The interface is new.', 'en.address': 'This is my email address.', 'en.function': 'The function returns a list.',
+    'en.effect': 'It had no effect.', 'en.as-to': 'We asked as to the price.', 'en.forward': 'We look forward to it.', 'en.benefit': 'It is a benefit.',
+    'en.previously': 'He worked there previously.', 'en.whereas': 'Tea is hot, whereas milk is cold.', 'en.in-terms-of': 'It is big in terms of area.', 'en.combined': 'Their combined weight is high.',
+    'en.delete': 'Press delete.', 'en.parameters': 'The parameters are set.', 'en.vice': 'He is the vice president.', 'en.identical': 'The twins are identical.',
+    'en.accordingly': 'Plan accordingly.', 'en.however': 'However, it rained.', 'en.in-addition': 'In addition to tea, we have milk.',
+    'en.retext-simplify.list.ab5cba88': 'Use a number, i.e. a digit.', 'lt.en.EN_ELLIPSIS.1': 'This is… not what I expected.', 'lt.en.MAC_OS.1': 'I liked classic Mac OS.',
+  };
+  const ids = Object.keys(correct);
+  const found = (state) => worker(state)('en', Object.values(correct)).map((matches, i) => matches.some((m) => m.rule.id === ids[i]) && ids[i]).filter(Boolean);
+  assert.deepEqual(found({}), []);
+  assert.deepEqual(found(Object.fromEntries(ids.map((id) => [id, true]))), ids);
+  const groups = JSON.parse(read('rules/built/en.json')).filter((r) => ids.includes(r.id)).map((r) => r.group);
+  assert.deepEqual(found(Object.fromEntries(groups.map((g) => [g, true]))), ids);
+});
+
 test('the worker of the bundle finds what the engine finds', { timeout: 60_000 }, () => {
   const built = (name) => JSON.parse(read(`rules/built/${name}.json`));
   const { groups } = JSON.parse(read('rules/decisions.json'));
-  const texts = literals();
-  const [any, en, de] = texts.filter((t) => t.startsWith('[{"'));
   const samples = {
     en: ['In order to utilize it... we "really" don’t know – and so on.', 'He said “yes” and (maybe) no; the the end…', 'A large number of us — very very good – “quoted'],
     de: ['Das macht Sinn... „Er ist größer wie ich“ – und so weiter.', 'Er sagte: »Geh ›jetzt‹.« Die die Lösung … (offen', 'Wir müssen die Änderung, etc. prüfen – „sofort', 'Das das macht wirklich Sinn, und und zwar „jetzt…'],
   };
-  const sent = [];
-  const scope = vm.createContext({ onmessage: null, postMessage: (data) => sent.push(data) });
-  vm.runInContext(texts.find((t) => t.includes('onmessage = ')), scope);
   // Each group on, so each rule runs.
-  scope.onmessage({ data: { rules: { any, en, de }, groups, state: Object.fromEntries(Object.keys(groups).map((g) => [g, true])), own: [], ltOff: false } });
+  const check = worker(Object.fromEntries(Object.keys(groups).map((g) => [g, true])));
   for (const [language, lines] of Object.entries(samples)) {
-    scope.onmessage({ data: { n: 1, language, lines: lines.map((text, i) => ({ id: String(i), text })) } });
+    const matches = check(language, lines);
     const expected = createEngine({ rules: [...built(language), ...built('any')], groups, language }).lines(lines);
-    const { matches } = sent.findLast((m) => m.matches);
     assert.ok(expected.flat().length > 5);
-    assert.deepEqual(JSON.parse(JSON.stringify(Object.values(matches))), JSON.parse(JSON.stringify(expected)), language);
+    assert.deepEqual(matches, JSON.parse(JSON.stringify(expected)), language);
   }
 });
 
