@@ -1031,15 +1031,29 @@ const { linkingVerb, solutionNoun, solutionQualifier } = THIN['solution-boring-f
 const BORING = new RegExp(`^ (?:that|the|this) (?:(?:${solutionQualifier}) )*(?:${solutionNoun}) (?=${any('about across among behind beneath beyond for from in of on over that through to under within without')})(?:(?!boring )\\S+ ){1,6}(?:${linkingVerb}) boring `);
 /** What stands before and after a template. */
 const ENDS = { full: ['^ ', '$'], contains: [' ', ''], suffix: [' ', '$'], prefix: ['^ ', ''], connector: ['^ ', '(?:and|but|so|yet) '] };
-/** @param {import('./thinness.js').Thin} own */
+/**
+ * The templates as one test. The expressions are large, and few sentences need one: a template can only fit if the
+ * sentence has each of its words, and one entry of each slot. An entry with a sign of an expression does not count.
+ * @param {import('./thinness.js').Thin} own
+ */
 function templatesOf({ mode, templates, slots }) {
-  return new RegExp(templates.replaceAll('\n', '').split('|').map((template) => {
+  const all = templates.replaceAll('\n', '').split('|').map((template) => {
     const [, own = mode, text] = /** @type {RegExpMatchArray} */ (template.match(/^(?:(\w+): )?(.*)$/));
     const [start, end] = ENDS[/** @type {keyof typeof ENDS} */ (own)];
-    return `${start}${text.split(' ').map((part) => (part.startsWith('{') ? `(?:${slots[part.slice(1, -1)].replaceAll('\n', '')}) ` : `${part} `)).join('')}${end}`;
-  }).join('|'));
+    const parts = text.split(' ').map((part) => (part.startsWith('{') ? slots[part.slice(1, -1)].replaceAll('\n', '') : part));
+    const needs = parts.map((part) => part.split('|')).filter((entries) => entries.every((entry) => /^[\w' -]+$/.test(entry)));
+    return {
+      needs: needs.sort((a, b) => a.length - b.length).map((entries) => entries.map((entry) => ` ${entry} `)),
+      source: `${start}${parts.map((part) => `(?:${part}) `).join('')}${end}`,
+      re: /** @type {RegExp | undefined} */ (undefined),
+    };
+  });
+  return {
+    /** @param {string} w */
+    test: (w) => all.some((one) => one.needs.every((entries) => entries.some((entry) => w.includes(entry))) && (one.re ??= new RegExp(one.source)).test(w)),
+  };
 }
-/** Made at the first use, because most users do not turn this rule on. @type {(import('./thinness.js').Thin & { re: RegExp })[] | undefined} */
+/** Made at the first use, because most users do not turn this rule on. @type {(import('./thinness.js').Thin & { re: { test(w: string): boolean } })[] | undefined} */
 let thin;
 const MARKED = /:\/\/|@|`|[a-z]\.[a-z]/;
 const NUMERIC = '(?:date|days?|dollars?|failed|percent|percentage|quarterly|score|years?)';

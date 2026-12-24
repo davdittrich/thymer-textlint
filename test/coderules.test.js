@@ -5,6 +5,7 @@ import * as german from '../src/coderules/de.js';
 import { acronyms, consistentSpacing, consistentSpelling, consistentSpellingLt, exclamationMarks, headingCapitals, headingEnd, headingWording, mixedQuotes, paragraphLength, passive, readability, readabilityNote, readabilitySlopless, sentenceLength, sentenceMarks, straightQuotes } from '../src/coderules/en.js';
 import * as slop from '../src/coderules/slop.js';
 import * as slopless from '../src/coderules/slopless.js';
+import { THIN } from '../src/coderules/thinness.js';
 import { FIRST } from '../src/limits.js';
 
 /** The marked texts, each with its place in the line. */
@@ -931,6 +932,20 @@ test('slopless: a cluster of words needs its number of hits in a short span', ()
 test('slopless semantic-thinness: templates, and what excuses a sentence', () => {
   hits('semanticThinness', 'The gate stands as a lasting symbol of hope.', 'It remains a focal point for us.', 'The club is deeply rooted in tradition.', 'The answer for most of us is boring.', 'Everything got harder.', 'But everything got harder.', 'The deal sets the stage for a new era.');
   for (const text of ['Everything got harder because it rained.', 'Everything got harder in the parser.', 'Everything got harder at a.example.', 'Everything got harder and we left.', 'The answer for the last 3 days is boring.']) assert.deepEqual(inLine(slopless.semanticThinness)(text), [], text);
+});
+
+test('slopless semantic-thinness: a sentence of each template is found', () => {
+  const excused = /\b(?:raw|service|signal|source|when|which)\b/;
+  let count = 0;
+  for (const { templates, slots } of Object.values(THIN)) for (const template of templates.replaceAll('\n', '').split('|')) {
+    const [, own, text] = template.match(/^(?:(\w+): )?(.*)$/);
+    const words = text.split(' ').map((part) => (part.startsWith('{') ? slots[part.slice(1, -1)].replaceAll('\n', '').split('|').at(-1) : part));
+    const sentence = `${words.join(' ')}${own === 'connector' ? ' and we go' : ''}.`;
+    if (excused.test(sentence)) continue;
+    count++;
+    assert.equal(slopless.semanticThinness(sentence, FIRST, 'en').length, 1, sentence);
+  }
+  assert.ok(count > 200, String(count));
 });
 
 test('slopless fragment-stacking: fragments, a last sentence, and a sentence that goes on', () => {
