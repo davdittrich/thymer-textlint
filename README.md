@@ -7,7 +7,7 @@ Prose checks the style of your English and German notes in [Thymer](https://thym
 - **It starts quiet.** The rules come from more than 20 open style guides and linters. About a third of them are on at first, mostly those with a replacement. The rest wait in the settings.
 - **It checks style, not spelling.** For spelling, add [LanguageTool for Thymer](https://github.com/davdittrich/thymer-languagetool). It is optional, and both work side by side.
 
-This is version 0.1.0, the first release. I tested it in the Thymer desktop app. Earlier builds also passed in the web app. Nobody has tried it in the mobile app yet.
+This is version 0.1.1. It makes one rule faster and changes nothing else. I tested version 0.1.0 in the Thymer desktop app. Earlier builds also passed in the web app. Nobody has tried it in the mobile app yet.
 
 ## Install
 
